@@ -1,8 +1,24 @@
 {
   "version": 1,
-  "generatedAt": "2026-11-25T01:01:00.610Z",
+  "generatedAt": "2026-11-28T18:02:16.767Z",
   "source": "project-files",
   "records": [
+    {
+      "id": "product:lib-mega-20261128-shafii-2",
+      "title": "المرشد فقه شافعي للصف الثاني الثانوي الأزهري 2025 – المروة للعلوم الشرعية",
+      "type": "book",
+      "subject": "الفقه",
+      "subjects": [
+        "الفقه"
+      ],
+      "grade": "الثاني الثانوي",
+      "grades": [
+        "الثاني الثانوي"
+      ],
+      "description": "كتاب المرشد في الفقه الشافعي للصف الثاني الثانوي الأزهري، إصدار 2025.",
+      "href": "store/index.html?product=lib-mega-20261128-shafii-2#catalog",
+      "access": "store"
+    },
     {
       "id": "product:lib-mega-20261104-01",
       "title": "الوافي فيزياء 2ث بكالوريا 2027 المتميزون",

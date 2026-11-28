@@ -1,7 +1,7 @@
 import {db,$,esc,fmt,types,toast,session,adminCheck,printReceipt,dateText} from './common.js';
 import {collection,doc,getDoc,getDocs,onSnapshot,serverTimestamp,deleteField,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import {getStorage,ref,getBlob,uploadBytes} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-storage.js';
-import {baseProducts,featuredServiceProducts} from './catalog-data.js?v=20261104-services';
+import {baseProducts,featuredServiceProducts} from './catalog-data.js?v=20261128-shafii';
 
 const storage=getStorage();
 const defaultSettings={vodafonePhone:'01042239704',instapayAddress:'',whatsapp:'01042239704'};
@@ -358,7 +358,7 @@ async function readPrivateManifest(){
   if(!file){privateManifest=null;return updateImportProgress('اختار ملف الروابط الخاص الذي تم تسليمه لك أولًا.',true)}
   try{
     const data=JSON.parse(await file.text());
-    if(data.format!=='zad-store-private-source-links'||data.version!==1||!Array.isArray(data.items))throw Error('صيغة ملف غير معروفة');
+    if(data.format!=='zad-store-private-source-links'||data.version!==1||!Array.isArray(data.items)||(data.scope!==undefined&&data.scope!=='selected-only'))throw Error('صيغة ملف غير معروفة');
     const unique=new Set(),known=new Set(baseProducts.map(x=>x.id));
     for(const x of data.items){
       if(!known.has(x.productId)||unique.has(x.productId)||!['external','local'].includes(x.type))throw Error('معرّف مكرر أو غير موجود');
@@ -377,6 +377,7 @@ function metaForBulk(p){
 async function importExternalLinks(){
   if(!privateManifest)return updateImportProgress('اختر ملف المصادر الخاص أولًا.',true);
   if(!productsLoaded)return updateImportProgress('لم تكتمل قراءة المنتجات من Firebase؛ راجع اتصال الإنترنت والصلاحيات ثم أعد المحاولة.',true);
+  const selectedOnly=privateManifest.scope==='selected-only';
   const list=privateManifest.items.filter(x=>x.type==='external');
   if(!list.length)return updateImportProgress('الملف لا يحتوي على روابط خارجية.',true);
   if(!confirm(`سيتم حفظ ${list.length} رابطًا في Firestore بمستندات خاصة، وتفعيل منتجاتها للشراء. تأكد من امتلاك حقوق توزيع المحتوى. هل تريد المتابعة؟`))return;
@@ -404,7 +405,8 @@ async function importExternalLinks(){
     }
     // Rewrite remaining public documents with ONLY whitelisted fields. This
     // removes any legacy previewUrl / directUrl that older deployments may have leaked.
-    const remaining=products.filter(p=>!importedIds.has(p.id));
+    // A small incremental manifest must never overwrite other public products.
+    const remaining=selectedOnly?[]:products.filter(p=>!importedIds.has(p.id));
     for(let i=0;i<remaining.length;i+=150){
       const cleanBatch=writeBatch(db);
       for(const p of remaining.slice(i,i+150)){
@@ -412,7 +414,8 @@ async function importExternalLinks(){
       }
       await cleanBatch.commit();
     }
-    updateImportProgress(`✅ تم استيراد ${complete} رابطًا، وتنظيف بيانات العرض العامة. المنتجات المرتبطة جاهزة للطلب بعد اعتماد الدفع. تم تخطي ${skipped}.`);
+    const cleanup=selectedOnly?'دون تعديل المنتجات الأخرى.':'وتنظيف بيانات العرض العامة.';
+    updateImportProgress(`✅ تم استيراد ${complete} رابطًا، ${cleanup} المنتجات المرتبطة جاهزة للطلب بعد اعتماد الدفع. تم تخطي ${skipped}.`);
   }catch(err){updateImportProgress(`تعذر استكمال الاستيراد بعد ${complete}: ${(err.code||err.message)}. أعد المحاولة لإكمال الباقي.`,true)}
   finally{btn.disabled=false}
 }

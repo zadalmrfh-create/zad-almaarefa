@@ -2,7 +2,7 @@ import {db,$,esc,fmt,types,emoji,toast,session,navActive,printReceipt,dateText} 
 import {ADMIN_EMAIL} from '../firebase-config.js';
 import {collection,doc,getDoc,getDocFromServer,getDocs,onSnapshot,query,where,setDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import {getStorage,ref,getBlob,uploadBytes} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-storage.js';
-import {baseProducts,featuredServiceProducts} from './catalog-data.js?v=20261104-services';
+import {baseProducts,featuredServiceProducts} from './catalog-data.js?v=20261128-shafii';
 
 const storage=getStorage();
 const defaultSettings={vodafonePhone:'01042239704',instapayAddress:'',whatsapp:'01042239704'};
