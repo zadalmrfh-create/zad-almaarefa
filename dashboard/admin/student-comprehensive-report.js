@@ -45,7 +45,8 @@ const sources = [
   ['downloads','تنزيلات المكتبة','libraryDownloads','userId'],
   ['certificates','شهادات التقدير','certificates','studentUid'],
   ['loginLogs','سجل تسجيل الدخول','loginLogs','uid'],
-  ['ratings','تقييمات الدروس','lessonRatings','studentUid']
+  ['ratings','تقييمات الدروس','lessonRatings','studentUid'],
+  ['weeklyReports','تقارير المستوى الأسبوعية','studentWeeklyReports','studentUid']
 ];
 let report = null;
 let running = false;
@@ -219,6 +220,7 @@ function reportContent(data, mode) {
     <div class="zad-rpt-section"><h3>البيانات الأساسية</h3>${sum.overview}</div>
     <div class="zad-rpt-section"><h3>ملخص المتابعة</h3>${sum.metrics}</div>
     <div class="zad-rpt-summary-exams">${sum.results}</div>
+    ${section('weeklyReports','تقارير مستوى الطالب الأسبوعية',['الأسبوع','المعلم والمادة','الحصص','متوسط التقييم','نقاط القوة','التحسين','التوصيات'],renderRows(sortRecent(data.weeklyReports||[],'weekStart'),[x=>`${x.weekStart} — ${x.weekEnd}`,x=>`${x.teacherName||''} — ${x.subject||''}`,x=>x.attendanceCount,x=>Array.isArray(x.ratings)&&x.ratings.length?(x.ratings.reduce((a,b)=>a+Number(b),0)/x.ratings.length).toFixed(1)+' / 5':'—',x=>x.strengths,x=>x.improvements,x=>x.recommendations],data.loaded.has('weeklyReports')?'لا توجد تقارير أسبوعية':'تعذر تحميل التقارير الأسبوعية'))}
     ${full?`<div class="zad-rpt-detail-start"><h2>السجل التفصيلي</h2><p>تعتمد البيانات على السجلات المحفوظة في المنصة وقت إصدار التقرير.</p></div>${detailedSections(data)}`:''}
     <p class="zad-rpt-disclaimer">${full?'النتائج المُدخلة من المتصفح ليست درجات رسمية معتمدة حتى تراجعها الإدارة.':''} إجمالي المستحقات محسوب من أسعار الحصص المسجلة بغض النظر عن حالة الحضور؛ يُرجع لسياسة الغياب المعتمدة لدى المنصة.</p>
     ${errors}
@@ -282,8 +284,9 @@ function printReport(mode) {
 printShort?.addEventListener('click',()=>printReport('summary'));
 printFull?.addEventListener('click',()=>printReport('full'));
 
-async function openReport(uid) {
+export async function openReport(uid) {
   if (!uid || running) return;
+  if (!modal || !display || !state || !printShort || !printFull) throw new Error("نافذة التقرير غير موجودة في الصفحة");
   running=true;activeUid=uid;report=null;
   printShort.disabled=true;printFull.disabled=true;
   state.textContent='جارٍ جمع بيانات الطالب من Firebase…';
@@ -293,7 +296,7 @@ async function openReport(uid) {
     const data=await fetchReport(uid);
     if (activeUid!==uid) return;
     report=data;
-    display.innerHTML=reportContent(data,'summary');
+    display.innerHTML=reportContent(data,'full');
     state.textContent=data.errors.length?`اكتمل التقرير جزئيًا؛ تعذر تحميل ${data.errors.length} قسم. التفاصيل موضحة في أسفل التقرير.`:'✅ جميع أقسام التقرير متاحة للطباعة.';
     printShort.disabled=false;printFull.disabled=false;
   } catch(err) {

@@ -1945,8 +1945,9 @@ function buildUserActionButtons({ isTeacher, isPending, isDisabled, isBanned, is
 
 function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending, isDisabled, isBanned, isAdmin }) {
   root.querySelector('[data-action="view"]')?.addEventListener('click', () => showUser(user));
-  root.querySelector('[data-action="comprehensive-report"]')?.addEventListener('click', () => {
-    window.dispatchEvent(new CustomEvent('zad:student-report', {detail:{uid:userDoc.id}}));
+  root.querySelector('[data-action="comprehensive-report"]')?.addEventListener('click', async (event) => {
+    event.stopPropagation();
+    try { const { openReport } = await import('./student-comprehensive-report.js?v=20261201-2'); await openReport(userDoc.id); } catch (err) { console.error(err); alert('تعذر فتح التقرير: ' + (err.message || err)); }
   });
 
   root.querySelector('[data-action="assign-teacher"]')?.addEventListener('click', async (event) => {
@@ -4088,9 +4089,9 @@ guard('admin', async () => {
 
 <script type="module" src="account-link-repair.js?v=20261103-stable3"></script>
 <script type="module" src="manual-students-admin.js"></script>
-<script type="module" src="quiz-center-admin.js"></script>
+<!-- Legacy quiz center has no matching UI in this dashboard. -->
 <script type="module" src="reports-admin.js"></script>
-<script type="module" src="student-comprehensive-report.js"></script>
+
 <script type="module" src="daily-ops-admin.js?v=20261114-stage3"></script>
 <script type="module" src="exam-answer-report.js"></script>
 <script type="module" src="vodafone-payments-admin.js?v=20261105-finance2"></script>
@@ -4129,5 +4130,14 @@ guard('admin', async () => {
   .zad-store-access{left:12px!important;right:auto!important;bottom:60px!important;padding:9px 12px;font-size:12px}
 }
 </style>
-<a href="remove-teacher-record.html" title="حذف سجل فاطمة أشرف من Firebase" style="position:fixed;bottom:12px;right:12px;z-index:101;background:#b48b25;color:#071629;border-radius:10px;padding:6px 12px;font-size:12px">تنظيف سجل المعلمة المحذوفة</a></body>
+<a href="remove-teacher-record.html" title="حذف سجل فاطمة أشرف من Firebase" style="position:fixed;bottom:12px;right:12px;z-index:101;background:#b48b25;color:#071629;border-radius:10px;padding:6px 12px;font-size:12px">تنظيف سجل المعلمة المحذوفة</a>
+
+<script type="module" src="../student-reports-entry.js?v=20261201-2" data-role="admin"></script>
+<dialog id="zadStudentReportModal" dir="rtl">
+ <header class="zad-rpt-modal-header"><h2>📊 التقرير الشامل للطالب</h2><button type="button" id="zadStudentReportClose" aria-label="إغلاق">×</button></header>
+ <p id="zadStudentReportStatus" role="status"></p><div id="zadStudentReportBody"></div>
+ <div class="zad-rpt-modal-buttons"><button type="button" class="btn gold" id="zadStudentReportPrintFull" disabled>طباعة التقرير الشامل / PDF</button><button type="button" class="btn" id="zadStudentReportPrintShort" disabled>طباعة المختصر / PDF</button></div>
+</dialog>
+
+</body>
 </html>

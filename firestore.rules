@@ -3,6 +3,30 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+
+    match /studentWeeklyReports/{reportId} {
+      function valid(d) {
+        let a = get(/databases/$(database)/documents/lessonAttendance/$(d.sourceAttendanceId)).data;
+        return d.keys().hasOnly(['teacherUid','studentUid','studentName','teacherName','subject','weekStart','weekEnd','sourceAttendanceId','attendanceCount','ratings','strengths','improvements','recommendations','createdAt'])
+          && d.teacherUid == request.auth.uid && d.studentUid is string
+          && d.sourceAttendanceId is string && a.teacherUid == request.auth.uid
+          && a.studentUid == d.studentUid && a.status == 'حاضر' && a.get('deleted',false) != true
+          && d.subject == a.get('subject','') && d.studentName == a.get('studentName','') && d.teacherName == a.get('teacherName','')
+          && d.weekStart is string && d.weekEnd is string && d.weekStart.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && d.weekEnd.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && a.date >= d.weekStart && a.date <= d.weekEnd
+          && reportId == d.teacherUid + '__' + d.studentUid + '__' + d.weekStart + '__' + d.subject
+          && d.attendanceCount is int && d.attendanceCount >= 1
+          && d.ratings is list && d.ratings.size() == 5
+          && d.ratings[0] in [1,2,3,4,5] && d.ratings[1] in [1,2,3,4,5] && d.ratings[2] in [1,2,3,4,5] && d.ratings[3] in [1,2,3,4,5] && d.ratings[4] in [1,2,3,4,5]
+          && d.strengths is string && d.strengths.size() <= 2000 && d.improvements is string && d.improvements.size() <= 2000 && d.recommendations is string && d.recommendations.size() <= 2000
+          && d.createdAt == request.time;
+      }
+      allow read: if isAdmin() || (signedIn() && resource.data.studentUid == request.auth.uid) || (isTeacher() && resource.data.teacherUid == request.auth.uid);
+      allow create: if isTeacher() && valid(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     function signedIn() {
       return request.auth != null;
     }
