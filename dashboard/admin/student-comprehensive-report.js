@@ -224,7 +224,24 @@ function reportContent(data, mode) {
     ${full?`<div class="zad-rpt-detail-start"><h2>السجل التفصيلي</h2><p>تعتمد البيانات على السجلات المحفوظة في المنصة وقت إصدار التقرير.</p></div>${detailedSections(data)}`:''}
     <p class="zad-rpt-disclaimer">${full?'النتائج المُدخلة من المتصفح ليست درجات رسمية معتمدة حتى تراجعها الإدارة.':''} إجمالي المستحقات محسوب من أسعار الحصص المسجلة بغض النظر عن حالة الحضور؛ يُرجع لسياسة الغياب المعتمدة لدى المنصة.</p>
     ${errors}
-    <footer class="zad-rpt-footer"><div><span>توقيع الإدارة</span><i></i></div><div><span>ختم المنصة</span><i></i></div></footer>
+    <footer class="zad-rpt-footer"><div><span>توقيع الإدارة</span><i></i></div>
+<div>
+  <span>ختم المنصة</span>
+  <div style="width:110px;height:110px;
+  border:4px double #174785;
+  border-radius:50%;margin:10px auto;
+  color:#174785;display:flex;
+  flex-direction:column;align-items:center;
+  justify-content:center;font-weight:bold;
+  font-size:10px;transform:rotate(-12deg);
+  print-color-adjust:exact;">
+    <span>أكاديمية زاد المعرفة</span>
+    <img src="../../images/logo.png"
+    style="width:55px;height:55px;object-fit:contain;">
+    <span>للتعليم والتربية</span>
+  </div>
+</div>
+    </footer>
     <p class="zad-rpt-copy">تقرير مستخرج من نظام زاد المعرفة — خاص بالطالب والإدارة ولا يُنشر للعامة.</p>
   </div>`;
 }
