@@ -1948,7 +1948,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
   root.querySelector('[data-action="view"]')?.addEventListener('click', () => showUser(user));
   root.querySelector('[data-action="comprehensive-report"]')?.addEventListener('click', async (event) => {
     event.stopPropagation();
-    try { const { openReport } = await import('./student-comprehensive-report.js?v=20261201-2'); await openReport(userDoc.id); } catch (err) { console.error(err); alert('تعذر فتح التقرير: ' + (err.message || err)); }
+    try { const { openReport } = await import('./student-comprehensive-report.js?v=20261202-3'); await openReport(userDoc.id); } catch (err) { console.error(err); alert('تعذر فتح التقرير: ' + (err.message || err)); }
   });
 
   root.querySelector('[data-action="assign-teacher"]')?.addEventListener('click', async (event) => {
