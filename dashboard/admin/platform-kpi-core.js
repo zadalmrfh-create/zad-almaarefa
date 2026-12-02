@@ -1,0 +1,6 @@
+export const metrics = ['students','followers','customers'];
+export const labels = {students:'الطلاب المستمرون',followers:'متابعو فيسبوك',customers:'عملاء كيرو والثقافة المالية'};
+export function cairoDay(now=new Date()) {const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);const v=k=>p.find(x=>x.type===k).value;return `${v('year')}-${v('month')}-${v('day')}`;}
+export function defaults(month){return month==='2026-12'?{baseline:{students:3,followers:45,customers:40},target:{students:15,followers:300,customers:60}}:{baseline:{students:0,followers:0,customers:0},target:{students:0,followers:0,customers:0}};}
+export function validCounts(c){return !!c&&metrics.every(k=>Number.isInteger(c[k])&&c[k]>=0&&c[k]<=100000000);}
+export function summarize(plan,snapshots){const ordered=[...snapshots].sort((a,b)=>a.date.localeCompare(b.date));const latest=ordered.at(-1);return metrics.map(key=>{const base=plan.baseline[key],target=plan.target[key],current=latest?latest.counts[key]:base;return {key,base,target,current,growth:current-base,remaining:Math.max(0,target-current),percent:target>0?Math.round(current/target*100):null};});}
