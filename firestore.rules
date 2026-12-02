@@ -27,6 +27,27 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+
+    // Platform cash ledger, completely independent from student accounts.
+    match /platformFinanceEntries/{entryId} {
+      function validFinance(d) {
+        return d.keys().hasAll(['kind','category','date','amountPiastres','note','createdAt','createdBy','updatedAt','updatedBy'])
+          && d.keys().hasOnly(['kind','category','date','amountPiastres','note','createdAt','createdBy','updatedAt','updatedBy'])
+          && ((d.kind == 'income' && d.category in ['كيرو','الثقافة المالية','الكتب','الملخصات','التقييمات','حصة المنصة من الدروس','إيرادات أخرى'])
+            || (d.kind == 'expense' && d.category in ['التسويق والإعلانات','اشتراكات البرامج','الاستضافة والدومين','المكافآت والخصومات المدفوعة','مصاريف تشغيلية أخرى','مرتجعات العملاء']))
+          && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.amountPiastres is int && d.amountPiastres >= 1 && d.amountPiastres <= 100000000
+          && d.note is string && d.note.size() >= 1 && d.note.size() <= 300
+          && d.createdBy is string && d.createdAt is timestamp
+          && d.updatedAt == request.time && d.updatedBy == request.auth.uid;
+      }
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() && validFinance(request.resource.data)
+        && request.resource.data.createdAt == request.time && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isAdmin() && validFinance(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.createdBy == resource.data.createdBy;
+    }
+
     function signedIn() {
       return request.auth != null;
     }
