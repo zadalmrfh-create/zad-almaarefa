@@ -11,6 +11,14 @@ const $ = id => document.getElementById(id);
 const form = $('bookingForm');
 const account = $('bookingAccountStatus');
 const login = $('bookingLogin');
+// ZAD booking return: save the destination only when the visitor chooses login.
+login.addEventListener('click', () => {
+  try {
+    sessionStorage.setItem('redirectAfterLogin', location.pathname + location.search + location.hash);
+  } catch (error) {
+    console.warn('[Zad booking] Could not save return destination:', error);
+  }
+});
 const next = $('bookingNext');
 const back = $('bookingBack');
 const progress = $('bookingProgress');

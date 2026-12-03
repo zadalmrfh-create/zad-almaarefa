@@ -201,6 +201,7 @@ function goHome() {
     try {
       const destination = new URL(target, window.location.origin);
       const isAllowed = /\/store\/index\.html$/i.test(destination.pathname)
+        || /\/sections\/booking\/index\.html$/i.test(destination.pathname)
         || /\/sections\/(?:library|library-payment|book|book-access)\.html$/i.test(destination.pathname)
         || /\/sections\/(?:Arabic|Azhar|Quran|Sharia|Tazkea|tests)\/[^/]+\.html$/i.test(destination.pathname);
       if (target.startsWith('/') && !target.startsWith('//')

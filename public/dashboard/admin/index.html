@@ -100,31 +100,10 @@ onAuthStateChanged(auth, async (user) => {
 @media(max-width:520px){.zad-attendance-log-filters{grid-template-columns:minmax(0,1fr)}.zad-attendance-log-filters .zad-attendance-filter-search{grid-column:span 1}.zad-attendance-log-filters #attendanceLogClear{width:100%}}
 </style>
 
-<style>.attendance-partial-payment{background:#e3b934!important;color:#14213a!important;border-color:#e3b934!important}.attendance-unpaid-payment{background:#18283f!important;color:#e4eaf5!important;border-color:#3a4d67!important}</style><style id="zad-personal-schedule-styles">
-#personalScheduleManagement{scroll-margin-top:92px;min-width:0}
-#personalScheduleManagement [hidden]{display:none!important}
-#personalScheduleManagement label{display:grid;gap:8px;min-width:0;font-size:15px;font-weight:700;color:var(--text,#f5f7fc)}
-#personalScheduleManagement input,#personalScheduleManagement select{box-sizing:border-box;width:100%;min-width:0;min-height:46px;padding:12px;border:1px solid #53647d;border-radius:10px;background:var(--bg,#101a2b);color:var(--text,#fff);font:inherit}
-#personalScheduleManagement input:focus-visible,#personalScheduleManagement select:focus-visible{outline:2px solid #dfbb4d;outline-offset:2px}
-#personalScheduleManagement input::placeholder{color:var(--muted,#aebdd0);opacity:1}
-#personalScheduleManagement .zad-schedule-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0;padding:18px;border:1px solid #53647d;border-radius:12px}
-#personalScheduleManagement .zad-schedule-wide{grid-column:1/-1}
-#personalScheduleManagement .btn{min-height:42px;font:inherit;font-weight:700}
-#personalScheduleManagement #personalScheduleStatus{min-height:24px;color:var(--text,#f5f7fc);line-height:1.7}
-#personalScheduleManagement .zad-today-list{list-style:none;display:grid;gap:12px;padding:0}
-#personalScheduleManagement .zad-today-list li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px;border:1px solid #53647d;border-radius:12px;overflow-wrap:anywhere}
-#personalScheduleManagement .zad-weekly-fields{margin:0;min-width:0;border:1px solid #53647d;border-radius:12px;padding:14px}
-#personalScheduleManagement .zad-weekly-fields legend{font-weight:700;padding:0 8px}
-#personalScheduleManagement .zad-weekday-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:10px 0 18px}
-#personalScheduleManagement .zad-weekday-options label{display:flex;align-items:center;gap:8px;border:1px solid #53647d;border-radius:9px;padding:10px;cursor:pointer}
-#personalScheduleManagement .zad-weekday-options input{width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:#e5bd3d;flex:none}
-#personalScheduleManagement .zad-weekly-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}
-#personalScheduleManagement .zad-weekly-fields p{font-size:14px;line-height:1.7;color:var(--muted,#c2cddd);margin-bottom:0}
-#personalScheduleManagement .zad-today-list li small{display:block;margin-top:6px;color:var(--muted,#c2cddd)}
+<style>.attendance-partial-payment{background:#e3b934!important;color:#14213a!important;border-color:#e3b934!important}.attendance-unpaid-payment{background:#18283f!important;color:#e4eaf5!important;border-color:#3a4d67!important}</style><style id="zad-content-input-styles">
 #contentManagement #contentFields input,#contentManagement #contentFields textarea{box-sizing:border-box;width:100%;min-height:44px;padding:11px 13px;background:var(--bg,#101a2b);color:var(--text,#fff);border:1px solid #53647d;border-radius:10px;font:inherit}
 #contentManagement #contentFields textarea{min-height:90px;resize:vertical}
 #contentManagement #contentFields input::placeholder,#contentManagement #contentFields textarea::placeholder{color:var(--muted,#b6c4d5);opacity:1}
-@media(max-width:650px){#personalScheduleManagement .zad-schedule-form{grid-template-columns:minmax(0,1fr);padding:12px}}
 </style>
 </head>
 
@@ -232,16 +211,16 @@ onAuthStateChanged(auth, async (user) => {
         <a class="admin-quick-link" href="#platformAnalytics"><span>📊</span><strong>الإحصائيات</strong><small>أرقام المنصة</small></a>
         <a class="admin-quick-link" href="#usersManagement"><span>👥</span><strong>المستخدمون</strong><small>إدارة الحسابات</small></a>
         <a class="admin-quick-link" href="#zadVodafoneAdminPanel"><span>💳</span><strong>المدفوعات</strong><small>كشف الطالب ومراجعة التحويلات</small></a>
-        <a class="admin-quick-link" href="#personalScheduleManagement"><span>📅</span><strong>جداول الطلاب</strong><small>مواعيد أسبوعية ثابتة لكل طالب</small></a>
         <a class="admin-quick-link" href="#bookingsManagement"><span>📅</span><strong>الحجوزات</strong><small>طلبات وتقارير</small></a>
         <a class="admin-quick-link" href="#codeExamsManagement"><span>🧑‍💻</span><strong>امتحانات بالكود</strong><small>إضافة ونشر</small></a>
         <a class="admin-quick-link" href="#codeExamResultsSection"><span>📘</span><strong>نتائج الامتحانات</strong><small>درجات وتقارير</small></a>
         <a class="admin-quick-link" href="#libraryDownloadTracking"><span>📥</span><strong>تنزيلات المكتبة</strong><small>متابعة التنزيل</small></a>
-        <a class="admin-quick-link" href="library-protected-admin.html"><span>🔒</span><strong>كتب محمية</strong><small>رفع PDF للمشتركين</small></a>
-        <a class="admin-quick-link" href="library-migration.html"><span>📚</span><strong>مراجعة الكتب القديمة</strong><small>التصنيف وربط النسخ المحمية</small></a>
         
         <a class="admin-quick-link" href="#weeklyReviewsAdmin"><span>⭐</span><strong>التقييمات</strong><small>المعلمون أسبوعيًا، والمنصة والإدارة شهريًا</small></a>
         <a class="admin-quick-link" href="#attendanceManagement"><span>✅</span><strong>الحضور</strong><small>متابعة الغياب</small></a>
+        <a class="admin-quick-link" href="platform-kpi.html"><span>🎯</span><strong>أهداف المنصة ومؤشرات الأداء</strong><small>متابعة النمو والأهداف الشهرية والأسبوعية</small></a>
+        <a class="admin-quick-link" href="management-export.html"><span>📥</span><strong>تصدير التقرير الإداري</strong><small>ملخص آمن للتحليل في Google Sheets وChatGPT</small></a>
+        <a class="admin-quick-link" href="platform-finance.html"><span>💰</span><strong>الإدارة المالية للمنصة</strong><small>الإيرادات والمصروفات وصافي التدفق النقدي</small></a>
         <a class="admin-quick-link" href="#teacherPayrollManagement"><span>💼</span><strong>مرتبات المعلمين</strong><small>الأسبوع والإضافي والتقارير</small></a>
         <a class="admin-quick-link" href="#loginLogsManagement"><span>🔐</span><strong>سجلات الدخول</strong><small>آخر النشاطات</small></a>
         <a class="admin-quick-link" href="#contentManagement"><span>⚙️</span><strong>المحتوى</strong><small>إدارة محتوى المنصة</small></a>
@@ -578,48 +557,7 @@ onAuthStateChanged(auth, async (user) => {
       <div id="libraryDownloadStatus" style="margin-top:10px;color:var(--muted)"></div>
     </section>
 
-    <section class="card" id="personalScheduleManagement" dir="rtl" aria-labelledby="personalScheduleTitle">
-      <h2 id="personalScheduleTitle">📅 جداول الطلاب</h2>
-      <p>اختار حساب الطالب وسجّل أيام حصصه والساعة مرة واحدة. الموعد الأسبوعي يتكرر تلقائيًا في جدول الطالب بتوقيت القاهرة، ويمكن إيقافه أو تعديله. الحصص الخاصة لا تُسجَّل كحضور رسمي بمجرد إضافتها.</p>
-      <label class="zad-schedule-student" for="personalScheduleStudent">اختر الطالب
-        <select id="personalScheduleStudent" disabled><option value="">جارٍ تحميل قائمة الطلاب…</option></select>
-      </label>
-      <form id="personalScheduleForm" class="zad-schedule-form" hidden>
-        <label>عنوان الحصة <input name="title" type="text" required maxlength="150" placeholder="مثال: شرح المضارع البسيط"></label>
-        <label>المادة <input name="subject" type="text" required maxlength="100" placeholder="مثال: اللغة الإنجليزية"></label>
-        <label>اسم المعلم (اختياري) <input name="teacherName" type="text" maxlength="100" placeholder="اسم المعلم"></label>
-        <label>نوع الموعد <select name="recurrence"><option value="weekly" selected>موعد أسبوعي ثابت</option><option value="once">حصة لمرة واحدة</option></select></label>
-        <fieldset id="personalScheduleWeekly" class="zad-schedule-wide zad-weekly-fields">
-          <legend>الموعد الأسبوعي الثابت (بتوقيت القاهرة)</legend>
-          <div class="zad-weekday-options">
-            <label><input type="checkbox" name="weekdays" value="6"> السبت</label>
-            <label><input type="checkbox" name="weekdays" value="0"> الأحد</label>
-            <label><input type="checkbox" name="weekdays" value="1"> الاثنين</label>
-            <label><input type="checkbox" name="weekdays" value="2"> الثلاثاء</label>
-            <label><input type="checkbox" name="weekdays" value="3"> الأربعاء</label>
-            <label><input type="checkbox" name="weekdays" value="4"> الخميس</label>
-            <label><input type="checkbox" name="weekdays" value="5"> الجمعة</label>
-          </div>
-          <div class="zad-weekly-times">
-            <label>ساعة الحصة <input name="time" type="time" required step="60"></label>
-            <label>يبدأ من <input name="startDate" type="date" required></label>
-            <label>ينتهي في (اختياري) <input name="endDate" type="date"></label>
-          </div>
-          <p>بدون تاريخ نهاية، يستمر الموعد كل أسبوع لحد ما توقفه. لو المواعيد بساعات مختلفة، أضف موعدًا مستقلًا لكل ساعة.</p>
-        </fieldset>
-        <label id="personalScheduleOnce" hidden>التاريخ والوقت (بتوقيت القاهرة) <input name="date" type="datetime-local" required step="60" disabled></label>
-        <label class="zad-schedule-wide">رابط الحصة (اختياري) <input name="meetUrl" type="url" maxlength="1000" dir="ltr" placeholder="https://meet.google.com/..."></label>
-        <div class="actions zad-schedule-wide">
-          <button type="submit" id="personalScheduleSave" class="btn gold">احفظ الموعد الثابت</button>
-          <button type="button" id="personalScheduleCancel" class="btn" hidden>إلغاء التعديل</button>
-        </div>
-      </form>
-      <p id="personalScheduleStatus" role="status" aria-live="polite">اختار حساب طالب لعرض جدوله.</p>
-      <h3>المواعيد المسجلة للطالب</h3>
-      <div id="personalScheduleList"></div>
-    </section>
-
-    <!-- =====================================================
+<!-- =====================================================
          CONTENT MANAGEMENT
     ====================================================== -->
 
@@ -1945,8 +1883,9 @@ function buildUserActionButtons({ isTeacher, isPending, isDisabled, isBanned, is
 
 function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending, isDisabled, isBanned, isAdmin }) {
   root.querySelector('[data-action="view"]')?.addEventListener('click', () => showUser(user));
-  root.querySelector('[data-action="comprehensive-report"]')?.addEventListener('click', () => {
-    window.dispatchEvent(new CustomEvent('zad:student-report', {detail:{uid:userDoc.id}}));
+  root.querySelector('[data-action="comprehensive-report"]')?.addEventListener('click', async (event) => {
+    event.stopPropagation();
+    try { const { openReport } = await import('./student-comprehensive-report.js?v=20261202-3'); await openReport(userDoc.id); } catch (err) { console.error(err); alert('تعذر فتح التقرير: ' + (err.message || err)); }
   });
 
   root.querySelector('[data-action="assign-teacher"]')?.addEventListener('click', async (event) => {
@@ -4077,8 +4016,7 @@ guard('admin', async () => {
 <!-- ملفات مستقلة كانت غير مُحمّلة بسبب انقطاع نهاية الصفحة -->
 <script type="module" src="admin-activity-alerts.js"></script>
 <script type="module" src="admin-enhancements.js"></script>
-<script type="module" src="admin-workspace.js?v=20261112-lecture-ratings1"></script>
-<script type="module" src="personal-schedule-admin.js?v=20261125-weekly"></script>
+<script type="module" src="admin-workspace.js?v=20261202-cleanup1"></script>
 <script type="module" src="attendance-admin.js?v=20261128-psychology"></script>
 <link rel="stylesheet" href="lecture-reviews-share.css?v=20261113-share2">
 <script type="module" src="lecture-reviews-admin.js?v=20261113-share2"></script>
@@ -4088,9 +4026,9 @@ guard('admin', async () => {
 
 <script type="module" src="account-link-repair.js?v=20261103-stable3"></script>
 <script type="module" src="manual-students-admin.js"></script>
-<script type="module" src="quiz-center-admin.js"></script>
+<!-- Legacy quiz center has no matching UI in this dashboard. -->
 <script type="module" src="reports-admin.js"></script>
-<script type="module" src="student-comprehensive-report.js"></script>
+
 <script type="module" src="daily-ops-admin.js?v=20261114-stage3"></script>
 <script type="module" src="exam-answer-report.js"></script>
 <script type="module" src="vodafone-payments-admin.js?v=20261105-finance2"></script>
@@ -4129,5 +4067,13 @@ guard('admin', async () => {
   .zad-store-access{left:12px!important;right:auto!important;bottom:60px!important;padding:9px 12px;font-size:12px}
 }
 </style>
-<a href="remove-teacher-record.html" title="حذف سجل فاطمة أشرف من Firebase" style="position:fixed;bottom:12px;right:12px;z-index:101;background:#b48b25;color:#071629;border-radius:10px;padding:6px 12px;font-size:12px">تنظيف سجل المعلمة المحذوفة</a></body>
+
+<script type="module" src="../student-reports-entry.js?v=20261201-2" data-role="admin"></script>
+<dialog id="zadStudentReportModal" dir="rtl">
+ <header class="zad-rpt-modal-header"><h2>📊 التقرير الشامل للطالب</h2><button type="button" id="zadStudentReportClose" aria-label="إغلاق">×</button></header>
+ <p id="zadStudentReportStatus" role="status"></p><div id="zadStudentReportBody"></div>
+ <div class="zad-rpt-modal-buttons"><button type="button" class="btn gold" id="zadStudentReportPrintFull" disabled>طباعة التقرير الشامل / PDF</button><button type="button" class="btn" id="zadStudentReportPrintShort" disabled>طباعة المختصر / PDF</button></div>
+</dialog>
+
+</body>
 </html>
