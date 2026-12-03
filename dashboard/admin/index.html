@@ -980,6 +980,15 @@ onAuthStateChanged(auth, async (user) => {
     <!-- =====================================================
          BOOKINGS
     ====================================================== -->
+    <!-- ZAD_BOOKING_FOLLOWUP_V1: priority followup UI; WhatsApp opens only after admin click -->
+<style id="zad-booking-followup-style">
+.booking-followup-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;margin:14px 0 0;border:1px solid rgba(201,168,76,.45);border-radius:12px;background:rgba(201,168,76,.08)}
+.booking-followup-toolbar label{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-weight:800}
+.booking-followup-toolbar input{width:18px;height:18px;accent-color:#c9a84c}
+.booking-followup-hidden{display:none!important}
+.booking-whatsapp-btn{background:#146b46!important;color:#fff!important;border-color:#146b46!important;text-decoration:none}
+.booking-whatsapp-btn:hover{filter:brightness(1.12)}
+</style>
     <section class="card" id="bookingsManagement">
       <div class="booking-section-head">
         <div>
@@ -998,6 +1007,11 @@ onAuthStateChanged(auth, async (user) => {
       <div class="booking-tab-panel active" id="bookingTabRequests" data-booking-panel="requests">
         <div class="booking-panel-title">
           <div><h3>طلبات الحجز</h3><p>غيّر الحالة أو افتح تقرير الحجز أو تقرير الطالب من نفس الصف.</p></div>
+        </div>
+        <div class="booking-followup-toolbar" role="group" aria-label="متابعة حجوزات الطلاب">
+          <strong id="bookingFollowupSummary" role="status" aria-live="polite">جارٍ تحميل الطلبات المفتوحة...</strong>
+          <label><input id="bookingFollowupOnly" type="checkbox"> إظهار الطلبات المفتوحة فقط</label>
+          <small>الطلبات المفتوحة: جديد، قيد المراجعة، تم التواصل. بعد المراسلة غيّر الحالة واضغط حفظ.</small>
         </div>
       <div class="table-wrap" style="margin-top:20px">
         <table class="table">
@@ -1472,6 +1486,7 @@ onAuthStateChanged(auth, async (user) => {
 ===================================================== */
 
 import { guard } from '../dashboard.js';
+import { needsBookingFollowup, sortBookingsForFollowup, bookingWhatsAppLink } from './booking-followup-core.js?v=20261203-followup1';
 import { ENGLISH_TEACHER_NAME, ENGLISH_TEACHER_PROFILE, isEnglishTeacherProfile, isRetiredTeacherProfile } from '../../assets/english-teacher.js';
 import { isEnglishSubject } from '../attendance-subjects.js';
 
@@ -3822,16 +3837,43 @@ async function ensureLegacyTeachers() {
 const bookingRows = $('bookingRows');
 const bookingStatuses = ['جديد', 'قيد المراجعة', 'تم التواصل', 'تم الحجز', 'مكتمل', 'ملغي'];
 let bookingsCache = new Map();
+const bookingFollowupOnly = $('bookingFollowupOnly');
+const bookingFollowupSummary = $('bookingFollowupSummary');
+function updateBookingFollowupView() {
+  const entries = [...bookingsCache.values()];
+  const openCount = entries.filter(needsBookingFollowup).length;
+  if (bookingFollowupSummary) {
+    bookingFollowupSummary.textContent = `طلبات تحتاج متابعة: ${openCount} من إجمالي ${entries.length}`;
+  }
+  bookingRows?.querySelector('#bookingFollowupEmpty')?.remove();
+  let visible = 0;
+  for (const tr of bookingRows?.querySelectorAll('tr[data-followup-id]') || []) {
+    const record = bookingsCache.get(tr.dataset.followupId);
+    const shouldHide = Boolean(bookingFollowupOnly?.checked && record && !needsBookingFollowup(record));
+    tr.classList.toggle('booking-followup-hidden', shouldHide);
+    if (!shouldHide) visible++;
+  }
+  if (entries.length && !visible && bookingFollowupOnly?.checked) {
+    const tr = document.createElement('tr');
+    tr.id = 'bookingFollowupEmpty';
+    const td = document.createElement('td');
+    td.colSpan = 8;
+    td.textContent = 'مفيش طلبات مفتوحة محتاجة متابعة حاليًا. شيل علامة الفلتر لعرض كل الحجوزات.';
+    tr.append(td);
+    bookingRows.append(tr);
+  }
+}
+bookingFollowupOnly?.addEventListener('change', updateBookingFollowupView);
+
 async function loadBookings() {
   if (!bookingRows) return;
   bookingRows.innerHTML = '<tr><td colspan="8">جارٍ تحميل الحجوزات…</td></tr>';
   try {
     const snap = await getDocsWithTimeout(collection(db, 'bookings'));
-    const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    rows.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+    const rows = sortBookingsForFollowup(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     bookingsCache = new Map(rows.map(row => [row.id, row]));
     bookingRows.innerHTML = rows.length ? rows.map(item => `
-      <tr>
+      <tr data-followup-id="${escapeHtml(item.id)}">
         <td>${escapeHtml(item.fullName || item.studentName || 'طالب')}<br><small>${escapeHtml(formatDate(item.createdAt))}</small></td>
         <td>${escapeHtml(item.phone || '—')}<br>${escapeHtml(item.email || '—')}</td>
         <td>${escapeHtml([item.educationType, item.stage, item.grade].filter(Boolean).join(' — ') || '—')}</td>
@@ -3839,11 +3881,14 @@ async function loadBookings() {
         <td>${escapeHtml([item.preferredDay1, item.preferredDay2].filter(Boolean).join(' / ') || '—')}</td>
         <td>${escapeHtml(item.teacherName || '—')}</td>
         <td><select class="booking-status-select" data-id="${escapeHtml(item.id)}" aria-label="حالة الحجز">${bookingStatuses.map(status => `<option value="${status}" ${status === (item.status || 'جديد') ? 'selected' : ''}>${status}</option>`).join('')}</select></td>
-        <td><button type="button" class="btn gold booking-save-btn" data-id="${escapeHtml(item.id)}">حفظ</button> <button type="button" class="btn booking-report-btn" data-booking-report-id="${escapeHtml(item.id)}">تقرير</button></td>
+        <td><button type="button" class="btn gold booking-save-btn" data-id="${escapeHtml(item.id)}">حفظ</button> <button type="button" class="btn booking-report-btn" data-booking-report-id="${escapeHtml(item.id)}">تقرير</button>${bookingWhatsAppLink(item) ? ` <a class="btn booking-whatsapp-btn" href="${escapeHtml(bookingWhatsAppLink(item))}" target="_blank" rel="noopener noreferrer" aria-label="افتح واتساب للتواصل مع ${escapeHtml(item.fullName || item.studentName || 'الطالب')}">واتساب</a>` : ''}</td>
       </tr>
     `).join('') : '<tr><td colspan="8">لا توجد طلبات حجز حتى الآن.</td></tr>';
+    updateBookingFollowupView();
   } catch (error) {
     console.error('تعذر تحميل طلبات الحجز:', error);
+    bookingsCache = new Map();
+    updateBookingFollowupView();
     bookingRows.innerHTML = `<tr><td colspan="8">تعذر تحميل الحجوزات: ${escapeHtml(error.code || error.message)}</td></tr>`;
   }
 }
