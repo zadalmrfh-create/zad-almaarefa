@@ -19,15 +19,42 @@ export function normalizeArabic(value = '') {
     .toLowerCase();
 }
 
+export function bookingCategory({section = '', subject = ''} = {}) {
+  const chosen = normalizeArabic(section);
+  const name = normalizeArabic(subject);
+  // A selected department takes priority over old text left in the subject field.
+  if (['القران الكريم', 'العلوم الشرعيه', 'اللغه العربيه', 'التزكيه والتربيه'].includes(chosen)) return 'default';
+  if (chosen === 'اللغه الانجليزيه') return 'english';
+  if (chosen === 'الرياضيات') return 'math';
+  if (chosen === 'البرمجه وتكنولوجيا المعلومات') return 'programming';
+  if (chosen === 'العلوم') return name.includes('كيمياء') || name.includes('chemistry') ? 'chemistry' : 'science';
+
+  // Azhar bookings may name subjects from several departments.
+  const value = normalizeArabic(section + ' ' + subject);
+  if (/(^| )(?:العلوم|علوم) (?:الشرعيه|شرعيه)( |$)/.test(value)) return 'default';
+  if (value.includes('برمج') || value.includes('تكنولوجيا المعلومات')) return 'programming';
+  if (value.includes('انجليز') || value.includes('english')) return 'english';
+  if (value.includes('رياضيات') || value.includes('رياضه') || value.includes('math')) return 'math';
+  if (value.includes('كيمياء') || value.includes('chemistry')) return 'chemistry';
+  if (value.includes('فيزياء') || value.includes('physics') || value.includes('علوم') || value.includes('science')) return 'science';
+  return 'default';
+}
+
 export function bookingPrice({section, subject, lessonType}, assignment) {
+  const chosen = normalizeArabic(section);
+  const name = normalizeArabic(subject);
+  const individual = lessonType === 'حصة فردية';
+  const course = /(^| )(كورس(?:ات)?|دوره|دورات|courses?)( |$)/.test(name);
+  // Only confirmed individual-lesson rates are introduced here.
+  if (chosen === 'القران الكريم') return individual && !course ? 50 : null;
+  if (chosen === 'العلوم الشرعيه') return individual ? 75 : null;
   if (assignment === 'math') return 75;
   if (assignment === 'science' || assignment === 'chemistry') return 60;
+  if (assignment === 'english') return individual && !course ? 75 : null;
   if (assignment !== 'default') return null;
-  const name = normalizeArabic(subject);
-  if (normalizeArabic(section) === 'اللغه العربيه' ||
+  if (chosen === 'اللغه العربيه' ||
       /(^| )(العربيه|النحو|الصرف|البلاغه|الادب|العروض|القافيه|النصوص)( |$)/.test(name)) return 75;
-  if (lessonType === 'حصة فردية' && (normalizeArabic(section) === 'العلوم الشرعيه' ||
-      /(^| )(الفقه|التفسير|التوحيد|العقيده|الحديث|الشرعيه)( |$)/.test(name))) return 75;
+  if (individual && /(^| )(الفقه|التفسير|التوحيد|العقيده|الحديث|الشرعيه)( |$)/.test(name)) return 75;
   return null;
 }
 

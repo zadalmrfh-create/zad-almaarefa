@@ -5,7 +5,7 @@ import { ENGLISH_SUBJECT, ENGLISH_TEACHER_NAME, findEnglishTeacherAccount, isRet
 import { auth, db } from '../../firebase-config.js';
 import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import { collection, doc, getDoc, getDocs, setDoc, addDoc, query, where, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
-import { asBookingPrice, bookingPrice, bookingProfile, bookingStatusLabel, cairoNowSlot, formatBookingPrice, formatBookingSlot, normalizeArabic, validBookingSlot } from './booking-core.js?v=20261124-fixed';
+import { asBookingPrice, bookingCategory, bookingPrice, bookingProfile, bookingStatusLabel, cairoNowSlot, formatBookingPrice, formatBookingSlot, normalizeArabic, validBookingSlot } from './booking-core.js?v=20261203-booking-pricing1';
 
 const $ = id => document.getElementById(id);
 const form = $('bookingForm');
@@ -91,13 +91,7 @@ function teacherCandidates(category) {
   return [{name,label:'أ/ '+name}];
 }
 function categoryFor() {
-  const chosen=canonical('section'), value=normalizeArabic(chosen+' '+subject.value);
-  if(value.includes('برمج')||value.includes('تكنولوجيا المعلومات'))return 'programming';
-  if(value.includes('انجليز')||value.includes('english'))return 'english';
-  if(value.includes('رياضيات')||value.includes('رياضه')||value.includes('math'))return 'math';
-  if(value.includes('كيمياء')||value.includes('chemistry'))return 'chemistry';
-  if(value.includes('علوم')||value.includes('science'))return 'science';
-  return 'default';
+  return bookingCategory({section:canonical('section'),subject:subject.value});
 }
 function resolvedTeacher(name) {
   if(normalizeArabic(name)===normalizeArabic(ENGLISH_TEACHER_NAME)){
@@ -131,7 +125,7 @@ function renderSubjects() {
     'اللغة العربية':['اللغة العربية','النحو','الصرف','البلاغة','الأدب والنصوص','العروض والقافية'],
     'العلوم الشرعية':['الفقه','التفسير','الحديث','التوحيد'],
     'التعليم الأزهري':['النحو','الصرف','البلاغة','الفقه','التفسير','الحديث','التوحيد'],
-    'العلوم':['العلوم','الكيمياء'],'الرياضيات':['الرياضيات'],
+    'العلوم':['العلوم','الكيمياء','الفيزياء'],'الرياضيات':['الرياضيات'],
     'اللغة الإنجليزية':[ENGLISH_SUBJECT], 'القرآن الكريم':['القرآن الكريم','التجويد','التحفيظ'],
     'التزكية والتربية':['التزكية والتربية'], 'البرمجة وتكنولوجيا المعلومات':['البرمجة','تكنولوجيا المعلومات']
   };
