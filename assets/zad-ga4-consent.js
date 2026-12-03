@@ -7,93 +7,73 @@
   if (!production) return;
   const page = 'https://zadalmrfh-create.github.io/zad-almaarefa/';
   const disabled = 'ga-disable-' + id;
-  let choice = null, loaded = false;
+  let choice = null;
   try { choice = sessionStorage.getItem(key); } catch (_) {}
-  window[disabled] = true;
-  function gtag() { window.dataLayer.push(arguments); }
+  // Never interpret absence of a stored consent as an opt-in.
   const adsOff = {ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'};
+  const state = () => ({...adsOff,analytics_storage:choice === 'yes' ? 'granted':'denied'});
+  window[disabled] = false;
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = window.gtag || function gtag(){window.dataLayer.push(arguments);};
+  const gtag = window.gtag;
+  // Before loading Google scripts, set default denied; cookieless pings only until opt-in.
+  gtag('consent','default',{...adsOff,analytics_storage:'denied'});
+  if (choice === 'yes') gtag('consent','update',state());
+  gtag('js',new Date());
   function safeReferrer() {
     try {
       const host = new URL(document.referrer).hostname.toLowerCase();
-      for (const domain of ['facebook.com','instagram.com','youtube.com','google.com','google.com.eg','t.co']) {
-        if (host === domain || host.endsWith('.' + domain)) return 'https://' + domain + '/';
+      for (const domain of ['facebook.com','instagram.com','youtube.com','tiktok.com','google.com','google.com.eg','t.co']) {
+        if (host===domain || host.endsWith('.'+domain)) return 'https://'+domain+'/';
       }
     } catch (_) {}
     return '';
   }
-  function enable() {
-    if (choice !== 'yes') return;
-    window[disabled] = false;
-    if (loaded) {
-      gtag('consent','update',{...adsOff,analytics_storage:'granted'});
-      return;
-    }
-    loaded = true;
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = window.gtag || gtag;
-    gtag('consent','default',{...adsOff,analytics_storage:'denied'});
-    gtag('consent','update',{...adsOff,analytics_storage:'granted'});
-    gtag('js',new Date());
-    const config = {send_page_view:false,allow_google_signals:false,
-      allow_ad_personalization_signals:false,page_location:page,
-      page_title:'Zad Al-Maarefa | Home',page_referrer:safeReferrer(),cookie_expires:86400,cookie_update:false};
-    const src = new URLSearchParams(location.search).get('utm_source');
-    if (['facebook','instagram','youtube','google'].includes(src)) {
-      config.campaign_source=src;
-      config.campaign_medium=src==='google'?'organic':'social';
-    }
-    gtag('config',id,config);
-    gtag('event','page_view',{page_location:page,page_title:config.page_title,page_referrer:config.page_referrer});
-    const s = document.createElement('script');
-    s.async = true;
-    s.referrerPolicy = 'no-referrer';
-    s.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
-    document.head.appendChild(s);
+  const config = {send_page_view:false,allow_google_signals:false,
+    allow_ad_personalization_signals:false,page_location:page,
+    page_title:'Zad Al-Maarefa | Home',page_referrer:safeReferrer(),
+    cookie_expires:86400,cookie_update:false};
+  const src = new URLSearchParams(location.search).get('utm_source');
+  if (['facebook','instagram','tiktok','youtube','google'].includes(src)) {
+    config.campaign_source=src;
+    config.campaign_medium=src==='google'?'organic':'social';
   }
-  const box = document.createElement('aside');
-  box.setAttribute('aria-label','خيارات إحصاءات الموقع');
-  box.dir = 'rtl';
-  box.style.cssText = 'box-sizing:border-box;margin:12px auto;padding:12px 16px;max-width:900px;border:1px solid #d9dee5;border-radius:10px;background:#fff;color:#172033;font:14px/1.7 Arial,sans-serif;text-align:right;';
-  const msg = document.createElement('p');
-  msg.style.margin = '0 0 8px';
-  msg.textContent = 'هل تسمح بإحصاءات Google Analytics الاختيارية لقياس زيارات الصفحة العامة؟ قد تُستخدم ملفات تعريف الارتباط ومعرّفات المتصفح. لا يتغير استخدامك للموقع إذا رفضت. للطلاب دون 18 عامًا: يرجى الرجوع إلى ولي الأمر قبل الموافقة.';
-  function button(label) {
-    const b = document.createElement('button');
-    b.type='button'; b.textContent=label;
-    b.style.cssText='padding:7px 12px;border:1px solid #5b6675;border-radius:7px;background:#fff;color:#172033;margin:3px;font:inherit;cursor:pointer';
-    return b;
-  }
-  const yes = button('أوافق على الإحصاءات');
-  const no = button('رفض الإحصاءات');
-  const settings = button('إعدادات الخصوصية والإحصاءات');
-  settings.style.display='block'; settings.style.margin='12px auto';
-  function setChoice(value) {
+  gtag('config',id,config);
+  gtag('event','page_view',{page_location:page,page_title:config.page_title,page_referrer:config.page_referrer});
+  const s=document.createElement('script');
+  s.async=true;s.referrerPolicy='no-referrer';
+  s.src='https://www.googletagmanager.com/gtag/js?id='+id;
+  document.head.appendChild(s);
+
+  // No large popup; keep clear choice available to the visitor at all times.
+  const control=document.createElement('button');
+  control.type='button';control.textContent='الخصوصية والإحصاءات';
+  control.setAttribute('aria-haspopup','dialog');
+  control.style.cssText='display:block;position:relative;margin:16px auto;padding:7px 12px;max-width:95%;font:13px/1.6 Arial,sans-serif;border:1px solid #8899a8;border-radius:8px;background:#fff;color:#213747;cursor:pointer';
+  const dialog=document.createElement('div');
+  dialog.hidden=true;dialog.dir='rtl';dialog.setAttribute('role','dialog');
+  dialog.setAttribute('aria-label','خيارات الخصوصية والإحصاءات');
+  dialog.style.cssText='box-sizing:border-box;position:fixed;inset:auto 12px 70px 12px;z-index:2147483000;max-width:500px;margin:auto;padding:16px;background:#fff;color:#172033;box-shadow:0 10px 40px #0004;border:1px solid #aeb7bf;border-radius:12px;font:14px/1.8 Arial,sans-serif;text-align:right';
+  const info=document.createElement('p');
+  info.textContent='نستخدم قياسًا محدودًا دون ملفات تعريف ارتباط إحصائية ما لم توافق على القياس الكامل. قد تُرسل إشارات قياس بدون كوكيز إلى Google. يمكنك رفض القياس الاختياري أو تغيير اختيارك هنا. لو عمرك أقل من 18 سنة، ارجع لولي أمرك قبل الموافقة.';
+  info.style.margin='0 0 10px';
+  function button(label,action){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',action);b.style.cssText='padding:6px 10px;margin:3px;border:1px solid #667888;background:#f7fafc;color:#172033;border-radius:8px;font:inherit;cursor:pointer';return b;}
+  function select(value){
     choice=value;
-    try { sessionStorage.setItem(key,value); } catch (_) {}
-    if (value==='yes') enable();
-    else {
-      window[disabled]=true;
-      if (loaded) gtag('consent','update',{...adsOff,analytics_storage:'denied'});
-    }
-    box.hidden=true;
+    try{sessionStorage.setItem(key,value);}catch(_){}
+    gtag('consent','update',state());
+    // A full opt-out also blocks further hits, while clearing previously-set analytics cookies needs separate deletion policy.
+    window[disabled]=(value==='no');
+    dialog.hidden=true;
   }
-  yes.addEventListener('click',()=>setChoice('yes'));
-  no.addEventListener('click',()=>setChoice('no'));
-  settings.addEventListener('click',()=>{box.hidden=false;box.scrollIntoView({block:'nearest'});yes.focus();});
-  box.append(msg,yes,no);
-  document.body.prepend(box);
-  document.body.append(settings);
-  if (choice==='yes') {box.hidden=true; enable();}
-  else if (choice==='no') box.hidden=true;
+  dialog.append(info,button('أوافق على القياس الكامل',()=>select('yes')),button('رفض القياس',()=>select('no')),button('إغلاق',()=>{dialog.hidden=true;}));
+  control.addEventListener('click',()=>{dialog.hidden=false;});
+  document.body.append(control,dialog);
+  if(choice==='no')window[disabled]=true;
   document.addEventListener('click',event=>{
-    if (choice!=='yes'||!loaded) return;
-    const a=event.target instanceof Element ? event.target.closest('a[href]') : null;
-    if (!a) return;
-    try {
-      const url=new URL(a.href,location.href);
-      if (url.origin===location.origin&&url.pathname==='/zad-almaarefa/sections/booking/index.html') {
-        gtag('event','booking_link_click',{page_location:page});
-      }
-    } catch (_) {}
+    if(window[disabled])return;
+    const a=event.target instanceof Element?event.target.closest('a[href]'):null;
+    if(!a)return;
+    try{const url=new URL(a.href,location.href);if(url.origin===location.origin&&url.pathname==='/zad-almaarefa/sections/booking/index.html')gtag('event','booking_link_click',{page_location:page});}catch(_){}
   });
 })();
