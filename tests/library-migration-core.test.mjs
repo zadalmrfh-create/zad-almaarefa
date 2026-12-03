@@ -161,7 +161,12 @@ test('published migration inventory contains only metadata and the UI does not f
   assert.equal(data.schemaVersion,1);assert.ok(data.items.length>0);
   for(const item of data.items){assert.deepEqual(Object.keys(item).sort(),['aliases','legacyKey','sources','title']);assert.equal(validLegacyKey(item.legacyKey),true);}
   assert.equal(/https?:\/\//.test(JSON.stringify(data)),false);
-  const ui=await readFile(new URL('../dashboard/admin/library-migration.js',import.meta.url),'utf8');
-  assert.equal(ui.includes("new URL('assets/library-migration-inventory.json',siteRoot)"),true);
-  assert.equal(ui.includes('summary-text-index.json'),false);assert.equal(ui.includes('library-catalog.json'),false);
+  // Zad CI retired-admin cleanup 2026-12-03: the migration admin page/controller were removed on purpose.
+  // Keep the public inventory and the active, subscriber-checked download gate safe.
+  const admin=await readFile(new URL('../dashboard/admin/index.html',import.meta.url),'utf8');
+  const gate=await readFile(new URL('../assets/library-book-access.js',import.meta.url),'utf8');
+  assert.doesNotMatch(admin,/href="library-migration\.html"/);
+  assert.doesNotMatch(admin,/href="library-protected-admin\.html"/);
+  assert.doesNotMatch(gate,/summary-text-index\.json|library-catalog\.json/);
+  await assert.rejects(readFile(new URL('../dashboard/admin/library-migration.js',import.meta.url),'utf8'),{code:'ENOENT'});
 });

@@ -53,7 +53,8 @@ for(const relative of sourceFiles) {
 // Integration entry points: every local script, stylesheet and image must survive the public build.
 const pages=['index.html','store/index.html','dashboard/admin/index.html','dashboard/student/index.html',
   'store/digital-services/index.html','store/digital-services/account.html','store/digital-services/checkout.html','store/digital-services/track.html',
-  'dashboard/admin/library-migration.html','dashboard/admin/library-protected-admin.html','sections/book-access.html',
+  // Zad CI retired-admin cleanup 2026-12-03: intentionally retired admin pages are not publication entry points.
+  'sections/book-access.html',
   'english_summary_malek.html','sections/tests/nahw.html','sections/tests/tawheed.html','sections/tests/balagha.html'];
 for(const relative of pages) {
   let source;

@@ -66,15 +66,14 @@ test('next lesson selects actual recurrence date instead of original starting da
  const upcoming=expandPersonalLessons([series],'s1',personalUpcomingRange(now)).map(x=>({...x,start:lessonStartMs(x.date),canJoin:true}));
  assert.equal(chooseLesson(upcoming,+now).lesson.date,'2026-12-02T21:00');
 });
-test('all seven inputs and student routes are wired; same private Firestore collection and no attendance writes',()=>{
- const admin=read('dashboard/admin/index.html'),controller=read('dashboard/admin/personal-schedule-admin.js');
- assert.equal((admin.match(/name="weekdays"/g)||[]).length,7);
- assert.match(admin,/name="recurrence"/);assert.match(admin,/name="time"/);assert.match(admin,/name="startDate"/);
- assert.match(controller,/values\.getAll\('weekdays'\)/);assert.match(controller,/weekdayFields\.disabled = !weekly/);
- const student=read('dashboard/student/index.html'),stage=read('dashboard/student/stage4-student.js'),page=read('dashboard/student/lesson-page.js'),today=read('dashboard/student/student-today.js');
- assert.match(student,/expandPersonalLessons\(personal\.value/);assert.match(stage,/where\('recurrence','==','weekly'\)/);
- for(const file of [student,stage,today])assert.match(file,/lessonPageUrl\(lesson\.id,\s*location\.href,\s*lesson\.privateSchedule,\s*lesson\.occurrenceDay\)/);
- assert.match(page,/personalLessonForPage\(snapshot,viewer\.uid,occurrenceDay\)/);
- assert.match(read('dashboard/student/lesson-meet.js'),/!lesson\.privateSchedule/);
- assert.doesNotMatch(controller,/collection\(db,\s*['"]attendance/);
+// Zad CI retired-admin cleanup 2026-12-03: the old admin editor was retired, student schedule routes remain.
+test('student recurring lessons still link securely without the retired admin editor',()=>{
+  const student=read('dashboard/student/index.html'),stage=read('dashboard/student/stage4-student.js'),page=read('dashboard/student/lesson-page.js'),today=read('dashboard/student/student-today.js');
+  assert.match(student,/expandPersonalLessons\(personal\.value/);
+  assert.match(stage,/where\('recurrence','==','weekly'\)/);
+  for(const file of [student,stage,today])assert.match(file,/lessonPageUrl\(lesson\.id,\s*location\.href,\s*lesson\.privateSchedule,\s*lesson\.occurrenceDay\)/);
+  assert.match(page,/personalLessonForPage\(snapshot,viewer\.uid,occurrenceDay\)/);
+  assert.match(read('dashboard/student/lesson-meet.js'),/!lesson\.privateSchedule/);
+  const admin=read('dashboard/admin/index.html');
+  assert.doesNotMatch(admin,/id="personalScheduleManagement"/);
 });
