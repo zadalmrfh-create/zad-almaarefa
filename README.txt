@@ -1,11 +1,10 @@
-Zad Al-Maarefa - Privacy-first quieter GA4 fix
+Zad Al-Maarefa - desktop header one-row fix
 
-1. Extract the ZIP.
-2. Copy BOTH apply_zad_analytics_quiet_fix.mjs and zad-ga4-consent.js into the PROJECT ROOT folder (beside index.html).
-3. Open terminal in that folder and run: node apply_zad_analytics_quiet_fix.mjs
-4. Review modified index.html and assets/zad-ga4-consent.js, then upload these TWO files to GitHub in their original locations.
-5. Test the live site: the large consent banner should be gone; a small 'privacy and analytics' button appears at bottom.
-6. Inspect GA4 Realtime / Tag Assistant. Until affirmative consent, analytics_storage stays denied; Google may receive cookieless pings but full user-level stats are not guaranteed.
-7. Backups created as index.html.bak and assets/zad-ga4-consent.js.bak; do not upload .bak files.
+1. Put fix_header_one_row.mjs alongside index.html and style.css in the project root.
+2. Open a terminal there and run:
+   node fix_header_one_row.mjs
+3. Upload only style.css to the same root path on GitHub.
+4. Open the site and press Ctrl+Shift+R.
 
-IMPORTANT: This does not secretly set analytics_storage=granted. It starts privacy-limited cookieless measurement, preserves user control, and does not touch Firebase/auth/booking.
+This does not edit the favicon, images, Firebase, or booking pages.
+Google Search favicon is controlled separately and may require an independent domain.
