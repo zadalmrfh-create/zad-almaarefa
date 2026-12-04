@@ -1,0 +1,17 @@
+{
+  "id": "/zad-almaarefa/",
+  "name": "زاد المعرفة | أكاديمية تعليمية",
+  "short_name": "زاد المعرفة",
+  "description": "منصة زاد المعرفة للحصص أونلاين والمكتبة التعليمية والامتحانات",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/zad-almaarefa/",
+  "scope": "/zad-almaarefa/",
+  "display": "standalone",
+  "background_color": "#10283e",
+  "theme_color": "#10283e",
+  "icons": [
+    {"src": "images/favicon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "images/pwa-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}
