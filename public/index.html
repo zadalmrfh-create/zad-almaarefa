@@ -1150,7 +1150,17 @@ bubble('bot','السلام عليكم! 👋 أنا مساعد خدمات زاد 
 </style>
 <script type="module" src="reviews/weekly-review-guard.js?v=20261105-evals1"></script>
 <script src="assets/zad-ga4-consent.js?v=20261203-quiet1" defer></script>
-<script src="assets/pwa-install.js?v=3" defer></script>
+<script>
+/* Route the floating Zad install button to the download page even if older handlers are cached. */
+window.addEventListener('click', function (event) {
+  var element = event.target instanceof Element ? event.target.closest('#zadPwaInstallButton') : null;
+  if (!element) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  window.location.assign('/zad-almaarefa/download/');
+}, true);
+</script>
+<script src="assets/pwa-install.js?v=20261206-download4" defer></script>
 
 </body>
 </html>
