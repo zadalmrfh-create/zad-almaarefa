@@ -14,121 +14,25 @@ import {
 } from 'jose';
 
 const jwks = createRemoteJWKSet(
-  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
+  new URL(
+    'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'
+  )
 );
 
 const enc = b => btoa(String.fromCharCode(...b));
-const dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
-const fail = () => {
-  throw new Error('Invalid request');
-};
+const dec = s =>
+  Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
-// Firebase Authentication
-async function identity(req, e) {
-  const token = req.headers.get('Authorization')
-    ?.match(/^Bearer (.+)$/)?.[1];
-
-  if (!token) {
-    console.error('AUTH: Missing Firebase ID token');
-    fail();
-  }
-
-  let p;
-
-  try {
-    const result = await jwtVerify(token, jwks, {
-      issuer: `https://securetoken.google.com/${e.PROJECT_ID}`,
-      audience: e.PROJECT_ID,
-      algorithms: ['RS256']
-    });
-
-    p = result.payload;
-
-  } catch (err) {
-    console.error(
-      'AUTH: JWT verification failed',
-      err.code || err.name
-    );
-    fail();
-  }
-
-  if (!p.sub || !p.auth_time) {
-    console.error('AUTH: Missing required claims');
-    fail();
-  }
-
-  const age = Math.floor(Date.now() / 1000) - p.auth_time;
-
-  if (age > 300 || age < 0) {
-    console.error('AUTH: Recent login required');
-    fail();
-  }
-
-  if (p.firebase?.sign_in_provider === 'custom') {
-    console.error('AUTH: Original login required');
-    fail();
-  }
-
-  console.log(
-    'AUTH: Provider',
-    p.firebase?.sign_in_provider
-  );
-
-  const r = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${e.FIREBASE_API_KEY}`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        idToken: token
-      })
-    }
-  );
-
-  const data = await r.json();
-
-  if (!r.ok) {
-    console.error(
-      'AUTH: Firebase lookup failed',
-      r.status
-    );
-    fail();
-  }
-
-  const u = data.users?.[0];
-
-  if (!u || u.disabled || u.localId !== p.sub) {
-    console.error('AUTH: Account validation failed');
-    fail();
-  }
-
-  if (Number(u.validSince || 0) > p.auth_time) {
-    console.error('AUTH: Token revoked');
-    fail();
-  }
-
-  console.log('AUTH: Firebase verification successful');
-
-  return p.sub;
+function fail(reason = 'INVALID_REQUEST') {
+  throw new Error(reason);
 }
 
-// Firebase Service Account
-async function serviceToken(e, scope) {
-  let a;
-
-  try {
-    a = JSON.parse(e.FIREBASE_SERVICE_ACCOUNT);
-  } catch {
-    console.error('SERVICE: Invalid service account JSON');
-    fail();
-  }
+async function serviceAccount(e) {
+  const a = JSON.parse(e.FIREBASE_SERVICE_ACCOUNT);
 
   if (a.project_id !== e.PROJECT_ID) {
-    console.error('SERVICE: Project ID mismatch');
-    fail();
+    fail('PROJECT_ID_MISMATCH');
   }
 
   const key = await importPKCS8(
@@ -136,9 +40,15 @@ async function serviceToken(e, scope) {
     'RS256'
   );
 
-  const jwt = await new SignJWT(
-    scope ? { scope } : {}
-  )
+  return { a, key };
+}
+
+async function accessToken(e) {
+  const { a, key } = await serviceAccount(e);
+
+  const assertion = await new SignJWT({
+    scope: 'https://www.googleapis.com/auth/identitytoolkit'
+  })
     .setProtectedHeader({ alg: 'RS256' })
     .setIssuer(a.client_email)
     .setSubject(a.client_email)
@@ -147,16 +57,6 @@ async function serviceToken(e, scope) {
     .setExpirationTime('5m')
     .sign(key);
 
-  return { a, key, jwt };
-}
-
-// Verify account still exists
-async function checkExisting(e, uid) {
-  const { jwt } = await serviceToken(
-    e,
-    'https://www.googleapis.com/auth/identitytoolkit'
-  );
-
   const r = await fetch(
     'https://oauth2.googleapis.com/token',
     {
@@ -164,27 +64,35 @@ async function checkExisting(e, uid) {
       body: new URLSearchParams({
         grant_type:
           'urn:ietf:params:oauth:grant-type:jwt-bearer',
-        assertion: jwt
+        assertion
       })
     }
   );
 
-  const t = await r.json();
+  const data = await r.json();
 
-  if (!r.ok || !t.access_token) {
+  if (!r.ok || !data.access_token) {
     console.error(
-      'SERVICE: OAuth token failed',
-      r.status
+      'OAUTH_FAILED',
+      r.status,
+      data.error || ''
     );
-    fail();
+
+    fail('OAUTH_FAILED');
   }
 
-  const lookup = await fetch(
+  return data.access_token;
+}
+
+async function lookupUser(e, uid) {
+  const token = await accessToken(e);
+
+  const r = await fetch(
     `https://identitytoolkit.googleapis.com/v1/projects/${e.PROJECT_ID}/accounts:lookup`,
     {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${t.access_token}`,
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
@@ -193,26 +101,94 @@ async function checkExisting(e, uid) {
     }
   );
 
-  const d = await lookup.json();
+  const data = await r.json();
 
-  if (
-    !lookup.ok ||
-    d.users?.[0]?.localId !== uid ||
-    d.users[0].disabled
-  ) {
+  if (!r.ok) {
     console.error(
-      'SERVICE: Account lookup failed',
-      lookup.status
+      'FIREBASE_LOOKUP_FAILED',
+      r.status,
+      data.error?.status || '',
+      data.error?.details?.map(
+        d => d.reason || ''
+      ) || []
     );
-    fail();
+
+    fail('FIREBASE_LOOKUP_FAILED');
   }
 
-  console.log('SERVICE: Account verified');
+  const user = data.users?.[0];
+
+  if (!user || user.localId !== uid) {
+    fail('USER_NOT_FOUND');
+  }
+
+  if (user.disabled) {
+    fail('USER_DISABLED');
+  }
+
+  return user;
 }
 
-// Generate Firebase Custom Token
+async function identity(req, e) {
+  const token = req.headers
+    .get('Authorization')
+    ?.match(/^Bearer (.+)$/)?.[1];
+
+  if (!token) {
+    fail('MISSING_ID_TOKEN');
+  }
+
+  const { payload: p } = await jwtVerify(
+    token,
+    jwks,
+    {
+      issuer:
+        `https://securetoken.google.com/${e.PROJECT_ID}`,
+      audience: e.PROJECT_ID,
+      algorithms: ['RS256'],
+      requiredClaims: [
+        'exp',
+        'iat',
+        'sub',
+        'auth_time'
+      ]
+    }
+  );
+
+  if (!p.sub || !p.auth_time) {
+    fail('INVALID_FIREBASE_CLAIMS');
+  }
+
+  const age =
+    Math.floor(Date.now() / 1000) - p.auth_time;
+
+  if (age > 300 || age < 0) {
+    fail('RECENT_LOGIN_REQUIRED');
+  }
+
+  const provider = p.firebase?.sign_in_provider;
+
+  if (provider === 'custom') {
+    fail('ORIGINAL_LOGIN_REQUIRED');
+  }
+
+  console.log('AUTH_PROVIDER', provider);
+
+  const user = await lookupUser(e, p.sub);
+
+  if (
+    Number(user.validSince || 0) > p.auth_time
+  ) {
+    fail('TOKEN_REVOKED');
+  }
+
+  console.log('FIREBASE_AUTH_SUCCESS');
+
+  return p.sub;
+}
+
 async function customToken(e, uid) {
-  const { a, key } = await serviceToken(e);
+  const { a, key } = await serviceAccount(e);
 
   return new SignJWT({ uid })
     .setProtectedHeader({ alg: 'RS256' })
@@ -226,7 +202,6 @@ async function customToken(e, uid) {
     .sign(key);
 }
 
-// Save challenge
 async function save(e, kind, uid, options) {
   const id = crypto.randomUUID();
 
@@ -251,46 +226,61 @@ async function save(e, kind, uid, options) {
   return { id, options };
 }
 
-// Consume challenge once
 async function take(e, id, kind, uid) {
   const row = await e.DB.prepare(
-    'DELETE FROM challenges WHERE id=? AND kind=? AND uid=? AND expires>=? RETURNING challenge'
+    `DELETE FROM challenges
+     WHERE id=?
+     AND kind=?
+     AND uid=?
+     AND expires>=?
+     RETURNING challenge`
   )
-    .bind(id, kind, uid, Date.now())
+    .bind(
+      id,
+      kind,
+      uid,
+      Date.now()
+    )
     .first();
 
   if (!row) {
-    console.error('PASSKEY: Invalid or expired challenge');
-    fail();
+    fail('INVALID_OR_EXPIRED_CHALLENGE');
   }
 
   return row.challenge;
 }
 
-// Cloudflare Worker
 export default {
   async fetch(req, e) {
     const origin = e.SITE_ORIGIN;
 
     const headers = {
       'Access-Control-Allow-Origin': origin,
+
       'Access-Control-Allow-Headers':
         'Authorization, Content-Type',
+
       'Access-Control-Allow-Methods':
         'POST, OPTIONS',
+
       'Cache-Control': 'no-store',
+
       'Content-Type': 'application/json',
+
       'Vary': 'Origin'
     };
 
-    const out = (v, status = 200) =>
-      new Response(JSON.stringify(v), {
-        status,
-        headers
-      });
+    const out = (value, status = 200) =>
+      new Response(
+        JSON.stringify(value),
+        { status, headers }
+      );
 
     if (req.headers.get('Origin') !== origin) {
-      return out({ error: 'Origin denied' }, 403);
+      return out(
+        { error: 'Origin denied' },
+        403
+      );
     }
 
     if (req.method === 'OPTIONS') {
@@ -301,18 +291,23 @@ export default {
     }
 
     if (req.method !== 'POST') {
-      return out({ error: 'Method denied' }, 405);
+      return out(
+        { error: 'Method denied' },
+        405
+      );
     }
 
     const path = new URL(req.url).pathname;
 
     try {
       const rpID = new URL(origin).hostname;
+
       const b = await req.json();
 
-      console.log('PASSKEY: Request', path);
+      console.log('PASSKEY_REQUEST', path);
 
-      // Register passkey
+      // REGISTER OPTIONS
+
       if (path === '/register/options') {
         const uid = await identity(req, e);
 
@@ -323,21 +318,26 @@ export default {
           .all();
 
         if (rows.results.length >= 10) {
-          console.error('REGISTER: Credential limit reached');
-          fail();
+          fail('PASSKEY_LIMIT_REACHED');
         }
 
         const options =
           await generateRegistrationOptions({
             rpName: 'Zad Al Maarefa',
+
             rpID,
-            userID: new TextEncoder().encode(uid),
+
+            userID:
+              new TextEncoder().encode(uid),
+
             userName: uid,
+
             attestationType: 'none',
 
-            excludeCredentials: rows.results.map(
-              x => ({ id: x.id })
-            ),
+            excludeCredentials:
+              rows.results.map(x => ({
+                id: x.id
+              })),
 
             authenticatorSelection: {
               residentKey: 'required',
@@ -345,14 +345,20 @@ export default {
             }
           });
 
-        console.log('REGISTER: Options generated');
+        console.log('REGISTER_OPTIONS_SUCCESS');
 
         return out(
-          await save(e, 'register', uid, options)
+          await save(
+            e,
+            'register',
+            uid,
+            options
+          )
         );
       }
 
-      // Verify new passkey
+      // REGISTER VERIFY
+
       if (path === '/register/verify') {
         const uid = await identity(req, e);
 
@@ -363,23 +369,37 @@ export default {
           uid
         );
 
-        const v = await verifyRegistrationResponse({
-          response: b.response,
-          expectedChallenge: challenge,
-          expectedOrigin: origin,
-          expectedRPID: rpID,
-          requireUserVerification: true
-        });
+        const verification =
+          await verifyRegistrationResponse({
+            response: b.response,
 
-        if (!v.verified || !v.registrationInfo) {
-          console.error('REGISTER: Verification failed');
-          fail();
+            expectedChallenge: challenge,
+
+            expectedOrigin: origin,
+
+            expectedRPID: rpID,
+
+            requireUserVerification: true
+          });
+
+        if (
+          !verification.verified ||
+          !verification.registrationInfo
+        ) {
+          fail('REGISTRATION_VERIFICATION_FAILED');
         }
 
-        const c = v.registrationInfo.credential;
+        const c =
+          verification.registrationInfo.credential;
 
         const inserted = await e.DB.prepare(
-          'INSERT INTO credentials SELECT ?,?,?,?,? WHERE (SELECT count(*) FROM credentials WHERE uid=?) < 10'
+          `INSERT INTO credentials
+           SELECT ?,?,?,?,?
+           WHERE (
+             SELECT count(*)
+             FROM credentials
+             WHERE uid=?
+           ) < 10`
         )
           .bind(
             c.id,
@@ -392,16 +412,16 @@ export default {
           .run();
 
         if (inserted.meta.changes !== 1) {
-          console.error('REGISTER: Database insert failed');
-          fail();
+          fail('DATABASE_INSERT_FAILED');
         }
 
-        console.log('REGISTER: Passkey saved successfully');
+        console.log('PASSKEY_REGISTERED_SUCCESS');
 
         return out({ ok: true });
       }
 
-      // Login options
+      // LOGIN OPTIONS
+
       if (path === '/login/options') {
         const options =
           await generateAuthenticationOptions({
@@ -409,14 +429,20 @@ export default {
             userVerification: 'required'
           });
 
-        console.log('LOGIN: Options generated');
+        console.log('LOGIN_OPTIONS_SUCCESS');
 
         return out(
-          await save(e, 'login', '', options)
+          await save(
+            e,
+            'login',
+            '',
+            options
+          )
         );
       }
 
-      // Verify passkey login
+      // LOGIN VERIFY
+
       if (path === '/login/verify') {
         const challenge = await take(
           e,
@@ -432,54 +458,65 @@ export default {
           .first();
 
         if (!c) {
-          console.error('LOGIN: Credential not found');
-          fail();
+          fail('CREDENTIAL_NOT_FOUND');
         }
 
-        const v = await verifyAuthenticationResponse({
-          response: b.response,
-          expectedChallenge: challenge,
-          expectedOrigin: origin,
-          expectedRPID: rpID,
-          requireUserVerification: true,
+        const verification =
+          await verifyAuthenticationResponse({
+            response: b.response,
 
-          credential: {
-            id: c.id,
-            publicKey: dec(c.public_key),
-            counter: c.counter
-          }
-        });
+            expectedChallenge: challenge,
 
-        if (!v.verified) {
-          console.error('LOGIN: Verification failed');
-          fail();
+            expectedOrigin: origin,
+
+            expectedRPID: rpID,
+
+            requireUserVerification: true,
+
+            credential: {
+              id: c.id,
+
+              publicKey: dec(c.public_key),
+
+              counter: c.counter
+            }
+          });
+
+        if (!verification.verified) {
+          fail('PASSKEY_VERIFICATION_FAILED');
         }
 
-        await checkExisting(e, c.uid);
+        await lookupUser(e, c.uid);
 
         const updated = await e.DB.prepare(
-          'UPDATE credentials SET counter=? WHERE id=? AND counter=?'
+          `UPDATE credentials
+           SET counter=?
+           WHERE id=?
+           AND counter=?`
         )
           .bind(
-            v.authenticationInfo.newCounter,
+            verification.authenticationInfo.newCounter,
             c.id,
             c.counter
           )
           .run();
 
         if (updated.meta.changes !== 1) {
-          console.error('LOGIN: Counter update failed');
-          fail();
+          fail('COUNTER_UPDATE_FAILED');
         }
 
-        const token = await customToken(e, c.uid);
+        const token = await customToken(
+          e,
+          c.uid
+        );
 
-        console.log('LOGIN: Authentication successful');
+        console.log('PASSKEY_LOGIN_SUCCESS');
 
         return out({ token });
       }
 
-      // Revoke passkeys
+      // REVOKE PASSKEYS
+
       if (path === '/revoke') {
         const uid = await identity(req, e);
 
@@ -489,19 +526,23 @@ export default {
           .bind(uid)
           .run();
 
-        console.log('REVOKE: Passkeys removed');
+        console.log('PASSKEYS_REMOVED');
 
         return out({ ok: true });
       }
 
-      return out({ error: 'Not found' }, 404);
+      return out(
+        { error: 'Not found' },
+        404
+      );
 
     } catch (err) {
       console.error(
-        'Passkey request failed',
+        'PASSKEY_ERROR',
         path,
         err.name,
-        err.code || ''
+        err.code || '',
+        err.message
       );
 
       return out(
