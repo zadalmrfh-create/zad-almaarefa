@@ -1,0 +1,39 @@
+Zad Al Maarefa - Passkeys v2 (incremental update)
+Extract the contents into the existing project root, not the public folder.
+Back up the current worker.js and assets/passkeys-settings.js first.
+Do not replace wrangler.toml, passkeys-config.js, existing secrets or database.
+
+From the project root (CMD):
+node scripts/update-passkeys-v2.mjs
+cd passkey-worker
+npx wrangler d1 execute zad-passkeys --remote --file=rate-limit.sql
+node --check worker.js
+npx wrangler deploy
+cd ..
+npm run build
+npm run verify:build
+
+Publish the source changes using the existing deployment workflow. For GitHub:
+git add assets/passkeys-settings.js dashboard/student/index.html dashboard/teacher/index.html dashboard/admin/index.html
+git diff --cached --stat
+git commit -m "Improve passkey onboarding and dashboard settings"
+git push
+Never commit a service account JSON, keys, local backups, or node_modules.
+Keep the worker source and migration in a private source repository or local backup.
+
+Implementation: normal Google/password/Apple login can trigger a modal on the
+first dashboard opened during the fresh sign-in, once per session. A successful
+local enrollment suppresses future automatic offers for that account on this browser;
+manual settings remain accessible. Passkey sign-in does not trigger enrollment.
+Existing credentials and schema are preserved; the migration only creates the new
+rate counter table. Rate limits: 60 POST requests/IP/minute and 12 management
+requests/account/minute, with fixed-window semantics. Existing credentials created
+before Firebase token revocation may require re-enrollment. These limits mitigate
+abuse but cannot fully prevent distributed denial of service or quota exhaustion.
+
+Verified: JavaScript syntax, SQLite rate-counter behavior, application of the
+HTML patch and build/verification of 325 files on the supplied snapshot.
+Not verified: live Firebase/Cloudflare v2, real student or teacher accounts,
+mobile biometrics, WebView2, end-to-end passkey enrollment or login. Browser
+execution was blocked in this environment. Test with non-admin accounts first.
+No billing upgrade is required for the design; free usage quotas still apply.
