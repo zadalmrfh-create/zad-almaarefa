@@ -1,0 +1,11 @@
+name = "zad-passkeys"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+[vars]
+SITE_ORIGIN = "https://zadalmrfh-create.github.io"
+PROJECT_ID = "zad-elmarefa"
+[[d1_databases]]
+binding = "DB"
+database_name = "zad-passkeys"
+database_id = "REPLACE_WITH_D1_ID"

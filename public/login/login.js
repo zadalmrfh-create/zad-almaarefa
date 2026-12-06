@@ -1,3 +1,5 @@
+import {enabled as passkeysEnabled, loginPasskey} from '../assets/passkeys.js';
+import {signInWithCustomToken} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import {
   auth,
   db,
@@ -707,3 +709,6 @@ togglePassword?.addEventListener(
 
   }
 );
+
+const passkeyButton=document.getElementById('passkeyLogin');
+if(passkeyButton && passkeysEnabled){passkeyButton.hidden=false;passkeyButton.style.removeProperty("display");passkeyButton.addEventListener('click',async()=>{passkeyButton.disabled=true;try{await configurePersistence();const token=await loginPasskey();const result=await signInWithCustomToken(auth,token);await checkUserAndContinue(result.user);}catch(e){msg('تعذر الدخول بمفتاح المرور. استخدم البريد وكلمة المرور أو حاول مجددًا.');}finally{passkeyButton.disabled=false;}});}

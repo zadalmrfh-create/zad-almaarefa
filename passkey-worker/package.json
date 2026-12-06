@@ -1,0 +1,1 @@
+{"name":"zad-passkeys","private":true,"type":"module","scripts":{"deploy":"wrangler deploy"},"dependencies":{"@simplewebauthn/server":"^13.2.2","jose":"^6.1.0"},"devDependencies":{"wrangler":"^4.0.0"}}
