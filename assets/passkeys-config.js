@@ -1,2 +1,1 @@
-// Set only after deploying the Worker; empty keeps existing sign-in unchanged.
-export const PASSKEY_API = '';
+export const PASSKEY_API = 'https://zad-passkeys.maleksameh121.workers.dev';
