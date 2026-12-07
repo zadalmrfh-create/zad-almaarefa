@@ -20,7 +20,7 @@ test('dialog blocks escape, rejects without permission prompt, and allow invokes
  setChoice('');showPushConsent((...v)=>{decision=v;});assert.equal(requests,0);active.querySelector('[data-allow]').handlers.click();await new Promise(r=>setImmediate(r));assert.equal(requests,1);assert.deepEqual(decision,['allow','granted']);assert.equal(getChoice(),'allow');assert.equal(active,null);
 });
 test('home and all dashboards load the same chat and consent; old assistant is excluded',async()=>{
- for(const p of ['index.html','dashboard/admin/index.html','dashboard/student/index.html','dashboard/teacher/index.html']){const s=await fs.readFile(new URL('../'+p,import.meta.url),'utf8');assert.equal((s.match(/assets\/chat-panel\.js\?v=2\.3-home/g)||[]).length,1);assert.equal((s.match(/assets\/push-settings\.js\?v=3-home/g)||[]).length,1);assert.doesNotMatch(s,/zad-help-launch|zad-reception|chatbot\.js/);}
+ for(const p of ['index.html','dashboard/admin/index.html','dashboard/student/index.html','dashboard/teacher/index.html']){const s=await fs.readFile(new URL('../'+p,import.meta.url),'utf8');assert.equal((s.match(/assets\/chat-panel\.js\?v=2\.3-home/g)||[]).length,1);assert.equal((s.match(/assets\/push-settings\.js\?v=2\.4-preview/g)||[]).length,1);assert.doesNotMatch(s,/zad-help-launch|zad-reception|chatbot\.js/);}
  assert.equal(isPublicFile('chatbot.js'),false);assert.equal(isPublicFile('chatbot-enhanced.css'),false);assert.equal(isPublicFile('assets/push-consent.js'),true);
  const s=await fs.readFile(new URL('../server.js',import.meta.url),'utf8');assert.doesNotMatch(s,/GoogleGenAI|\/api\/chat/);assert.match(s,/\/api\/library-search/);
 });
