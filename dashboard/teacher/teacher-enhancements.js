@@ -1,6 +1,7 @@
 import {isAdminAccount,getPreviewContext} from '../admin-preview-core.js';
 import {cairoLessonDay, lessonsForTeacher, offsetDay, renderTeacherLessons} from './today-lessons.js?v=20261122-step5';
 import {lessonStartMs} from '../student/student-today-core.js?v=20261120-today1';
+import {teacherBookingLesson} from '../admin/booking-schedule-core.js?v=1';
 import {amountDue,amountPaid,money} from '../payment-utils.js';
 import { auth, db } from '../../firebase-config.js';
 import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
@@ -66,6 +67,7 @@ const state = {
   profile: {},
   students: [],
   studentMap: new Map(),
+  bookingLessons: [],
   attendance: [],
   notes: [],
   notifications: [],
@@ -126,6 +128,7 @@ function openTab(name){
 async function loadTeacherStudents(uid){
  try{
   const snap=await getDocs(query(collection(db,'bookings'),where('teacherUid','==',uid)));
+  state.bookingLessons=snap.docs.map(d=>teacherBookingLesson({...d.data(),id:d.id})).filter(Boolean);
   for(const d of snap.docs)upsertStudent(d.data(),true);
  }catch(err){addIssue('الحجوزات',err);}
 }
@@ -158,7 +161,7 @@ async function loadTeacherToday(user, uid, profile, preview, studentsReady) {
       for(const docSnap of read.value.docs)unique.set(docSnap.id,{...docSnap.data(),id:docSnap.id});
     }else console.warn('تعذر تحميل بعض حصص المعلم',read.reason);
   }
-  const lessons=lessonsForTeacher([...unique.values()],uid,[profile.fullName,profile.name,profile.displayName,
+  const lessons=lessonsForTeacher([...unique.values(),...state.bookingLessons],uid,[profile.fullName,profile.name,profile.displayName,
     preview ? '' : user.displayName],day);
   renderTeacherLessons({
     status:$('teacherScheduleStatus'),date:$('teacherScheduleDay'),container:$('teacherScheduleLessons'),

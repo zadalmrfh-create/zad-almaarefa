@@ -997,6 +997,7 @@ onAuthStateChanged(auth, async (user) => {
 .booking-followup-hidden{display:none!important}
 .booking-whatsapp-btn{background:#146b46!important;color:#fff!important;border-color:#146b46!important;text-decoration:none}
 .booking-whatsapp-btn:hover{filter:brightness(1.12)}
+.zad-booking-schedule-dialog{width:min(94vw,520px);max-height:90vh;overflow:auto;padding:22px;border-radius:16px;border:1px solid #c9a84c;background:var(--card,#182333);color:var(--text,#fff);direction:rtl}.zad-booking-schedule-dialog::backdrop{background:#0009}.zad-booking-schedule-dialog label{display:grid;gap:6px;margin:12px 0}.zad-booking-schedule-dialog input,.zad-booking-schedule-dialog select{width:100%;box-sizing:border-box;padding:10px;border:1px solid #888;border-radius:8px;color:inherit;background:var(--bg,#111b2c)}.zad-booking-schedule-actions{display:flex;gap:10px;flex-wrap:wrap}.zad-booking-schedule-dialog [data-status]{min-height:1.5em}
 </style>
     <section class="card" id="bookingsManagement">
       <div class="booking-section-head">
@@ -1498,6 +1499,8 @@ onAuthStateChanged(auth, async (user) => {
 
 import { guard } from '../dashboard.js';
 import { needsBookingFollowup, sortBookingsForFollowup, bookingWhatsAppLink } from './booking-followup-core.js?v=20261203-followup1';
+import {openBookingSchedule,updateManagedBooking} from './booking-schedule-ui.js?v=1';
+import {managed,closed} from './booking-schedule-core.js?v=1';
 import { ENGLISH_TEACHER_NAME, ENGLISH_TEACHER_PROFILE, isEnglishTeacherProfile, isRetiredTeacherProfile } from '../../assets/english-teacher.js';
 import { isEnglishSubject } from '../attendance-subjects.js';
 
@@ -3891,10 +3894,10 @@ async function loadBookings() {
         <td>${escapeHtml(item.phone || '—')}<br>${escapeHtml(item.email || '—')}</td>
         <td>${escapeHtml([item.educationType, item.stage, item.grade].filter(Boolean).join(' — ') || '—')}</td>
         <td>${escapeHtml(item.subject || '—')}</td>
-        <td>${escapeHtml([item.preferredDay1, item.preferredDay2].filter(Boolean).join(' / ') || '—')}</td>
+        <td>${escapeHtml([item.preferredDay1, item.preferredDay2].filter(Boolean).join(' / ') || '—')}<br><small>${escapeHtml(item.confirmedSlot ? 'مؤكد: '+item.confirmedSlot.replace('T',' ') : item.requestedSlot ? 'مقترح: '+item.requestedSlot.replace('T',' ') : '')}</small></td>
         <td>${escapeHtml(item.teacherName || '—')}</td>
         <td><select class="booking-status-select" data-id="${escapeHtml(item.id)}" aria-label="حالة الحجز">${bookingStatuses.map(status => `<option value="${status}" ${status === (item.status || 'جديد') ? 'selected' : ''}>${status}</option>`).join('')}</select></td>
-        <td><button type="button" class="btn gold booking-save-btn" data-id="${escapeHtml(item.id)}">حفظ</button> <button type="button" class="btn booking-report-btn" data-booking-report-id="${escapeHtml(item.id)}">تقرير</button>${bookingWhatsAppLink(item) ? ` <a class="btn booking-whatsapp-btn" href="${escapeHtml(bookingWhatsAppLink(item))}" target="_blank" rel="noopener noreferrer" aria-label="افتح واتساب للتواصل مع ${escapeHtml(item.fullName || item.studentName || 'الطالب')}">واتساب</a>` : ''}</td>
+        <td><button type="button" class="btn gold booking-save-btn" data-id="${escapeHtml(item.id)}">حفظ</button>${!closed(item)&&item.studentUid ? ` <button type="button" class="btn booking-schedule-btn" data-id="${escapeHtml(item.id)}">${managed(item)?'تعديل الموعد':'تأكيد الموعد'}</button>` : ''} <button type="button" class="btn booking-report-btn" data-booking-report-id="${escapeHtml(item.id)}">تقرير</button>${bookingWhatsAppLink(item) ? ` <a class="btn booking-whatsapp-btn" href="${escapeHtml(bookingWhatsAppLink(item))}" target="_blank" rel="noopener noreferrer" aria-label="افتح واتساب للتواصل مع ${escapeHtml(item.fullName || item.studentName || 'الطالب')}">واتساب</a>` : ''}</td>
       </tr>
     `).join('') : '<tr><td colspan="8">لا توجد طلبات حجز حتى الآن.</td></tr>';
     updateBookingFollowupView();
@@ -3906,6 +3909,8 @@ async function loadBookings() {
   }
 }
 bookingRows?.addEventListener('click', async event => {
+  const scheduleButton = event.target.closest('.booking-schedule-btn');
+  if(scheduleButton){const b=bookingsCache.get(scheduleButton.dataset.id);if(b)await openBookingSchedule(b,[...bookingsCache.values()],loadBookings);return;}
   const button = event.target.closest('.booking-save-btn');
   if (!button) return;
   const booking = bookingsCache.get(button.dataset.id);
@@ -3913,8 +3918,10 @@ bookingRows?.addEventListener('click', async event => {
   if (!booking || !bookingStatuses.includes(status)) return;
   const previous = booking.status || 'جديد';
   if (previous === status) return;
+  if(status==='تم الحجز'){await openBookingSchedule(booking,[...bookingsCache.values()],loadBookings);return;}
   button.disabled = true;
   try {
+    if(managed(booking)){await updateManagedBooking(booking,status);await loadBookings();return;}
     await updateDoc(doc(db, 'bookings', booking.id), { status, updatedAt: serverTimestamp() });
     if (booking.studentUid) await addDoc(collection(db,'notifications'),{audience:'user',targetUid:booking.studentUid,title:'تحديث حالة الحجز',message:'حالة حجزك الآن: '+status,type:'booking-status',createdAt:serverTimestamp(),readBy:[]}).catch(error=>console.warn('Booking notification failed',error.code));
     try {
@@ -4138,7 +4145,7 @@ guard('admin', async () => {
 
 <script src="backup-status.js?v=1" defer></script>
 
-<script type="module" src="../../assets/push-settings.js?v=2.4-preview"></script>
-<script type="module" src="../../assets/chat-panel.js?v=2.3-home"></script>
+<script type="module" src="../../assets/push-settings.js?v=2.5-windows"></script>
+<script type="module" src="../../assets/chat-panel.js?v=2.5-windows"></script>
 </body>
 </html>
