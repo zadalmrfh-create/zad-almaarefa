@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 
 // The project root is the only editable website source. public/ is generated.
 export const CLIENT_DIRECTORIES = new Set(['assets','dashboard','events','exams','images','login','reviews','sections','store','students','teachers']);
-const CLIENT_ROOT_SCRIPTS = new Set(['auth-ui.js','chatbot.js','content-protection.js','firebase-config.js','home-data.js','notifications.js','share-button-fix.js','student-counter.js','sw.js']);
+const CLIENT_ROOT_SCRIPTS = new Set(['auth-ui.js','content-protection.js','firebase-config.js','home-data.js','notifications.js','share-button-fix.js','student-counter.js','sw.js']);
 const CLIENT_EXTENSIONS = new Set(['.html','.css','.js','.mjs','.svg','.webp','.png','.jpg','.jpeg','.gif','.ico','.woff','.woff2','.ttf','.otf','.mp3','.ogg','.wav','.mp4','.webm','.pdf']);
 const PUBLIC_JSON = new Set(['assets/search-index.json','assets/library-migration-inventory.json','sections/library-inventory.json','exams/unit1/bank.json','exams/zad-special/bank.json']);
 export const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -12,6 +12,7 @@ export const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export function isPublicFile(relative, protectedFiles = new Set()) {
   const normalized = relative.replaceAll('\\','/');
   const parts = normalized.split('/');
+  if (normalized === 'chatbot.js' || normalized === 'chatbot-enhanced.css') return false;
   if (normalized === '.nojekyll') return true;
   if (!normalized || path.posix.isAbsolute(normalized) || parts.some(p => !p || p === '..' || p.startsWith('.')) || protectedFiles.has(normalized)) return false;
   if (['node_modules','public','dist','scripts','tests','README_FILES'].includes(parts[0]) || parts.includes('node_modules')) return false;

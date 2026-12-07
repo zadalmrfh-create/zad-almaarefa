@@ -5,7 +5,7 @@
   "license": "ISC",
   "author": "",
   "type": "module",
-  "main": "chatbot.js",
+  "main": "local-server.js",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "build": "node scripts/build-site.mjs",
@@ -18,7 +18,6 @@
     "dev": "node local-server.js"
   },
   "dependencies": {
-    "@google/genai": "^2.10.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",

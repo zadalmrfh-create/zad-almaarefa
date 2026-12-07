@@ -7,3 +7,5 @@ node_modules/
 # Generated website output; edit canonical root files.
 public/
 .public-build-*/
+
+.zad-home-v23-backup/

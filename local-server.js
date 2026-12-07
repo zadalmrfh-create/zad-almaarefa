@@ -32,5 +32,5 @@ app.use(express.static(path.join(root, "public"), { dotfiles: "deny", index: "in
 app.use((req, res) => res.status(404).send("Not found"));
 app.listen(port, "127.0.0.1", () => {
   console.log(`Zad Al-Maarefa local site: http://localhost:${port}`);
-  if (!process.env.GEMINI_API_KEY) console.warn("GEMINI_API_KEY is missing: chatbot is unavailable.");
+
 });

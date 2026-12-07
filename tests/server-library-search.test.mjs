@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {webcrypto} from 'node:crypto';
-import vm from 'node:vm';
 import {createPublicLibrarySearch,publicLibraryMetadata,libraryGatewayUrl,libraryMetadataContext,LIBRARY_SOURCE_BASE} from '../server/library-search.js';
 import {legacyKeyForUrl} from '../assets/library-migration-core.mjs';
 
@@ -47,22 +46,10 @@ test('Search limits are bounded and unknown queries remain empty',()=>{
   assert.equal(search.searchLibrary('فيزياء',999).length,50);assert.equal(search.searchLibrary('فيزياء',0).length,0);assert.equal(search.searchLibrary('جغرافيا').length,0);
 });
 
-const browserSource=await readFile(new URL('../chatbot.js',import.meta.url),'utf8');
-const context=vm.createContext({URL,document:{currentScript:{src:'https://school.test/zad/chatbot.js'},baseURI:'https://school.test/zad/index.html',addEventListener(){}}});
-new vm.Script(browserSource,{filename:'chatbot.js'}).runInContext(context,{timeout:1000});
-const sourceURL=context.zadResolveChatSource;
-test('Chatbot accepts project-relative sections/store HTML and preserves a deployment prefix',()=>{
-  assert.equal(sourceURL('sections/book-access.html?legacy='+'a'.repeat(64)+'&title=book'),'https://school.test/zad/sections/book-access.html?legacy='+'a'.repeat(64)+'&title=book');
-  assert.equal(sourceURL('store/index.html#catalog'),'https://school.test/zad/store/index.html#catalog');
-  assert.equal(sourceURL('sections/tests/nahw.html'),'https://school.test/zad/sections/tests/nahw.html');
-});
-test('Chatbot rejects external links, credentials, traversal, protocol tricks and non-HTML files',()=>{
-  const blocked=['https://evil.test/sections/a.html','https://user:secret@school.test/zad/sections/a.html','//evil.test/a.html','/sections/a.html','../sections/a.html','sections/../store/index.html','sections/%2e%2e/store/index.html','sections/%252e%252e/store/index.html','sections\\a.html','javascript:alert(1)','data:text/html,hello','books/private.pdf','sections/private.pdf','sections/a.html\n','sections/a.html '];
-  for(const value of blocked)assert.equal(sourceURL(value),'',value);
-});
+test('Legacy AI endpoint and client are retired',async()=>{const source=await readFile(new URL('../server.js',import.meta.url),'utf8');assert.doesNotMatch(source,/GoogleGenAI|GEMINI_API_KEY|\/api\/chat/);});
 test('Actual server-only catalog projections contain no raw URLs or document text',async()=>{
   const catalog=JSON.parse(await readFile(new URL('../library-catalog.json',import.meta.url),'utf8'));const summaries=JSON.parse(await readFile(new URL('../summary-text-index.json',import.meta.url),'utf8'));
   const metadata=catalog.map(item=>publicLibraryMetadata(item));const summaryMetadata=summaries.map(item=>publicLibraryMetadata(item,{type:'summary'}));
   assert.doesNotMatch(JSON.stringify([...metadata,...summaryMetadata]),/https?:\/\/|"excerpt"|"text"|\.pdf(?:["?#\s]|$)/i);
-  for(const row of [...metadata,...summaryMetadata])assert.ok(sourceURL(row.url));
+  for(const row of [...metadata,...summaryMetadata])assert.match(row.url,/^(?:sections|store)\/[A-Za-z0-9_/-]+\.html(?:[?#].*)?$/);
 });
