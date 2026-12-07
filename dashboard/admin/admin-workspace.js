@@ -19,6 +19,7 @@
     {id:'content',label:'المحتوى',icon:'⚙️',sections:['lessonResourcesManagement','contentManagement']},
     {id:'logs',label:'سجلات وتقارير',icon:'📊',sections:['loginLogsManagement']},
     {id:'reviews',label:'التقييمات',icon:'⭐',sections:['weeklyReviewsAdmin']},
+    {id:'backup',label:'النسخ الاحتياطي',icon:'🛡️',sections:['zadBackupManagement']},
     {id:'other',label:'الإشعارات',icon:'🔔',sections:['zadActivityAlerts','adminNotificationsManagement']}
   ];
   const tabs = document.createElement('nav');

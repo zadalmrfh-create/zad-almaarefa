@@ -1,0 +1,47 @@
+زاد المعرفة - النسخ الاحتياطي المحلي V1 (Windows)
+لا تُفعّل Blaze أو أي فوترة. لا يوجد Firebase managed backup.
+
+1) فك الحزمة داخل جذر المشروع. من CMD:
+node backup-tools/install.mjs
+node --test tests/backup-system.test.mjs
+npm run build
+npm run verify:build
+npm run check
+
+2) إعداد محلي مرة واحدة (من جذر المشروع، CMD):
+powershell -NoProfile -ExecutionPolicy Bypass -File backup-tools\Backup.ps1 -Mode setup
+أدخل مسار ملف JSON لحساب zad-push الموجود لديك إذا كان لديه Cloud Datastore Viewer.
+يفضل حساب مستقل للقراءة فقط مع Cloud Datastore Viewer إن رغبت؛ لا تمنح حساب الإشعارات صلاحية كتابة.
+لا تضع مفتاح JSON داخل المشروع أو GitHub. اختر كلمة مرور قوية 16 حرفاً على الأقل، واحفظها خارج الجهاز؛ لا توجد طريقة لاسترجاع النسخة دونها.
+تُحفظ كلمة المرور محلياً مشفرة عبر Windows DPAPI للمستخدم الحالي لتشغيل الجدولة، ولا تُرفع إلى الموقع.
+
+3) إنشاء نسخة يدوية:
+powershell -NoProfile -ExecutionPolicy Bypass -File backup-tools\Backup.ps1 -Mode backup
+ستجدها في %LOCALAPPDATA%\ZadBackup\archives
+انسخ ملف .zadbackup إلى وسيط آمن آخر بشكل دوري. لا ترفع النسخ إلى GitHub.
+سجل العمليات:
+powershell -NoProfile -ExecutionPolicy Bypass -File backup-tools\Backup.ps1 -Mode history
+
+4) فحص النسخة واختبار الاستعادة في الذاكرة فقط، دون كتابة أي بيانات إلى Firebase:
+powershell -NoProfile -ExecutionPolicy Bypass -File backup-tools\Backup.ps1 -Mode inspect
+powershell -NoProfile -ExecutionPolicy Bypass -File backup-tools\Backup.ps1 -Mode test
+عند الطلب أدخل مسار ملف .zadbackup الناتج.
+
+5) الجدولة اليومية (8 مساءً بتوقيت الكمبيوتر المحلي):
+powershell -NoProfile -ExecutionPolicy Bypass -File backup-tools\Backup.ps1 -Mode schedule
+الكمبيوتر يجب أن يعمل وحساب Windows نفسه مفتوح. عند غياب الجهاز، لا توجد نسخة سحابية تلقائية. يمكن إيقاف المهمة من Task Scheduler باسم ZadDailyBackup.
+الأداة تعرض محاولة تنبيه Windows محلي بعد النسخ، وتكتب last-status.json وhistory.jsonl. لا ترسل FCM.
+من لوحة الأدمن، تبويب النسخ الاحتياطي، اختَر last-status.json لمشاهدة آخر حالة. لا يوجد اتصال مباشر بين موقع GitHub والملفات المحلية.
+
+6) الاستعادة الفعلية (لا تنفذها الآن على بيانات حقيقية):
+powershell -NoProfile -ExecutionPolicy Bypass -File backup-tools\Backup.ps1 -Mode preview
+أدخل مسار النسخة واسم مجموعة من المجموعات المسموحة، مثل bookings. يعرض عدد المستندات المفقودة والموجودة.
+بعد مراجعة النسخة وأخذ نسخة حديثة وإيقاف التغييرات ذات الصلة، يمكن استخدام:
+powershell -NoProfile -ExecutionPolicy Bypass -File backup-tools\Backup.ps1 -Mode restore
+تحتاج الاستعادة إلى حساب خدمة منفصل مخول بالكتابة (Cloud Datastore User)، لا تمنح هذه الصلاحية لحساب zad-push. احفظ مفتاحه بعيداً عن المشروع وألغِه بعد الاستخدام. تتطلب العملية تأكيد RESTORE-collection، وتعيد المفقود فقط، بدون حذف أو استبدال. عند تعارض أي مستند توقف المجموعة المعنية؛ قد تكون الدفعات السابقة نجحت، وأعد المعاينة قبل المحاولة مجدداً. لا تستعد بيانات مالية أو حجوزات قديمة دون مراجعة العلاقات والأحداث الآلية. لا تستعد admins أو users أو FCM tokens أو المجموعات الفرعية تلقائياً؛ يلزم إجراء منفصل مدروس.
+
+النطاق والحدود:
+- النسخة تحفظ مستندات Firestore وقيمها الأصلية بما فيها المجموعات الفرعية، عند زمن قراءة واحد، باستخدام REST. لا تشمل Firebase Auth (كلمات المرور/الحسابات)، Storage (الملفات)، Cloudflare D1 (البصمة والإشعارات)، قواعد Firestore أو ملفات الموقع؛ احتفظ بنسخ منفصلة لهذه العناصر. استعادة سجلات المستخدمين في Firestore ليست استعادة حسابات Auth.
+- حد الأداة 10000 مستند/مسار و15000 طلب في النسخ، و1000 مستند لكل استعادة. إذا تجاوزت الحد تفشل النسخة ولا تعتبر مكتملة. الحدود المحلية ليست حصة Firebase؛ راقب استخدام المشروع الإجمالي. القراءة والكتابة تستهلك الحصص المجانية. لا تفعّل الفوترة.
+- تشفير AES-256-GCM مع scrypt وكلمة مرور؛ لا توجد ملفات بيانات واضحة محفوظة على القرص من الأداة. لا يمكن استعادة بيانات إذا ضاعت كلمة المرور والنسخة معاً. لا تُمسح النسخ القديمة تلقائياً؛ راقب مساحة القرص.
+- الاختبارات البرمجية محلية، لم يُختبر Firebase الحقيقي أو Windows Task Scheduler من بيئة التطوير. ابدأ بنسخة حقيقية للقراءة واختبار محلي فقط.

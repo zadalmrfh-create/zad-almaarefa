@@ -169,6 +169,14 @@ onAuthStateChanged(auth, async (user) => {
   ====================================================== -->
 
   <main>
+<section id="zadBackupManagement" class="card" dir="rtl">
+<h2>🛡️ النسخ الاحتياطي والاستعادة</h2>
+<p>النسخ مشفرة ومحفوظة على كمبيوتر الإدارة، وليست على الموقع. تشغيل النسخ والاستعادة من أداة Windows المحلية.</p>
+<p>تُنشئ الأداة نسخة يومية عند الساعة الثامنة مساءً إذا كان حساب Windows مفتوحًا. الاستعادة تسبقها معاينة ولا تستبدل مستندًا موجودًا.</p>
+<h3>آخر حالة محلية</h3><label>اختَر ملف last-status.json من مجلد النسخ المحلي: <input type="file" accept=".json" id="zadBackupStatusFile"></label><p id="zadBackupStatus" aria-live="polite">لم يتم تحميل تقرير حالة بعد.</p>
+<p>لا ترفع ملف مفتاح الخدمة أو النسخة المشفرة إلى الموقع. هذا الخيار يقرأ تقرير الحالة فقط داخل المتصفح.</p>
+</section>
+
     <section id="zadActivityAlerts" class="card zad-activity-alerts" dir="rtl">
       <div class="zad-activity-heading"><div><h2>🔔 إشعارات نشاط المنصة <span id="zadActivityUnread" class="zad-activity-counter" hidden>0</span></h2><p>التسجيلات الجديدة، حجوزات الحصص، وتنزيلات الكتب.</p></div><button id="zadActivityReadAll" type="button" class="btn">تحديد الكل كمقروء</button></div>
       <div id="zadActivityList" class="zad-activity-list" aria-live="polite">جارٍ تحميل الإشعارات…</div>
@@ -4067,7 +4075,7 @@ guard('admin', async () => {
 <!-- ملفات مستقلة كانت غير مُحمّلة بسبب انقطاع نهاية الصفحة -->
 <script type="module" src="admin-activity-alerts.js"></script>
 <script type="module" src="admin-enhancements.js"></script>
-<script type="module" src="admin-workspace.js?v=20261202-cleanup1"></script>
+<script type="module" src="admin-workspace.js?v=backup1"></script>
 <script type="module" src="attendance-admin.js?v=20261128-psychology"></script>
 <link rel="stylesheet" href="lecture-reviews-share.css?v=20261113-share2">
 <script type="module" src="lecture-reviews-admin.js?v=20261113-share2"></script>
@@ -4128,5 +4136,6 @@ guard('admin', async () => {
 
 <script type="module" src="../../assets/passkeys-settings.js?v=2"></script>
 <script type="module" src="../../assets/push-settings.js?v=2"></script>
+<script src="backup-status.js?v=1" defer></script>
 </body>
 </html>
