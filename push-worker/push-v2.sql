@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS push_preferences (device TEXT PRIMARY KEY, uid TEXT NOT NULL, details INTEGER NOT NULL DEFAULT 0 CHECK(details IN (0,1)));

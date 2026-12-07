@@ -1267,6 +1267,8 @@ onAuthStateChanged(auth, async (user) => {
 
 
 
+        <label>القسم الذي يفتحه الإشعار<select id="notificationPushSection"><option value="notifications">الإشعارات</option><option value="bookings">الحجوزات</option><option value="payments">المدفوعات</option><option value="schedule">الجدول</option><option value="exams">الامتحانات</option><option value="library">المكتبة</option><option value="users">المستخدمون</option></select></label>
+        <p class="admin-muted">قد تظهر الرسالة على شاشة قفل الجهاز. لا تكتب كلمات مرور أو بيانات دفع أو درجات أو بيانات شخصية خاصة.</p>
         <button
           class="btn gold"
           id="sendNotification"
@@ -2900,7 +2902,7 @@ function populateNotificationUsers(
 
 
       option.textContent =
-        `${name} — ${email}`;
+        `${name} — ${user.role==='teacher'?'معلم':user.role==='student'?'طالب':user.role||'مستخدم'} — ${email}`;
 
 
       notificationUser.appendChild(
@@ -2998,7 +3000,9 @@ async function sendNotificationFromAdmin(
     else if (audience === 'grade') { const g=notificationGroupValue.value.trim().toLowerCase(); targets=usersSnap.docs.filter(d=>{const x=d.data();return x.role==='student' && [x.grade,x.studyGrade,x.className].some(v=>String(v||'').trim().toLowerCase()===g)}).map(d=>d.id); }
     else if (audience === 'section') { const g=notificationGroupValue.value.trim().toLowerCase(); targets=usersSnap.docs.filter(d=>{const x=d.data();return x.role==='student' && [x.section,x.category,x.subject].some(v=>String(v||'').trim().toLowerCase()===g)}).map(d=>d.id); }
     if (!targets.length) throw new Error('لم يتم العثور على مستلمين مطابقين.');
-    await Promise.all(targets.map(uid=>addDoc(collection(db,'notifications'),{title,message,type,audience:'user',targetUid:uid,groupAudience:audience,readBy:[],createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||null})));
+    if(!confirm('إرسال الإشعار إلى '+targets.length+' حساب؟ قد يظهر النص على شاشة القفل.')) return;
+    const pushSection=document.getElementById('notificationPushSection').value;
+    await Promise.all(targets.map(uid=>addDoc(collection(db,'notifications'),{title,message,type,pushSection,audience:'user',targetUid:uid,groupAudience:audience,readBy:[],createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||null})));
 
 
     notificationForm.reset();
@@ -3075,6 +3079,7 @@ async function loadNotificationHistory() {
             db,
             'notifications'
           ),
+          orderBy('createdAt','desc'),
           limit(50)
         )
 
@@ -3158,10 +3163,8 @@ async function loadNotificationHistory() {
       items
         .map(item => {
 
-          const audienceText =
-            item.audience === 'all'
-              ? '👥 للجميع'
-              : '👤 لمستخدم محدد';
+          const audienceText = ({all:'👥 للجميع',students:'🎓 جميع الطلاب',teachers:'👨‍🏫 جميع المعلمين',grade:'📚 صف محدد',section:'🧭 قسم محدد',user:'👤 لمستخدم محدد',admin:'🔔 للإدارة'})[item.groupAudience||item.audience] || '👤 لمستخدم محدد';
+          const recipientText = item.targetUid ? ([...notificationUser.options].find(o=>o.value===item.targetUid)?.textContent || item.targetUid) : ''; 
 
 
           const time =
@@ -3210,7 +3213,7 @@ async function loadNotificationHistory() {
 
 
                 <small>
-                  ${audienceText}
+                  ${escapeHtml(audienceText)}${recipientText ? ` · ${escapeHtml(recipientText)}` : ""}
                   ·
                   ${escapeHtml(timeText)}
                 </small>
@@ -4124,6 +4127,6 @@ guard('admin', async () => {
 </dialog>
 
 <script type="module" src="../../assets/passkeys-settings.js?v=2"></script>
-<script type="module" src="../../assets/push-settings.js?v=1"></script>
+<script type="module" src="../../assets/push-settings.js?v=2"></script>
 </body>
 </html>
