@@ -18,3 +18,8 @@ database_id = "fba2d4bd-512b-4c36-83d9-8629005706b8"
 
 [triggers]
 crons = ["0 * * * *"]
+
+[[services]]
+binding = "CHAT_PUSH"
+service = "zad-push"
+entrypoint = "ChatNotifications"

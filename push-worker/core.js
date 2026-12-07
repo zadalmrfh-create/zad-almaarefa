@@ -5,7 +5,7 @@ export function validDevice(b){return typeof b?.id==='string'&&/^[0-9a-f-]{36}$/
 export function genericMessage(token,url,tag,role='student',kind='notice'){return {message:{token,data:{zad:'1',kind,tag,role:['student','teacher','admin'].includes(role)?role:'student'},webpush:{headers:{TTL:kind==='reminder'?'900':'3600',Urgency:'normal'}}}};}
 
 // Only allow known dashboard destinations; never accept arbitrary URLs.
-export const destinations=['notifications','bookings','payments','schedule','exams','library','users'];
+export const destinations=['notifications','bookings','payments','schedule','exams','library','users','chat'];
 export function noticeContent(doc, audience, kind='notice', occurrence){
  const f=doc?.fields||{}, t=f.type?.stringValue||'';
  const safe=(x,n)=>typeof x==='string'?x.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n):'';
