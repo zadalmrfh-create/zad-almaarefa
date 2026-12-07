@@ -1,0 +1,20 @@
+// Private service binding only. No public endpoint.
+export class ChatNotifications extends WorkerEntrypoint {
+ async notifyChat(uid,sender,name,messageId,text){
+  const e=this.env;
+  if(typeof uid!=='string'||!uid||uid.length>128||typeof sender!=='string'||!sender||sender.length>128||uid===sender||!/^\d{1,16}$/.test(messageId))return {ok:false,reason:'INVALID_INPUT',retry:false};
+  try {
+   const u=await account(e,uid);if(!u)return {ok:false,reason:'ACCOUNT_DISABLED',retry:false};
+   const now=Date.now();const {results}=await e.DB.prepare('SELECT d.id,d.token,d.role,d.created,COALESCE(p.details,0) AS details FROM push_devices d LEFT JOIN push_preferences p ON p.device=d.id AND p.uid=d.uid WHERE d.uid=? AND d.expires>? LIMIT 5').bind(uid,now).all();
+   const devices=results.filter(d=>Number(u.validSince||0)*1000<=d.created);
+   if(!devices.length){console.log('CHAT_PUSH_NO_ACTIVE_DEVICE');return {ok:false,reason:'NO_ACTIVE_DEVICE',retry:false};}
+   try{await rate(e,'chat-push-global','all',250,86400000);await rate(e,'chat-push-recipient',uid,6,60000);}catch(err){console.warn('CHAT_PUSH_RATE_LIMIT');return {ok:false,reason:'RATE_LIMIT',retry:false};}
+   const safe=(v,n)=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,n):'';
+   const content={title:'رسالة من '+(safe(name,65)||'زاد المعرفة'),body:safe(text,150)||'لديك رسالة جديدة.',section:'chat'};
+   let sent=0,retry=false;
+   for(const d of devices){try{const result=await send(e,d.token,'zad-chat-'+messageId,d.role,'chat',content,d.details===1);if(result.ok)sent++;else if(result.gone)await e.DB.prepare('DELETE FROM push_devices WHERE id=? AND uid=? AND token=?').bind(d.id,uid,d.token).run();else{console.warn('CHAT_PUSH_FCM_REJECTED',result.status,result.code);if(result.status===429||result.status>=500)retry=true;}}catch{retry=true;console.warn('CHAT_PUSH_DEVICE_FAILED');}}
+   console.log('CHAT_PUSH_RESULT',sent,devices.length);
+   return {ok:sent>0,sent,reason:sent?'ACCEPTED':'FCM_FAILED',retry:sent===0&&retry};
+  }catch(err){console.warn('CHAT_PUSH_LOOKUP_FAILED',err.status||503);return {ok:false,reason:'LOOKUP_FAILED',retry:true};}
+ }
+}

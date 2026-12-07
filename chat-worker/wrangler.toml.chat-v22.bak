@@ -1,0 +1,25 @@
+
+name = "zad-chat"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+[vars]
+SITE_ORIGIN = "https://zadalmrfh-create.github.io"
+PROJECT_ID = "zad-elmarefa"
+ADMIN_EMAIL = "maleksameh121@gmail.com"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zad-chat"
+database_id = "fba2d4bd-512b-4c36-83d9-8629005706b8"
+
+[triggers]
+crons = ["0 * * * *"]
+
+[[services]]
+binding = "CHAT_PUSH"
+service = "zad-push"
+entrypoint = "ChatNotifications"

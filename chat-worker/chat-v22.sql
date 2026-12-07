@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS chat_large_files (message INTEGER PRIMARY KEY REFERENCES chat_messages(id), sender TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL CHECK(bytes BETWEEN 1 AND 5242880));
+CREATE INDEX IF NOT EXISTS chat_large_files_sender ON chat_large_files(sender);
+CREATE TABLE IF NOT EXISTS chat_file_parts (message INTEGER NOT NULL REFERENCES chat_large_files(message), part INTEGER NOT NULL CHECK(part BETWEEN 0 AND 7), data TEXT NOT NULL CHECK(length(data) BETWEEN 1 AND 1048576), PRIMARY KEY(message,part));
+CREATE TRIGGER IF NOT EXISTS chat_large_cap BEFORE INSERT ON chat_large_files WHEN (SELECT COALESCE(sum(bytes),0) FROM chat_files)+(SELECT COALESCE(sum(bytes),0) FROM chat_large_files)+NEW.bytes>104857600 OR (SELECT COALESCE(sum(bytes),0) FROM chat_files WHERE sender=NEW.sender)+(SELECT COALESCE(sum(bytes),0) FROM chat_large_files WHERE sender=NEW.sender)+NEW.bytes>20971520 BEGIN SELECT RAISE(ABORT,'CHAT_FILE_LIMIT'); END;
+CREATE TABLE IF NOT EXISTS chat_push_outbox (message INTEGER PRIMARY KEY REFERENCES chat_messages(id), recipient TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS chat_push_due ON chat_push_outbox(next_at);
