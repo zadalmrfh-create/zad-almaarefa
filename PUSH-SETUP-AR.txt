@@ -1,0 +1,28 @@
+Zad Push Notifications V1
+
+فك الضغط داخل جذر المشروع الحالي مع استبدال الملفات المرفقة فقط. لا تستبدل خدمة البصمة ولا ملفات مفاتيحها.
+
+1. افتح Google Cloud للمشروع zad-elmarefa وأنشئ حساب خدمة منفصلا zad-push. امنحه Firebase Authentication Viewer و Cloud Datastore Viewer و Firebase Cloud Messaging API Admin (roles/firebasecloudmessaging.admin). تأكد من تفعيل Firebase Cloud Messaging API و Cloud Firestore API و Identity Toolkit API. لا تمنحه Owner أو Editor. لا تفعل الفوترة. إذا طلبت أي خدمة تفعيل الفوترة توقف.
+2. أنشئ مفتاح JSON لهذا الحساب واحفظه خارج مستودع المشروع. لا ترسله في المحادثة أو ترفعه إلى GitHub.
+3. من CMD في جذر المشروع:
+cd push-worker
+npm install
+npx wrangler d1 execute zad-passkeys --remote --file=schema.sql
+npx wrangler secret put PUSH_SERVICE_ACCOUNT < "C:\PATH\TO\zad-push-key.json"
+npx wrangler deploy
+
+استبدل مسار JSON بالمسار الحقيقي. قاعدة البيانات الحالية مشتركة لكن الجداول الجديدة تبدأ بـ push_ ولا تحذف جداول البصمة. تحقق من رابط Worker الناتج؛ إذا اختلف عن https://zad-push.maleksameh121.workers.dev عدل assets/push-config.js.
+
+4. ارجع إلى جذر المشروع:
+cd ..
+npm run build
+npm run verify:build
+npm run check
+node --test tests/push-system.test.mjs
+
+5. راجع git status وارفع الملفات المصدرية الموجودة في هذه الحزمة فقط (لا ترفع public أو ملفات JSON السرية أو node_modules). انتظر اكتمال نشر GitHub Pages.
+6. افتح الموقع بحساب تجريبي، ومن اللوحة فعل إشعارات الجهاز واسمح للمتصفح ثم اضغط إرسال إشعار تجريبي. اختبر مع الصفحة مفتوحة ومغلقة ثم كرر للطالب والمعلم والأدمن. على iOS يلزم متصفح/نظام يدعم Web Push وتثبيت الموقع على الشاشة الرئيسية. تطبيق Windows قد يختلف دعمه عن المتصفح.
+7. لاختبار الأخطاء من مجلد push-worker: npx wrangler tail zad-push --format pretty
+8. اختبر إشعار الحجز والدفع والنتيجة والتذكير بحصة تجريبية. قد يلزم إنشاء فهرس Firestore collection group lessons للحقل date عند ظهور خطأ فهرس؛ لا تغير قواعد الحماية. التنبيهات قد تتأخر بضع دقائق. لا تعتبر الاختبار مكتملًا قبل وصول الإشعار فعليا.
+
+الخدمات المجانية لها حدود مشتركة مع المشروع. لا ترق الخطط؛ أوقف الخدمة إذا تعذر البقاء ضمن الحدود. لا توجد مفاتيح خاصة في هذه الحزمة. لا يوجد اختبار حي لحسابات Firebase أو لأجهزة المستخدم في البيئة المحلية.

@@ -257,6 +257,7 @@ async function approve(p){
     tx.update(ref,{status:'approved',reviewedAt:serverTimestamp(),reviewedBy:auth.currentUser.uid,
       allocations:allocations.map(a=>({attendanceId:a.id,amountPiastres:a.piastres})),
       creditPiastres:rest,approvedPiastres:payment.amountPiastres});
+    tx.set(doc(db,'notifications','payment-approved-'+p.id),{audience:'user',targetUid:payment.studentUid,title:'تم اعتماد التحويل',message:'تم اعتماد دفعتك. يمكنك مراجعة حسابك داخل المنصة.',type:'payment-approved',createdAt:serverTimestamp(),readBy:[]});
   });
   return true;
 }
@@ -267,6 +268,7 @@ async function reject(p){
     const ref=doc(db,'vodafonePayments',p.id),snap=await tx.get(ref);
     if(!snap.exists()||snap.data().status!=='pending')throw new Error('الطلب لم يعد بانتظار المراجعة.');
     tx.update(ref,{status:'rejected',adminNote:note.trim().slice(0,300),reviewedAt:serverTimestamp(),reviewedBy:auth.currentUser.uid});
+    tx.set(doc(db,'notifications','payment-rejected-'+p.id),{audience:'user',targetUid:snap.data().studentUid,title:'تحديث طلب الدفع',message:'لم يتم اعتماد التحويل. راجع طلب الدفع في حسابك.',type:'payment-rejected',createdAt:serverTimestamp(),readBy:[]});
   });
 }
 // تُفتح نافذة المعاينة من ضغطة المستخدم مباشرة، ثم نتأكد من حالة التحويل في Firestore.

@@ -717,6 +717,7 @@ export function initNotifications() {
 
     }
   );
+  window.addEventListener('zad:push-received',()=>{const uid=auth.currentUser?.uid;if(uid)loadNotifications(uid).then(notices=>{if(auth.currentUser?.uid===uid)renderNotifications(ui,notices,uid);}).catch(()=>{});});
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden && auth.currentUser){
       // تحديث آمن للعرض فور الرجوع إلى الصفحة

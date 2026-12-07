@@ -1,0 +1,16 @@
+name = "zad-push"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+[vars]
+SITE_ORIGIN = "https://zadalmrfh-create.github.io"
+PROJECT_ID = "zad-elmarefa"
+SITE_PATH = "/zad-almaarefa/"
+[[d1_databases]]
+binding = "DB"
+database_name = "zad-passkeys"
+database_id = "f04bbb71-bd20-4170-ade4-8c4cec4b86c7"
+[triggers]
+crons = ["* * * * *"]

@@ -50,6 +50,7 @@ async function setActive(uid,active,requestId=null){
     ...(requestId?{paymentRequestId:requestId}:{})
   },{merge:true});
   if(requestId)batch.update(doc(db,'libraryPaymentRequests',requestId),{status:'approved',reviewedAt:serverTimestamp(),reviewedBy:adminUid});
+  batch.set(doc(collection(db,'notifications')),{audience:'user',targetUid:uid,title:active?'تم تفعيل اشتراك المكتبة':'تحديث اشتراك المكتبة',message:active?'يمكنك الآن استخدام المكتبة المشتركة.':'تم تغيير حالة اشتراكك. راجع حسابك.',type:'library-subscription',createdAt:serverTimestamp(),readBy:[]});
   await batch.commit();
 }
 $('libraryMembershipReload')?.addEventListener('click',load);

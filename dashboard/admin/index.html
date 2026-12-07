@@ -105,6 +105,7 @@ onAuthStateChanged(auth, async (user) => {
 #contentManagement #contentFields textarea{min-height:90px;resize:vertical}
 #contentManagement #contentFields input::placeholder,#contentManagement #contentFields textarea::placeholder{color:var(--muted,#b6c4d5);opacity:1}
 </style>
+<link rel="manifest" href="../../manifest.webmanifest">
 </head>
 
 
@@ -1979,6 +1980,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
       button.disabled = true;
       button.textContent = 'جارٍ الاعتماد…';
       await updateDoc(doc(db, 'users', userDoc.id), { status: 'active' });
+      await addDoc(collection(db,'notifications'),{audience:'user',targetUid:userDoc.id,title:'تم اعتماد حسابك',message:'يمكنك الآن استخدام لوحة المعلم.',type:'teacher-approved',createdAt:serverTimestamp(),readBy:[]}).catch(error=>console.warn('Teacher notification failed',error.code));
       await loadUsers();
     } catch (error) {
       console.error('خطأ في اعتماد المعلم:', error);
@@ -3008,7 +3010,7 @@ async function sendNotificationFromAdmin(
 
 
     showNotificationStatus(
-      '✅ تم إرسال الإشعار بنجاح.',
+      '✅ تم حفظ الإشعار داخل المنصة. سيصل تنبيه الجهاز للمستلمين المفعّلين حسب طابور الإرسال.',
       'success'
     );
 
@@ -3903,6 +3905,7 @@ bookingRows?.addEventListener('click', async event => {
   button.disabled = true;
   try {
     await updateDoc(doc(db, 'bookings', booking.id), { status, updatedAt: serverTimestamp() });
+    if (booking.studentUid) await addDoc(collection(db,'notifications'),{audience:'user',targetUid:booking.studentUid,title:'تحديث حالة الحجز',message:'حالة حجزك الآن: '+status,type:'booking-status',createdAt:serverTimestamp(),readBy:[]}).catch(error=>console.warn('Booking notification failed',error.code));
     try {
       await addDoc(collection(db, 'bookingStatusHistory'), {
         bookingId: booking.id, oldStatus: previous, newStatus: status, status,
@@ -4043,7 +4046,7 @@ contentRows?.addEventListener('click', async event => {
 
 $('refreshNotifications')?.addEventListener('click', loadNotificationHistory);
 $('logout')?.addEventListener('click', async () => {
-  try { await signOut(auth); location.replace('../../login/index.html'); }
+  try { await window.zadPushBeforeLogout?.(); await signOut(auth); location.replace('../../login/index.html'); }
   catch (error) { alert('تعذر تسجيل الخروج: ' + (error.message || error)); }
 });
 
@@ -4121,5 +4124,6 @@ guard('admin', async () => {
 </dialog>
 
 <script type="module" src="../../assets/passkeys-settings.js?v=2"></script>
+<script type="module" src="../../assets/push-settings.js?v=1"></script>
 </body>
 </html>

@@ -535,7 +535,7 @@ function bindForms(){
   $('refreshTeacherData')?.addEventListener('click',()=>location.reload());
   $('closeStudentDetails')?.addEventListener('click',closeStudentModal);
   $('studentDetailsModal')?.addEventListener('click',e=>{if(e.target.id==='studentDetailsModal')closeStudentModal();});
-  $('logout')?.addEventListener('click',()=>signOut(auth).then(()=>location.replace('../../login/index.html')));
+  $('logout')?.addEventListener('click',async()=>{await window.zadPushBeforeLogout?.();await signOut(auth);location.replace('../../login/index.html');});
   $('markAllTeacherNotifications')?.addEventListener('click',()=>{if(!state.preview)markAllNotifications();});
 
   $('teacherProfileForm')?.addEventListener('submit',async e=>{

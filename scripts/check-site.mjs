@@ -67,7 +67,7 @@ for(const relative of pages) {
     if(!url||/^(?:https?:|data:|blob:|\/\/|#)/i.test(url))continue;
     let target;
     try{target=decodeURIComponent(url.split(/[?#]/)[0]);}catch{errors.push(`Bad URL in ${relative}`);continue;}
-    const resolved=target.startsWith('/')?target.slice(1):path.posix.normalize(path.posix.join(path.posix.dirname(relative),target));
+    const resolved=target.startsWith('/zad-almaarefa/')?target.slice('/zad-almaarefa/'.length):target.startsWith('/')?target.slice(1):path.posix.normalize(path.posix.join(path.posix.dirname(relative),target));
     if(!published.has(resolved))errors.push(`${relative}: missing public ${attribute} ${url}`);
     referenceCount++;
   }

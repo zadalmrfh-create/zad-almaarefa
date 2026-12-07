@@ -1,0 +1,5 @@
+export const LIMITS={devices:500,perUser:5,lease:30*86400000,jobAge:86400000,batch:4,readBatch:6};
+export function noticeTarget(doc){const f=doc?.fields||{};const audience=f.audience?.stringValue;const uid=f.targetUid?.stringValue||'';if(audience==='user'&&uid)return {audience,uid};if(audience==='all')return {audience,uid:''};if(audience==='admin'&&['signup','booking','book-download'].includes(f.type?.stringValue)&&f.studentUid?.stringValue)return {audience,uid:'',sender:f.studentUid.stringValue};return null;}
+export function validDevice(b){return typeof b?.id==='string'&&/^[0-9a-f-]{36}$/.test(b.id)&&typeof b.secret==='string'&&/^[a-f0-9]{64}$/.test(b.secret);}
+// Data-only FCM: the existing service worker displays exactly one generic notification.
+export function genericMessage(token,url,tag,role='student',kind='notice'){return {message:{token,data:{zad:'1',kind,tag,role:['student','teacher','admin'].includes(role)?role:'student'},webpush:{headers:{TTL:kind==='reminder'?'900':'3600',Urgency:'normal'}}}};}

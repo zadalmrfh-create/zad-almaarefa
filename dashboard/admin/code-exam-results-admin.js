@@ -183,6 +183,7 @@ function reviewCodeEssay(resultId, result){
     save.disabled=true;status.textContent='جارٍ حفظ تصحيح المقال...';
     try{
       await updateDoc(doc(db,'codeExamResults',resultId),{...payload,reviewedBy:auth.currentUser.uid,reviewedAt:serverTimestamp()});
+      if(result.studentUid)await setDoc(doc(collection(db,'notifications')),{audience:'user',targetUid:result.studentUid,title:'نتيجة الامتحان جاهزة',message:'تم تحديث نتيجة امتحانك. راجع النتائج في حسابك.',type:'exam-result',createdAt:serverTimestamp(),readBy:[]}).catch(error=>console.warn('Exam notification failed',error.code));
       overlay.remove();
     }catch(e){status.textContent='تعذر حفظ تصحيح المقالي: '+(e.code||e.message);save.disabled=false;}
   });
