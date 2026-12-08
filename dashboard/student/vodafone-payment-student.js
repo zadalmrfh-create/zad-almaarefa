@@ -5,6 +5,7 @@ import {collection,addDoc,getDocs,onSnapshot,query,where,serverTimestamp} from '
 import {toPiastres,amountDue,amountPaid,amountRemaining,money,html,isCharge} from '../payment-utils.js';
 import {isCurrentPayment,paymentCreatedMs} from '../payment-ledger-period.js';
 import {advanceSnapshot} from '../advance-credit.js';
+import {receiptLink} from '../receipt-pro-core.js?v=1';
 const $=id=>document.getElementById(id);
 let uid='',lessons=[],requests=[],profile={},busy=false;
 let unsubLive=[],liveRefreshTimer=null;
@@ -67,7 +68,7 @@ function draw(){
    const archived=!isCurrentPayment(x);
    const credit=Number(x.creditPiastres||0);
    const purpose=x.targetType==='advance'?'دفعة مقدمة للحصص القادمة':(subjectList||'سداد مستحقات عامة')+(credit>0?' + رصيد مقدم '+money(credit):'');
-   return `<tr><td>${money(x.amountPiastres)}</td><td>${html(purpose)}${archived?'<small style="display:block;color:#eac36e">📁 عملية مؤرشفة (عرض فقط، لا تُحسب في السجل المالي الجديد)</small>':''}<small style="display:block">${html(date)}</small></td><td>${html(x.reference||'—')}</td><td>${statusText[x.status]||'—'}</td><td>${html(warning+(x.adminNote||''))||'—'}</td></tr>`;
+   return `<tr><td>${money(x.amountPiastres)}</td><td>${html(purpose)}${archived?'<small style="display:block;color:#eac36e">📁 عملية مؤرشفة (عرض فقط، لا تُحسب في السجل المالي الجديد)</small>':''}<small style="display:block">${html(date)}</small></td><td>${html(x.reference||'—')}</td><td>${statusText[x.status]||'—'}</td><td>${html(warning+(x.adminNote||''))||'—'}${x.status==='approved'&&!archived?`<br><a class="btn" href="${html(receiptLink(x.id,new URL('../receipt-pro-core.js',import.meta.url)))}" target="_blank" rel="noopener">🧾 عرض / تحميل الإيصال</a>`:''}</td></tr>`;
  }).join(''):'<tr><td colspan="5">لا توجد طلبات تحويل بعد.</td></tr>';
  const hasDues=dueLessons.length>0;$('zadVodafoneSend').disabled=busy;
  $('zadVodafoneNoDue').hidden=hasDues;

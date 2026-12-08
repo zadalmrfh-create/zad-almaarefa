@@ -4,12 +4,14 @@ const getDocs=(ref)=>sharedAdminGetDocs(ref,rawGetDocs,auth);
 /* إدارة تحويلات فودافون كاش: إظهار مصدر التحويل، توقيته والحصص المرتبطة به؛ دون حذف سجلات مالية معتمدة. */
 import {auth,db} from '../../firebase-config.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
-import {collection,doc,getDoc,getDocs as rawGetDocs,query,where,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
+import {collection,doc,getDoc,getDocFromServer,getDocs as rawGetDocs,query,where,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import {amountDue,amountPaid,amountRemaining,money,html,isCharge} from '../payment-utils.js';
 import {isCurrentPayment,ledgerStartedAt} from '../payment-ledger-period.js';
 import {groupStudentAccounts,hasStudentFinancialActivity} from '../student-account-balance.js';
 import {studentPaymentBreakdown} from '../student-payment-breakdown.js';
-import {paymentReceiptHtml,paymentReceiptSummary} from '../payment-receipt.js';
+import {paymentReceiptHtml,paymentReceiptSummary} from '../payment-receipt.js?v=receipt-pro1';
+import {receiptPdf,downloadReceipt} from '../receipt-pro-pdf.js?v=1';
+import {sendApprovedReceipt} from '../receipt-pro-delivery.js?v=1';
 const $=id=>document.getElementById(id);
 let list=[],lessonMap=new Map(),students=[],busy=false;
 let paymentRead=0;
@@ -178,7 +180,7 @@ function render(){
         ${p.adminNote?`<small>رد الإدارة: ${html(p.adminNote)}</small>`:''}
       </div>
       ${p.status==='pending' && filter!=='archived'?`<div class="zad-pay-request-actions"><button class="btn gold" type="button" data-action="approve" ${busy?'disabled':''}>✅ اعتماد التحويل</button><button class="btn" type="button" data-action="reject" ${busy?'disabled':''}>❌ رفض</button></div>`:''}
-      ${p.status==='approved'&&isCurrentPayment(p)?`<div class="zad-pay-request-actions zad-pay-receipt-actions"><button class="btn gold" type="button" data-action="receipt">🧾 معاينة وطباعة الإيصال / حفظ PDF</button><button class="btn" type="button" data-action="receipt-copy">📋 نسخ تفاصيل الإيصال</button></div>`:''}
+      ${p.status==='approved'&&isCurrentPayment(p)?`<div class="zad-pay-request-actions zad-pay-receipt-actions"><button class="btn gold" type="button" data-action="receipt">🧾 معاينة وطباعة الإيصال / حفظ PDF</button><button class="btn" type="button" data-action="receipt-pdf">⬇ تحميل PDF</button><button class="btn" type="button" data-action="receipt-send">📨 إرسال / إعادة محاولة الإرسال</button><button class="btn" type="button" data-action="receipt-copy">📋 نسخ تفاصيل الإيصال</button></div>`:''}
     </article>`;
   });
   $('zadVodafoneRequests').innerHTML=htmlRows.length?htmlRows.join(''):(filter==='archived'?'<p>لا توجد تحويلات سابقة محفوظة.</p>':filter==='pending'?'<p>مفيش تحويلات بانتظار المراجعة.</p>':'<p>سجل المدفوعات الجديد فارغ حاليًا. ستظهر هنا طلبات التحويل الجديدة تلقائيًا.</p>');
@@ -288,7 +290,7 @@ async function showReceipt(id){
     const receipt=paymentReceiptHtml(p,lessonMap,student,logo);
     if(popup.closed)return;
     popup.document.open();popup.document.write(receipt);popup.document.close();popup.focus();
-    message('تم فتح معاينة الإيصال. اضغط «طباعة / حفظ PDF» داخل النافذة، ثم أرسل الملف للطالب.');
+    message('تم فتح معاينة الإيصال. يمكنك تنزيل PDF مباشرة من سجل المدفوعات.');
   } catch(error) {
     if(!popup.closed){popup.document.open();popup.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><body style="font-family:Tahoma;padding:30px"><h2>تعذر إصدار الإيصال</h2><p>العملية غير متاحة أو لم يتأكد اعتمادها. ارجع إلى لوحة الإدارة وحدّث المدفوعات.</p></body></html>');popup.document.close();}
     message('تعذر إصدار الإيصال: '+(error.code||error.message),true);
@@ -302,12 +304,28 @@ async function copyReceipt(id){
   await navigator.clipboard.writeText(paymentReceiptSummary(p));
   message('تم نسخ ملخص الإيصال. يمكنك لصقه في رسالة للطالب، أو إرسال ملف PDF بعد حفظه من زر الطباعة.');
 }
+async function approvedReceiptData(id,expectedUid){
+  const owner=auth.currentUser?.uid;if(!owner)throw Error('LOGIN_REQUIRED');
+  const snap=await getDocFromServer(doc(db,'vodafonePayments',id));
+  if(!snap.exists())throw Error('RECEIPT_NOT_FOUND');
+  const p={...snap.data(),id:snap.id};
+  if(p.status!=='approved'||!isCurrentPayment(p)||(expectedUid&&p.studentUid!==expectedUid))throw Error('RECEIPT_NOT_APPROVED');
+  // Fetch exact allocation records from the server instead of the cached dashboard list.
+  const entries=await Promise.all((p.allocations||[]).map(async a=>{const d=await getDocFromServer(doc(db,'lessonAttendance',String(a.attendanceId)));return [d.id,d.data()];}));
+  if(auth.currentUser?.uid!==owner)throw Error('STALE_SESSION');
+  return {p,map:new Map(entries),student:students.find(x=>x.id===p.studentUid)||{}};
+}
+async function deliverReceipt(id,expectedUid){const {p,map,student}=await approvedReceiptData(id,expectedUid);return sendApprovedReceipt(auth,p,map,student);}
 async function paymentAction(event){
   const btn=event.target.closest('button[data-action]');if(!btn||busy)return;
   const action=btn.dataset.action;
   const id=btn.dataset.paymentId||btn.closest('[data-id]')?.dataset.id;
   if(!id)return;
   if(action==='receipt'){await showReceipt(id);return;}
+  if(action==='receipt-send'||action==='receipt-pdf'){
+    busy=true;btn.disabled=true;
+    try{if(action==='receipt-send'){const j=await deliverReceipt(id);message(j.already?'الإيصال أرسل بالفعل؛ لم يتم إرسال نسخة مكررة.':'تم إرسال إيصال PDF إلى محادثة الطالب.');}else{const owner=auth.currentUser?.uid;const {p,map,student}=await approvedReceiptData(id);const blob=await receiptPdf(p,map,student);if(auth.currentUser?.uid!==owner)throw Error('STALE_SESSION');downloadReceipt(blob,id);message('تم تجهيز الإيصال PDF.');}}catch(error){message('تعذر تنفيذ إجراء الإيصال: '+(error.code||error.message)+'؛ لم تتغير الدفعة المالية.',true);}finally{busy=false;btn.disabled=false;render();}return;
+  }
   if(action==='receipt-copy'){
     try{await copyReceipt(id);}catch(error){message('تعذر نسخ الإيصال: '+(error.code||error.message),true);}return;
   }
@@ -317,7 +335,7 @@ async function paymentAction(event){
   try {
     if(action==='approve'){
       const done=await approve(p);
-      if(done){window.dispatchEvent(new Event('zad:payment-approved'));if($('zadVodafoneFilter') && $('zadVodafoneFilter').value!=='pending')$('zadVodafoneFilter').value='approved';await load();message('✅ تم اعتماد تحويل '+money(p.amountPiastres)+' للطالب '+(p.studentName||'')+'. اضغط «طباعة الإيصال» بجوار الدفعة المعتمدة لإرساله للطالب.');}
+      if(done){window.dispatchEvent(new Event('zad:payment-approved'));clearAdminReadCache();if($('zadVodafoneFilter'))$('zadVodafoneFilter').value='approved';let delivery;try{delivery=await deliverReceipt(p.id,p.studentUid);}catch(error){console.warn('Receipt delivery failed',error.code||error.message);}await load();message(delivery?'✅ تم اعتماد الدفعة وإرسال الإيصال في محادثة الطالب.':'✅ تم اعتماد الدفعة ماليًا، لكن تعذر تأكيد إرسال الإيصال. اضغط «إرسال / إعادة محاولة الإرسال» بجوار الدفعة.',!delivery);}
       else message('لم يتم اعتماد التحويل.');
     } else if(action==='reject'){await reject(p);await load();}
   } catch(error){console.error(error);message('تعذر الإجراء: '+(error.code||error.message),true);}
