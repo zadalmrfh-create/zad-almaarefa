@@ -142,8 +142,6 @@ async function redirectAfterLogin(user) {
     const adminSnap = await getDoc(doc(db, 'admins', user.uid));
     if (adminSnap.exists() || (user.email?.toLowerCase() === 'maleksameh121@gmail.com' && user.emailVerified)) {
       window.location.replace('../dashboard/admin/index.html');
-    } else if (profile.role === 'parent' && profile.status === 'active') {
-      window.location.replace('../dashboard/parent/index.html');
     } else if (profile.role === 'teacher' && profile.status === 'active') {
       window.location.replace('../dashboard/teacher/index.html');
     } else {
@@ -217,6 +215,13 @@ async function checkUserAndContinue(user) {
     }
 
     const profile = userSnap.data();
+
+    // ZAD RETIRED ACCOUNT GUARD
+    if (profile.role === 'parent') {
+      await signOut(auth);
+      msg('هذه الخدمة لم تعد متاحة. تواصل مع إدارة الأكاديمية.');
+      return;
+    }
 
     if (profile.status === 'banned') {
       await signOut(auth);
