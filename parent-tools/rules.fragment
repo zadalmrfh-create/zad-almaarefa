@@ -1,0 +1,39 @@
+    // ZAD PARENT PRO V1 BEGIN
+    function parentAccount(uid) {
+      return userExists(uid) && getUser(uid).data.role == 'parent' && getUser(uid).data.status == 'active';
+    }
+    function ownParent(uid) {
+      return isOwner(uid) && parentAccount(uid) && request.auth.token.email_verified == true;
+    }
+    match /zadParentRequests/{id} {
+      allow get, list: if isCertificateAdmin() || (signedIn() && resource.data.parentUid == request.auth.uid && ownParent(request.auth.uid));
+      allow create: if ownParent(request.auth.uid)
+        && request.resource.data.keys().hasOnly(['parentUid','childEmail','relationship','status','createdAt'])
+        && request.resource.data.parentUid == request.auth.uid
+        && request.resource.data.childEmail is string && request.resource.data.childEmail.size() >= 5 && request.resource.data.childEmail.size() <= 254
+        && request.resource.data.relationship in ['father','mother','guardian']
+        && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time;
+      allow update, delete: if isCertificateAdmin();
+    }
+    match /zadParentLinks/{parentUid}/children/{studentUid} {
+      allow get, list: if isCertificateAdmin() || ownParent(parentUid);
+      allow create, update, delete: if isCertificateAdmin();
+      match /views/{viewId} {
+        allow get: if isCertificateAdmin() || (ownParent(parentUid)
+          && exists(/databases/$(database)/documents/zadParentLinks/$(parentUid)/children/$(studentUid))
+          && get(/databases/$(database)/documents/zadParentLinks/$(parentUid)/children/$(studentUid)).data.status == 'approved'
+          && userExists(studentUid) && getUser(studentUid).data.role == 'student' && getUser(studentUid).data.status == 'active');
+        allow list: if isCertificateAdmin();
+        allow create, update, delete: if isCertificateAdmin();
+      }
+    }
+    match /zadParentSupport/{parentUid}/messages/{id} {
+      allow get, list: if isCertificateAdmin() || ownParent(parentUid);
+      allow create: if (isCertificateAdmin() || ownParent(parentUid))
+        && request.resource.data.keys().hasOnly(['sender','text','createdAt'])
+        && request.resource.data.sender == (isCertificateAdmin() ? 'admin' : 'parent')
+        && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 1000
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+    // ZAD PARENT PRO V1 END

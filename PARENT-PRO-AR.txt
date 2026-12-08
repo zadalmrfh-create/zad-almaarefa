@@ -1,0 +1,16 @@
+Zad Parent PRO V1
+
+Installation: back up the current project; extract this archive into its root. Run:
+node parent-tools/install-parent-pro.mjs
+node --test tests/parent-pro.test.mjs
+npm run check
+npm run build
+npm run verify:build
+firebase deploy --only firestore:rules --project zad-elmarefa
+Deploy the website normally, after rules deployment succeeds.
+
+Use: login page > Parent portal. Create a separate account and verify its email. Submit a link request using the student's registered email. Admin > Manage parents. Verify the requester's identity and authority/consent independently, approve the link, then click publish/update student data. Repeat per child and whenever data changes. Revoke a link to remove the stored view and prevent new reads. Previously viewed or downloaded data cannot be recalled. Do not approve based only on an email match. Duplicate or non-active student accounts must be resolved first; exact email query expects the stored email in lowercase.
+
+The parent reads only the admin-published projection, not the original attendance/payment/exam records. Includes all attendance and balance totals from existing account logic, most recent 100 attendance rows, 30 approved Vodafone receipts, up to 100 personal schedules, 50 exam results, and 30 weekly reports. Manual snapshot refresh is intentional; the portal shows its timestamp. Static exams may show the exam identifier when no title is stored. No automatic absence/lesson reminders, external push, or general chat integration; a separate private text conversation with admin is included, with manual refresh. Admin list shows up to 100 recent requests and 100 parent accounts. Receipt PDF requires Receipt PRO V1 installed; parent copy hides the transfer reference. QR verification remains for the original student/admin. No additional recurring service; existing Firebase quotas still apply. Rules are not emulator- or live-tested. Do not deploy without reviewing the resulting rules and testing two separate parent accounts, unapproved access, approved access, revocation, and direct read attempts for another child.
+
+The installer modifies four files in place and saves original copies in a timestamped sibling backup. It does not deploy automatically. All other files are new. Do not overwrite your entire project with an older archive. Email/password provider must be enabled. If verification email does not arrive, sign in and use resend. If Auth creation succeeds but profile creation fails, contact admin rather than reusing a student profile.

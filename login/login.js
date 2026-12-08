@@ -142,6 +142,8 @@ async function redirectAfterLogin(user) {
     const adminSnap = await getDoc(doc(db, 'admins', user.uid));
     if (adminSnap.exists() || (user.email?.toLowerCase() === 'maleksameh121@gmail.com' && user.emailVerified)) {
       window.location.replace('../dashboard/admin/index.html');
+    } else if (profile.role === 'parent' && profile.status === 'active') {
+      window.location.replace('../dashboard/parent/index.html');
     } else if (profile.role === 'teacher' && profile.status === 'active') {
       window.location.replace('../dashboard/teacher/index.html');
     } else {
