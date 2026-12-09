@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {PERIODS,plans,validPrice,active,permanent,nextExpiry,validRequest,refKey} from '../assets/membership-core.mjs';
+const now=1800000000000,day=86400000,ts=n=>({toMillis:()=>n});
+test('no new plans without explicit admin switch',()=>assert.deepEqual(plans({membershipPlans:{monthly:{enabled:true,pricePiastres:100}}}),[]));
+test('only enabled valid plans and fixed durations',()=>assert.deepEqual(plans({membershipEnabled:true,membershipPlans:{monthly:{enabled:true,pricePiastres:7500},annual:{enabled:true,pricePiastres:0},quarterly:{enabled:false,pricePiastres:9000}}}),[{id:'monthly',days:30,pricePiastres:7500}]));
+test('integer piasters',()=>{for(const v of [0,-1,1.1,99,'100',100000001])assert.equal(validPrice(v),false);assert.equal(validPrice(100),true);});
+test('preserve permanent legacy active grants',()=>{assert.equal(permanent({status:'active'}),true);assert.equal(active({status:'active'},now),true);assert.throws(()=>nextExpiry({status:'active'},30,now));});
+test('strict expiry and revoked status',()=>{assert.equal(active({status:'active',expiresAt:ts(now)},now),false);assert.equal(active({status:'revoked',expiresAt:ts(now+day)},now),false);assert.equal(active({status:'active',expiresAt:null},now),false);});
+test('renewal extends remaining time',()=>assert.equal(nextExpiry({status:'active',expiresAt:ts(now+7*day)},30,now),now+37*day));
+test('expired or new grant begins now',()=>{assert.equal(nextExpiry({status:'active',expiresAt:ts(now-day)},90,now),now+90*day);assert.equal(nextExpiry(undefined,365,now),now+365*day);});
+test('no invalid duration or price',()=>{assert.throws(()=>nextExpiry(undefined,31,now));assert.equal(validRequest({planId:'monthly',planDays:365,amountPiastres:100}),false);assert.equal(validRequest({planId:'monthly',planDays:30,amountPiastres:5000}),true);});
+test('normalize reference for new approval lock',()=>{assert.equal(refKey({reference:'  ABC/123 '}),refKey({reference:'abc/123'}));assert.ok(!refKey({reference:'abc/123'}).includes('/'));assert.throws(()=>refKey({reference:'1'}));});
+test('installer linked rule and student page, uses transaction and existing access checks',()=>{const rules=fs.readFileSync(new URL('../firestore.rules',import.meta.url),'utf8');assert.ok(rules.includes('validLibraryMembershipQuote(request.resource.data)'));assert.ok(rules.includes('get(settings).data.membershipPlans[d.planId].pricePiastres == d.amountPiastres'));assert.ok(rules.includes('match /libraryMembershipPaymentRefs/{id}'));const page=fs.readFileSync(new URL('../sections/library-payment.html',import.meta.url),'utf8');assert.ok(page.includes('name="plan"'));const admin=fs.readFileSync(new URL('../dashboard/admin/library-subscriptions-admin.js',import.meta.url),'utf8');assert.ok(admin.includes('runTransaction(db'));assert.ok(admin.includes("q.status!=='pending'"));assert.ok(admin.includes('tx.set(lock'));});

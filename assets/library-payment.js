@@ -2,53 +2,21 @@ import {auth,db} from '../firebase-config.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import {addDoc,collection,doc,getDoc,getDocs,query,where,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import {libraryAccessState,MONEY_RECEIVER,DEFAULT_LIBRARY_PRICE_PIASTRES} from './library-subscription.js';
-const $=id=>document.getElementById(id);
-let loggedUser=null;
-let requiredPricePiastres=DEFAULT_LIBRARY_PRICE_PIASTRES;
-const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={pending:'⏳ بانتظار مراجعة الإدارة',approved:'✅ تم اعتماد الدفع',rejected:'❌ لم يُعتمد الدفع'};
-function inform(message,cl='warning'){ $('payAccessStatus').className=cl; $('payAccessStatus').textContent=message; }
-$('copyNumber').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(MONEY_RECEIVER);inform('تم نسخ رقم المحفظة.');}catch{inform('رقم المحفظة: '+MONEY_RECEIVER);}});
-async function load(){
-  const access=await libraryAccessState();
-  if(access.status==='login'){
-    try{sessionStorage.setItem('redirectAfterLogin',location.pathname)}catch{}
-    location.replace('../login/index.html?required=1');return;
-  }
-  if(access.status==='error'){inform('تعذر الاتصال بقاعدة البيانات. لا يمكن تأكيد الاشتراك الآن.','error');return;}
-  loggedUser=access.user;
-  if(access.status==='active'){
-    inform('✅ اشتراكك مفعّل! تقدر تفتح وتحمّل من المكتبتين الآن.','ok');
-    $('libPayFormPanel').hidden=true;
-  }else{
-    inform('🔒 حسابك مسجّل، لكن اشتراك المكتبة لم يُعتمد بعد. راجع قيمة الاشتراك ثم أرسل بيانات التحويل.');
-    $('libPayFormPanel').hidden=false;
-  }
-  try{
-    const settings=await getDoc(doc(db,'librarySettings','main'));
-    const saved=settings.data()?.pricePiastres;
-    if(Number.isSafeInteger(saved)&&saved>=100)requiredPricePiastres=saved;
-  }catch(e){console.warn('تعذر تحميل إعدادات السعر؛ سيتم عرض السعر الافتراضي 200 جنيه.',e);}
-  $('libPrice').textContent='قيمة اشتراك المكتبتين: '+(requiredPricePiastres/100).toLocaleString('ar-EG')+' جنيه مصري';
-  $('libPaymentForm').elements.amount.value=(requiredPricePiastres/100).toFixed(2);
-  try{
-    const snap=await getDocs(query(collection(db,'libraryPaymentRequests'),where('studentUid','==',loggedUser.uid)));
-    const records=snap.docs.map(d=>d.data()).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
-    $('libPaymentHistory').innerHTML=records.length?records.map(r=>`<div class="history-row"><b>${safe(labels[r.status]||r.status)}</b> · ${Number(r.amountPiastres||0)/100} ج.م<small>مرجع العملية: ${safe(r.reference||'—')}</small><small>${safe(r.adminNote||'')}</small></div>`).join(''):'لم ترسل أي طلب اشتراك حتى الآن.';
-  }catch(error){console.error(error);$('libPaymentHistory').textContent='تعذر تحميل طلبات الاشتراك. تأكد من تحديث قواعد Firestore.';}
-}
-$('libPaymentForm').addEventListener('submit',async e=>{
-  e.preventDefault();if(!loggedUser)return;
-  const form=e.currentTarget,btn=$('libPaySubmit');
-  const amount=Number(form.elements.amount.value),amountPiastres=Math.round(amount*100);
-  const phone=form.elements.phone.value.trim(),reference=form.elements.reference.value.trim(),note=form.elements.note.value.trim();
-  if(!Number.isSafeInteger(amountPiastres)||amountPiastres!==requiredPricePiastres||!/^01\d{9}$/.test(phone)||reference.length<4){inform('المبلغ المطلوب هو '+(requiredPricePiastres/100)+' جنيه. راجع بيانات التحويل.','error');return;}
-  if(!confirm('هل تحققت أنك حوّلت '+amount.toFixed(2)+' جنيه بالفعل إلى '+MONEY_RECEIVER+'؟'))return;
-  btn.disabled=true;inform('جارٍ تسجيل الطلب للمراجعة...');
-  try{
-    await addDoc(collection(db,'libraryPaymentRequests'),{studentUid:loggedUser.uid,studentEmail:loggedUser.email||'',amountPiastres,senderPhone:phone,reference:reference.slice(0,100),note:note.slice(0,350),status:'pending',createdAt:serverTimestamp()});
-    form.reset();inform('✅ تم إرسال طلبك. راجع حالة الاشتراك هنا بعد موافقة الإدارة.','ok');await load();
-  }catch(error){console.error(error);inform('تعذر إرسال الطلب: '+(error.code||error.message),'error');}
-  finally{btn.disabled=false;}
-});
-onAuthStateChanged(auth,()=>load());
+import {plans,LABELS,active,permanent,millis,validPrice} from './membership-core.mjs';
+const $=id=>document.getElementById(id),form=$('libPaymentForm'),btn=$('libPaySubmit');
+let user=null,options=[],pending=false,busy=false,grant=null,epoch=0;
+const inform=(s,c='warning')=>{$('payAccessStatus').textContent=s;$('payAccessStatus').className=c;};
+const money=p=>(p/100).toLocaleString('ar-EG')+' جنيه';
+const date=t=>new Date(t).toLocaleDateString('ar-EG',{timeZone:'Africa/Cairo'});
+const selected=()=>options.find(p=>p.id===form.elements.plan.value);
+function update(){const p=selected();form.elements.amount.value=p?(p.pricePiastres/100).toFixed(2):'';$('libPrice').textContent=p?LABELS[p.id]+' — '+money(p.pricePiastres):'لا توجد باقات متاحة للشراء حاليًا';btn.disabled=busy||!p||pending||!user;}
+$('copyNumber').onclick=async()=>{try{await navigator.clipboard.writeText(MONEY_RECEIVER);inform('تم نسخ رقم المحفظة.');}catch{inform('رقم المحفظة: '+MONEY_RECEIVER);}};
+form.elements.plan.onchange=update;
+async function load(u){const id=++epoch;user=null;options=[];pending=false;grant=null;$('libPayFormPanel').hidden=true;update();if(!u){try{sessionStorage.setItem('redirectAfterLogin',location.pathname)}catch{}location.replace('../login/index.html?required=1');return;}
+try{const [settings,snap,history,access]=await Promise.all([getDoc(doc(db,'librarySettings','main')),getDoc(doc(db,'librarySubscriptions',u.uid)),getDocs(query(collection(db,'libraryPaymentRequests'),where('studentUid','==',u.uid))),libraryAccessState()]);if(id!==epoch||auth.currentUser?.uid!==u.uid)return;if(access.status==='error')throw Error('Access check failed');user=u;grant=snap.data();const cfg=settings.data()||{};const rows=history.docs.map(d=>d.data()).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));pending=rows.some(r=>r.status==='pending');const target=$('libPaymentHistory');target.replaceChildren();for(const r of rows){const el=document.createElement('div');el.className='history-row';el.textContent=({pending:'بانتظار المراجعة',approved:'تم الاعتماد',rejected:'مرفوض'}[r.status]||r.status)+' | '+(LABELS[r.planId]||LABELS.legacy)+' | '+money(r.amountPiastres)+' | '+(r.reference||'')+(r.adminNote?' — '+r.adminNote:'');target.append(el);}if(!rows.length)target.textContent='لا توجد طلبات سابقة.';
+if(permanent(grant)||access.status==='active'&&!active(grant)){inform('اشتراكك الحالي مفعّل بلا حاجة للشراء.','ok');return;}
+if(active(grant)){const end=millis(grant.expiresAt),remaining=Math.ceil((end-Date.now())/86400000);inform('اشتراك مفعّل حتى '+date(end)+' — '+remaining+' يوم متبقٍ.'+(remaining<=7?' يمكنك التجديد الآن.':''),'ok');}else inform('تصفح الفهرس مجاني. فتح المكتبتين يتطلب اشتراكًا معتمدًا.');
+options=cfg.membershipEnabled===true?plans(cfg):[{id:'legacy',pricePiastres:validPrice(cfg.pricePiastres)?cfg.pricePiastres:DEFAULT_LIBRARY_PRICE_PIASTRES}];if(active(grant)&&cfg.membershipEnabled!==true)options=[];form.elements.plan.replaceChildren();for(const p of options){const o=document.createElement('option');o.value=p.id;o.textContent=LABELS[p.id]+' — '+money(p.pricePiastres);form.elements.plan.append(o);}if(pending)inform('لديك طلب بانتظار المراجعة. لا تحوّل مبلغًا جديدًا الآن.');$('libPayFormPanel').hidden=!options.length||pending;update();
+}catch(e){if(id!==epoch)return;console.error(e);inform('تعذر تحميل الاشتراك والأسعار. لا تحوّل أموالًا الآن.','error');}}
+form.onsubmit=async e=>{e.preventDefault();const p=selected(),u=user;if(busy||pending||!p||!u||auth.currentUser?.uid!==u.uid)return;const phone=form.elements.phone.value.trim(),reference=form.elements.reference.value.trim(),note=form.elements.note.value.trim();if(!/^01\d{9}$/.test(phone)||reference.length<4||reference.length>100||note.length>350)return inform('راجع بيانات التحويل.','error');if(!confirm('هل حولت بالفعل '+money(p.pricePiastres)+' إلى '+MONEY_RECEIVER+'؟'))return;busy=true;update();try{await addDoc(collection(db,'libraryPaymentRequests'),{studentUid:u.uid,studentEmail:u.email||'',amountPiastres:p.pricePiastres,senderPhone:phone,reference,note,status:'pending',createdAt:serverTimestamp(),...(p.id==='legacy'?{}:{planId:p.id,planDays:p.days})});pending=true;form.reset();await load(u);}catch(e){console.error(e);inform('تعذر تسجيل الطلب. راجع السعر واتصالك؛ لا تكرر التحويل. '+(e.code||''),'error');}finally{busy=false;update();}};
+onAuthStateChanged(auth,load);

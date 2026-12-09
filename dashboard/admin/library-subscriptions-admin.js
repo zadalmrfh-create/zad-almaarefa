@@ -1,102 +1,39 @@
 import {sharedAdminGetDocs,clearAdminReadCache} from './firestore-read-cache.js';
-const getDocs=(ref)=>sharedAdminGetDocs(ref,rawGetDocs,auth);
 import {auth,db,ADMIN_EMAIL} from '../../firebase-config.js';
 import {DEFAULT_LIBRARY_PRICE_PIASTRES} from '../../assets/library-subscription.js';
+import {PERIODS,LABELS,plans,validPrice,active,permanent,millis,nextExpiry,validRequest,refKey} from '../../assets/membership-core.mjs';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
-import {collection,doc,getDoc,getDocs as rawGetDocs,serverTimestamp,setDoc,writeBatch} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
-const $=id=>document.getElementById(id), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let requests=[],users=[],grants=new Map(),adminUid='',working=false;
+import {collection,doc,getDoc,getDocs as rawGetDocs,serverTimestamp,setDoc,runTransaction,Timestamp,deleteField} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
+const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const getDocs=ref=>sharedAdminGetDocs(ref,rawGetDocs,auth);
+let requests=[],users=[],grants=new Map(),cfg={},adminUid='',working=false;
 const msg=(s,err=false)=>{$('libraryMembershipAdminMessage').textContent=s;$('libraryMembershipAdminMessage').style.color=err?'#fca5a5':'#e8c96d';};
-function name(u){return u.fullName||u.name||u.displayName||u.email||'طالب';}
+const name=u=>u.fullName||u.name||u.displayName||u.email||'طالب';
+const date=t=>new Date(t).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'});
+const state=g=>permanent(g)?'مفعّل بلا انتهاء':active(g)?'مفعّل حتى '+date(millis(g.expiresAt)):g?.status==='active'?'منتهي':'غير مفعّل';
+const statusNames={pending:'بانتظار المراجعة',approved:'معتمد',rejected:'مرفوض'};
+const panel=$('libraryMembershipAdminMessage');
+const box=document.createElement('section');box.style.cssText='border:1px solid #526480;border-radius:12px;padding:14px;margin:12px 0';
+box.innerHTML=`<h3>باقات العضوية — المكتبتان</h3><p>تصفح الفهرس مجاني. جميع الباقات المدفوعة تفتح المكتبتين لمدة محددة. الاشتراكات القديمة غير المحددة بمدة لا تتغير.</p><label><input id="zadMembershipEnabled" type="checkbox"> تفعيل الباقات الجديدة بدل عرض الاشتراك القديم</label><div style="display:grid;gap:10px;margin:10px 0">${Object.entries(PERIODS).map(([id])=>`<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><label><input id="zadMember_${id}" type="checkbox"> ${LABELS[id]}</label><label>السعر بالجنيه <input id="zadPrice_${id}" type="number" min="1" max="1000000" step="0.01" style="max-width:140px"></label></div>`).join('')}</div><button type="button" class="btn gold" id="zadSaveMembership">حفظ الباقات</button><p>عند التجديد تُضاف المدة إلى نهاية الاشتراك الساري. لا يوجد تجديد أو خصم مالي تلقائي.</p>`;
+panel.before(box);
+function fill(){ $('zadMembershipEnabled').checked=cfg.membershipEnabled===true;for(const id of Object.keys(PERIODS)){const p=cfg.membershipPlans?.[id];$('zadMember_'+id).checked=p?.enabled===true;$('zadPrice_'+id).value=validPrice(p?.pricePiastres)?(p.pricePiastres/100).toFixed(2):'';} }
 function render(){
-  const list=[...requests].sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
-  $('libraryMembershipRequests').innerHTML=list.length?list.map(r=>{
-    const u=users.find(u=>u.id===r.studentUid),active=grants.get(r.studentUid)?.status==='active';
-    return `<article class="zad-pay-request" data-lib-request="${esc(r.id)}" style="padding:14px;margin:10px 0;border:1px solid #526480;border-radius:12px;background:#101d31">
-      <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between"><b>${esc(u?name(u):r.studentEmail||r.studentUid)}</b><b>${(r.amountPiastres/100).toLocaleString('ar-EG')} جنيه</b><strong>${esc(r.status)}</strong></div>
-      <div style="margin:7px 0">البريد: ${esc(r.studentEmail||u?.email||'—')} · رقم التحويل: <b>${esc(r.senderPhone)}</b> · المرجع: <b>${esc(r.reference)}</b></div>
-      ${r.note?`<p>ملاحظات: ${esc(r.note)}</p>`:''}${r.adminNote?`<p>رد الإدارة: ${esc(r.adminNote)}</p>`:''}
-      <small>حالة الاشتراك حاليًا: ${active?'✅ مفعّل':'🔒 غير مفعّل'}</small>
-      ${r.status==='pending'?`<div class="actions" style="margin-top:10px"><button type="button" class="btn gold" data-lib-action="approve">✅ اعتماد التحويل وتفعيل الاشتراك</button><button type="button" class="btn" data-lib-action="reject">❌ رفض</button></div>`:''}
-    </article>`;
-  }).join(''):'لا توجد طلبات اشتراك حتى الآن.';
-  const term=$('libraryMembershipSearch').value.trim().toLowerCase();
-  const matching=users.filter(u=>[name(u),u.email,u.phone,u.id].some(x=>window.ZadNameSearch.matches(x,term))).slice(0,100);
-  $('libraryMembershipUsers').innerHTML=matching.length?matching.map(u=>{
-    const grant=grants.get(u.id),active=grant?.status==='active';
-    return `<div data-lib-user="${esc(u.id)}" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:12px;margin:7px 0;background:#0f1e33;border:1px solid #4c5d73;border-radius:10px"><div><b>${esc(name(u))}</b><small style="display:block">${esc(u.email||u.phone||u.id)}</small><small>${active?'✅ مشترك':'🔒 غير مشترك'}</small></div><button type="button" class="btn ${active?'':'gold'}" data-lib-user-action="${active?'disable':'enable'}">${active?'إلغاء الاشتراك':'تفعيل بعد الدفع'}</button></div>`;
-  }).join(''):'لا توجد حسابات مطابقة.';
+ const list=[...requests].sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+ $('libraryMembershipRequests').innerHTML=list.length?list.map(r=>{const u=users.find(u=>u.id===r.studentUid);return `<article data-lib-request="${esc(r.id)}" style="padding:14px;margin:10px 0;border:1px solid #526480;border-radius:12px"><b>${esc(u?name(u):r.studentEmail||r.studentUid)}</b> · ${esc(LABELS[r.planId]||LABELS.legacy)} · ${esc(Number(r.amountPiastres)/100)} جنيه · <b>${esc(statusNames[r.status]||r.status)}</b><p>هاتف التحويل: ${esc(r.senderPhone)} · المرجع: ${esc(r.reference)}</p><p>${esc(r.note||'')} ${esc(r.adminNote||'')}</p><small>حالة الاشتراك: ${esc(state(grants.get(r.studentUid)))}</small>${r.status==='pending'?'<div class="actions"><button type="button" class="btn gold" data-lib-action="approve">اعتماد التحويل</button><button type="button" class="btn" data-lib-action="reject">رفض</button></div>':''}</article>`;}).join(''):'لا توجد طلبات.';
+ const term=$('libraryMembershipSearch').value.trim().toLowerCase();
+ const matching=users.filter(u=>[name(u),u.email,u.phone,u.id].some(x=>window.ZadNameSearch?.matches?window.ZadNameSearch.matches(x,term):String(x??'').toLowerCase().includes(term))).slice(0,100);
+ $('libraryMembershipUsers').innerHTML=matching.map(u=>{const g=grants.get(u.id);return `<div data-lib-user="${esc(u.id)}" style="padding:12px;border-bottom:1px solid #526480"><b>${esc(name(u))}</b> · ${esc(u.email||'')} · ${esc(state(g))}<div class="actions">${!permanent(g)?'<button class="btn gold" data-lib-user-action="enable">منح / تجديد بعد الدفع</button>':''}${g?.status==='active'?'<button class="btn" data-lib-user-action="disable">إلغاء الاشتراك</button>':''}</div></div>`;}).join('')||'لا توجد حسابات مطابقة.';
 }
-async function load(){
-  if(!adminUid)return;
-  try{
-    msg('جارٍ تحميل بيانات اشتراكات المكتبة...');
-    const [ps,us,ss,settings]=await Promise.all([getDocs(collection(db,'libraryPaymentRequests')),getDocs(collection(db,'users')),getDocs(collection(db,'librarySubscriptions')),getDoc(doc(db,'librarySettings','main'))]);
-    requests=ps.docs.map(d=>({id:d.id,...d.data()}));users=us.docs.map(d=>({id:d.id,...d.data()}));
-    grants=new Map(ss.docs.map(d=>[d.id,d.data()]));
-    const value=settings.data()?.pricePiastres;
-    $('libraryMembershipPrice').value=((Number.isSafeInteger(value)&&value>=100?value:DEFAULT_LIBRARY_PRICE_PIASTRES)/100).toFixed(2);
-    render();msg('تم تحميل '+requests.filter(r=>r.status==='pending').length+' طلب بانتظار المراجعة. تحقق من وصول التحويل إلى محفظتك قبل التفعيل.');
-  }catch(e){console.error(e);msg('تعذر تحميل البيانات: '+(e.code||e.message)+' — تأكد من نشر قواعد Firestore الجديدة.',true);}
-}
-async function setActive(uid,active,requestId=null){
-  const user=users.find(u=>u.id===uid);
-  if(!user)throw new Error('الحساب غير موجود؛ لا يمكن تفعيل الاشتراك.');
-  const batch=writeBatch(db);
-  batch.set(doc(db,'librarySubscriptions',uid),{
-    status:active?'active':'revoked', updatedAt:serverTimestamp(),updatedBy:adminUid,
-    studentEmail:String(user.email||'').slice(0,200),
-    ...(active?{approvedAt:serverTimestamp()}:{}),
-    ...(requestId?{paymentRequestId:requestId}:{})
-  },{merge:true});
-  if(requestId)batch.update(doc(db,'libraryPaymentRequests',requestId),{status:'approved',reviewedAt:serverTimestamp(),reviewedBy:adminUid});
-  batch.set(doc(collection(db,'notifications')),{audience:'user',targetUid:uid,title:active?'تم تفعيل اشتراك المكتبة':'تحديث اشتراك المكتبة',message:active?'يمكنك الآن استخدام المكتبة المشتركة.':'تم تغيير حالة اشتراكك. راجع حسابك.',type:'library-subscription',createdAt:serverTimestamp(),readBy:[]});
-  await batch.commit();
-}
-$('libraryMembershipReload')?.addEventListener('click',load);
-$('libraryMembershipSearch')?.addEventListener('input',render);
-$('libraryMembershipSavePrice')?.addEventListener('click',async()=>{
-  if(working||!adminUid)return;
-  const number=Number($('libraryMembershipPrice').value),p=Math.round(number*100);
-  if(!Number.isSafeInteger(p)||p<100||p>100000000){msg('اكتب سعر الاشتراك من 1 إلى مليون جنيه.',true);return;}
-  working=true;try{await setDoc(doc(db,'librarySettings','main'),{pricePiastres:p,updatedAt:serverTimestamp(),updatedBy:adminUid},{merge:true});msg('✅ تم تحديث سعر الاشتراك الظاهر للطلاب.');}
-  catch(e){msg('فشل حفظ السعر: '+e.message,true);}finally{working=false;}
-});
-$('libraryMembershipUsers')?.addEventListener('click',async event=>{
-  const button=event.target.closest('[data-lib-user-action]');if(!button||working)return;
-  const uid=button.closest('[data-lib-user]')?.dataset.libUser,active=button.dataset.libUserAction==='enable';
-  if(!uid)return;
-  if(!confirm(active?'هل تأكدت من دفع الطالب وتريد فتح المكتبتين له؟':'إلغاء اشتراك هذا الطالب ومنع فتح وتحميل الكتب؟'))return;
-  working=true;button.disabled=true;
-  try{await setActive(uid,active);await load();}catch(e){console.error(e);msg('تعذر تعديل الاشتراك: '+e.message,true);}finally{working=false;button.disabled=false;}
-});
-$('libraryMembershipRequests')?.addEventListener('click',async event=>{
-  const button=event.target.closest('[data-lib-action]');if(!button||working)return;
-  const request=requests.find(r=>r.id===button.closest('[data-lib-request]')?.dataset.libRequest);
-  if(!request||request.status!=='pending')return;
-  working=true;button.disabled=true;
-  try{
-    if(button.dataset.libAction==='approve'){
-      if(!confirm('تأكد بنفسك من وصول '+(request.amountPiastres/100)+' جنيه إلى المحفظة 01042239704 ومن صحة رقم العملية قبل الموافقة. هل تؤكد؟'))return;
-      const latest=await getDoc(doc(db,'libraryPaymentRequests',request.id));
-      if(latest.data()?.status!=='pending')throw new Error('سبق التعامل مع هذا الطلب؛ حدّث الصفحة.');
-      await setActive(request.studentUid,true,request.id);
-    }else{
-      const note=prompt('سبب رفض الدفع (سيظهر للطالب):','لم نتمكن من تأكيد وصول التحويل.');
-      if(note===null)return;
-      const batch=writeBatch(db);
-      batch.update(doc(db,'libraryPaymentRequests',request.id),{status:'rejected',adminNote:note.trim().slice(0,300),reviewedAt:serverTimestamp(),reviewedBy:adminUid});
-      await batch.commit();
-    }
-    await load();
-  }catch(e){console.error(e);msg('تعذر مراجعة الطلب: '+e.message,true);}finally{working=false;button.disabled=false;}
-});
-onAuthStateChanged(auth,async user=>{
-  if(!user)return;
-  try{
-    const isEmail=user.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase() && user.emailVerified;
-    const [admin,profile]=await Promise.all([getDoc(doc(db,'admins',user.uid)),getDoc(doc(db,'users',user.uid))]);
-    if(!isEmail&&!admin.exists()&&profile.data()?.role!=='admin')return;
-    adminUid=user.uid;await load();
-  }catch(e){console.error(e);msg('تعذر التحقق من حساب الإدارة.',true);}
-});
+async function load(){if(!adminUid)return;try{msg('جارٍ تحميل الاشتراكات...');const [ps,us,ss,s]=await Promise.all([getDocs(collection(db,'libraryPaymentRequests')),getDocs(collection(db,'users')),getDocs(collection(db,'librarySubscriptions')),getDoc(doc(db,'librarySettings','main'))]);requests=ps.docs.map(d=>({id:d.id,...d.data()}));users=us.docs.map(d=>({id:d.id,...d.data()}));grants=new Map(ss.docs.map(d=>[d.id,d.data()]));cfg=s.data()||{};$('libraryMembershipPrice').value=((validPrice(cfg.pricePiastres)?cfg.pricePiastres:DEFAULT_LIBRARY_PRICE_PIASTRES)/100).toFixed(2);fill();render();msg('طلبات قيد المراجعة: '+requests.filter(r=>r.status==='pending').length+' — تحقق من التحويل الفعلي قبل الاعتماد.');}catch(e){console.error(e);msg('تعذر التحميل: '+(e.code||e.message),true);}}
+async function action(fn){if(working||!adminUid||auth.currentUser?.uid!==adminUid)return;working=true;try{await fn();clearAdminReadCache();await load();}catch(e){console.error(e);msg(e.message||String(e),true);}finally{working=false;}}
+$('libraryMembershipReload').onclick=()=>{clearAdminReadCache();load();};$('libraryMembershipSearch').oninput=render;
+$('libraryMembershipSavePrice').onclick=()=>action(async()=>{const p=Math.round(Number($('libraryMembershipPrice').value)*100);if(!validPrice(p))throw Error('السعر غير صالح.');await setDoc(doc(db,'librarySettings','main'),{pricePiastres:p,updatedAt:serverTimestamp(),updatedBy:adminUid},{merge:true});});
+$('zadSaveMembership').onclick=()=>action(async()=>{const enabled=$('zadMembershipEnabled').checked;const membershipPlans={};for(const id of Object.keys(PERIODS)){const on=$('zadMember_'+id).checked,p=Math.round(Number($('zadPrice_'+id).value)*100);if(on&&!validPrice(p))throw Error('حدد سعرًا صحيحًا للباقة '+LABELS[id]);membershipPlans[id]={enabled:on,pricePiastres:validPrice(p)?p:0};}if(enabled&&!Object.values(membershipPlans).some(p=>p.enabled))throw Error('فعّل باقة واحدة على الأقل.');if(!confirm('حفظ الأسعار والباقات؟ الاشتراكات القائمة لن تتغير.'))return;await setDoc(doc(db,'librarySettings','main'),{membershipEnabled:enabled,membershipPlans,updatedAt:serverTimestamp(),updatedBy:adminUid},{merge:true});});
+function grantData(g,p,uid,email,requestId){const data={status:'active',updatedAt:serverTimestamp(),updatedBy:adminUid,studentEmail:String(email||'').slice(0,200),approvedAt:serverTimestamp(),...(requestId?{paymentRequestId:requestId}:{})};if(p){data.expiresAt=Timestamp.fromMillis(nextExpiry(g,p.days,Date.now()));data.planId=p.id;}else{if(active(g)&&!permanent(g))throw Error('اشتراك محدد المدة قائم؛ راجع الطلب قبل تغيير نوعه.');data.expiresAt=deleteField();data.planId='legacy';}return data;}
+function notify(tx,uid,title,message){tx.set(doc(collection(db,'notifications')),{audience:'user',targetUid:uid,title,message,type:'library-subscription',createdAt:serverTimestamp(),readBy:[]});}
+$('libraryMembershipRequests').onclick=e=>{const b=e.target.closest('[data-lib-action]');if(!b)return;const r=requests.find(x=>x.id===b.closest('[data-lib-request]')?.dataset.libRequest);if(!r||r.status!=='pending')return;action(async()=>{const approve=b.dataset.libAction==='approve';const note=approve?'':prompt('سبب الرفض:','لم نتمكن من تأكيد التحويل.');if(note===null)return;if(approve&&!confirm('تحقق من وصول '+r.amountPiastres/100+' جنيه ومن عدم استخدام المرجع من قبل. هل تعتمد؟'))return;
+ const requestRef=doc(db,'libraryPaymentRequests',r.id);await runTransaction(db,async tx=>{const snap=await tx.get(requestRef),q=snap.data();if(!q||q.status!=='pending')throw Error('سبق التعامل مع الطلب.');if(q.studentUid!==r.studentUid||q.amountPiastres!==r.amountPiastres||q.reference!==r.reference)throw Error('تغير الطلب؛ أعد التحميل.');if(!approve){tx.update(requestRef,{status:'rejected',adminNote:note.trim().slice(0,300),reviewedAt:serverTimestamp(),reviewedBy:adminUid});return;}
+ const gref=doc(db,'librarySubscriptions',q.studentUid),uref=doc(db,'users',q.studentUid),lock=doc(db,'libraryMembershipPaymentRefs',refKey(q));const [g,u,l]=await Promise.all([tx.get(gref),tx.get(uref),tx.get(lock)]);if(!u.exists())throw Error('الحساب غير موجود.');if(l.exists()||requests.some(x=>x.id!==r.id&&x.status==='approved'&&String(x.reference??'').trim().toLowerCase()===String(q.reference??'').trim().toLowerCase()))throw Error('مرجع التحويل مستخدم بالفعل.');if(permanent(g.data()))throw Error('الطالب لديه اشتراك دائم بالفعل. راجع التحويل يدويًا.');const hasPlan=Object.hasOwn(q,'planId')||Object.hasOwn(q,'planDays');if(hasPlan&&!validRequest(q))throw Error('بيانات الباقة غير صحيحة.');const p=hasPlan?{id:q.planId,days:q.planDays}:null;
+ tx.set(gref,grantData(g.data(),p,q.studentUid,u.data().email,r.id),{merge:true});tx.update(requestRef,{status:'approved',reviewedAt:serverTimestamp(),reviewedBy:adminUid});tx.set(lock,{requestId:r.id,studentUid:q.studentUid,createdAt:serverTimestamp()});notify(tx,q.studentUid,'تم اعتماد اشتراك المكتبة','تم تفعيل اشتراكك أو تجديده. راجع صفحة العضويات لمعرفة المدة.');});});};
+$('libraryMembershipUsers').onclick=e=>{const b=e.target.closest('[data-lib-user-action]');if(!b)return;const uid=b.closest('[data-lib-user]')?.dataset.libUser,u=users.find(x=>x.id===uid);if(!u)return;action(async()=>{const enable=b.dataset.libUserAction==='enable';let p=null;if(enable&&cfg.membershipEnabled===true){const opts=plans(cfg);const id=prompt('اختر رمز الباقة: '+opts.map(x=>x.id+' ('+LABELS[x.id]+')').join(' / '));if(id===null)return;p=opts.find(x=>x.id===id.trim());if(!p)throw Error('باقة غير متاحة.');}if(!confirm(enable?'تأكيد منح الاشتراك يدويًا بعد مراجعة السداد؟':'إلغاء الوصول للمكتبة فورًا؟'))return;const ref=doc(db,'librarySubscriptions',uid);await runTransaction(db,async tx=>{const g=await tx.get(ref);if(enable){if(permanent(g.data()))throw Error('الاشتراك دائم بالفعل.');tx.set(ref,grantData(g.data(),p,uid,u.email,null),{merge:true});}else tx.set(ref,{status:'revoked',updatedAt:serverTimestamp(),updatedBy:adminUid},{merge:true});notify(tx,uid,'تحديث اشتراك المكتبة',enable?'تم تفعيل اشتراكك أو تجديده.':'تم إلغاء اشتراكك. تواصل مع الإدارة.');});});};
+onAuthStateChanged(auth,async u=>{adminUid='';if(!u)return;try{const [a,p]=await Promise.all([getDoc(doc(db,'admins',u.uid)),getDoc(doc(db,'users',u.uid))]);if(auth.currentUser?.uid!==u.uid)return;if((u.email?.toLowerCase()===ADMIN_EMAIL.toLowerCase()&&u.emailVerified)||a.exists()||p.data()?.role==='admin'){adminUid=u.uid;await load();}}catch(e){console.error(e);msg('تعذر التحقق من حساب الإدارة.',true);}});

@@ -238,17 +238,39 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // Zad Membership PRO V1: immutable quote checked at request creation.
+    function validLibraryMembershipQuote(d) {
+      let settings = /databases/$(database)/documents/librarySettings/main;
+      return (!d.keys().hasAny(['planId','planDays'])
+          && (!exists(settings) || get(settings).data.get('membershipEnabled', false) != true))
+        || (exists(settings)
+          && get(settings).data.get('membershipEnabled', false) == true
+          && d.keys().hasAll(['planId','planDays'])
+          && d.planId in ['monthly','quarterly','annual']
+          && d.planDays is int
+          && ((d.planId == 'monthly' && d.planDays == 30)
+            || (d.planId == 'quarterly' && d.planDays == 90)
+            || (d.planId == 'annual' && d.planDays == 365))
+          && get(settings).data.membershipPlans[d.planId].enabled == true
+          && get(settings).data.membershipPlans[d.planId].pricePiastres == d.amountPiastres);
+    }
+    match /libraryMembershipPaymentRefs/{id} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
     match /libraryPaymentRequests/{id} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'studentUid','studentEmail','amountPiastres','senderPhone',
-          'reference','note','status','createdAt'
+          'reference','note','status','createdAt','planId','planDays'
         ])
         && request.resource.data.studentUid == request.auth.uid
         && request.resource.data.studentEmail == (request.auth.token.email == null ? '' : request.auth.token.email)
         && request.resource.data.amountPiastres is int
         && request.resource.data.amountPiastres >= 100
         && request.resource.data.amountPiastres <= 100000000
+        && validLibraryMembershipQuote(request.resource.data)
         && request.resource.data.senderPhone is string
         && request.resource.data.senderPhone.matches('^01[0-9]{9}$')
         && request.resource.data.reference is string
