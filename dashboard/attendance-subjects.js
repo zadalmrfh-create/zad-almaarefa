@@ -13,6 +13,7 @@ export const SUBJECTS = [
   'العروض والقافية',
   'الفلسفة والمنطق الحديث',
   'علم النفس',
+  'التاريخ',
   'المنطق القديم',
   'اللغة العربية (عام)',
   ENGLISH_SUBJECT,
@@ -22,6 +23,9 @@ export const SUBJECTS = [
   'البرمجة وتكنولوجيا المعلومات'
 ];
 
+// zad-admin-cleanup-v1
+export const HISTORY_SUBJECT = 'التاريخ';
+export const hasHistorySubject = subjects => (Array.isArray(subjects)?subjects:[subjects]).some(s=>String(s??'').trim()===HISTORY_SUBJECT);
 export const PSYCHOLOGY_SUBJECT = 'علم النفس';
 export const hasPsychologySubject = subjects => (Array.isArray(subjects)?subjects:[subjects]).some(s=>String(s??'').trim()===PSYCHOLOGY_SUBJECT);
 export function psychologyTeacherNames(profiles = [], previous = '') {
@@ -68,7 +72,7 @@ const DIYAA_SUBJECTS = new Set([
 
 function teacherForSingleSubject(subject, englishTeacher = ENGLISH_TEACHERS[0]) {
   const name = String(subject || '').trim();
-  if (!name || hasPsychologySubject(name)) return '';
+  if (!name || hasPsychologySubject(name) || hasHistorySubject(name)) return '';
   // اللغة العربية للتعليم العام تُسند تلقائيًا إلى أ/ ضياء الدين نبيل.
   if (name === 'اللغة العربية (عام)') return 'ضياء الدين نبيل';
   if (name === 'الرياضيات' || name === 'الرياضيات (عام)' || name === 'رياضيات') return MATH_TEACHER;

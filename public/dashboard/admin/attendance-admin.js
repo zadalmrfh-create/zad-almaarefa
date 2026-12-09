@@ -6,8 +6,9 @@ import {archiveAttendance,restoreAttendance} from './attendance-archive.js';
 import { db, auth } from '../../firebase-config.js';
 import { collection, query, where, getDocs as rawGetDocs, getDoc, addDoc, updateDoc, deleteDoc, doc, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import { ENGLISH_TEACHER_NAME, findEnglishTeacherAccount, isEnglishCurriculumTeacher, isRetiredTeacherProfile, isRetiredTeacherName } from '../../assets/english-teacher.js';
-import { SUBJECTS, teacherForSubject, isEnglishSubject, availableScienceTeachers, hasPsychologySubject, psychologyTeacherNames } from '../attendance-subjects.js?v=20261128-psychology';
+import { SUBJECTS, teacherForSubject, isEnglishSubject, availableScienceTeachers, hasPsychologySubject, psychologyTeacherNames, hasHistorySubject } from '../attendance-subjects.js?v=20261209-admin-cleanup';
 
+// zad-admin-cleanup-v1
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let students = [], records = [], cancelledRecords = [];
@@ -62,7 +63,7 @@ function syncAttendanceTeacher() {
   const previous=field.value;
   const defaultTeacher=teacherForSubject(selected);
   const science=availableScienceTeachers(selected);
-  const psychology=hasPsychologySubject(selected);
+  const psychology=hasPsychologySubject(selected)||hasHistorySubject(selected);
   const choices=psychology
     ? psychologyTeacherNames(teacherProfiles).map(name=>({value:name,label:name}))
     : !selected.length
@@ -450,7 +451,7 @@ attendanceEditDialog.innerHTML=`<form id="zadAttendanceEditForm" style="display:
 <label>الطالب<select name="studentUid" required style="width:100%;padding:10px"></select></label>
 <label>تاريخ الحصة<input name="date" type="date" required style="width:100%;padding:10px"></label>
 <fieldset style="border:1px solid #64748b;border-radius:8px"><legend>المواد (يمكن اختيار أكثر من مادة، وتحسب حصة واحدة)</legend><div data-edit-subjects style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"></div></fieldset>
-<label data-edit-psychology-teacher hidden>معلم حصة علم النفس<select name="psychologyTeacher" style="width:100%;padding:10px"></select></label>
+<label data-edit-psychology-teacher hidden>معلم الحصة (التاريخ / علم النفس)<select name="psychologyTeacher" style="width:100%;padding:10px"></select></label>
 <label data-edit-english-teacher hidden>معلم الحصة<input name="englishTeacher" readonly style="width:100%;padding:10px"></label>
 <label data-edit-science-teacher style="display:none">مدرس العلوم / الكيمياء / الرياضيات<select name="scienceTeacher" style="width:100%;padding:10px"></select></label>
 <label>حالة الحضور<select name="status" style="width:100%;padding:10px"><option>حاضر</option><option>غائب</option></select></label>
@@ -473,12 +474,12 @@ function preservedEnglishTeacher(record, subjects) {
 function syncEditTeachers() {
   const selected=[...attendanceEditForm.querySelectorAll('input[name="subjectItem"]:checked')].map(input=>input.value);
   const scientists=availableScienceTeachers(selected);
-  const psychology=hasPsychologySubject(selected);
+  const psychology=hasPsychologySubject(selected)||hasHistorySubject(selected);
   attendanceEditForm.querySelector('[data-edit-english-teacher]').hidden=psychology||!selected.some(isEnglishSubject);
   const original=records.find(record=>record.id===attendanceEditingId);
   const psychologyField=attendanceEditForm.elements.psychologyTeacher;
   const previousPsychology=psychologyField.value;
-  const historicalPsychology=hasPsychologySubject(subjectsOfAttendance(original||{}))?original?.teacherName:'';
+  const historicalPsychology=(hasPsychologySubject(subjectsOfAttendance(original||{}))||hasHistorySubject(subjectsOfAttendance(original||{})))?original?.teacherName:'';
   attendanceEditForm.querySelector('[data-edit-psychology-teacher]').hidden=!psychology;
   if(psychology){
     const names=psychologyTeacherNames(teacherProfiles,historicalPsychology);
@@ -510,7 +511,7 @@ function openAttendanceEditor(record){
   attendanceEditForm.querySelector('[data-edit-subjects]').innerHTML=[...new Set([...SUBJECTS,...selected.filter(Boolean)])].map(v=>`<label style="display:flex;align-items:center;gap:7px"><input type="checkbox" name="subjectItem" value="${esc(v)}" ${selected.includes(v)?'checked':''}>${esc(v)}</label>`).join('');
   attendanceEditForm.elements.psychologyTeacher.replaceChildren();
   syncEditTeachers();
-  if(hasPsychologySubject(selected))attendanceEditForm.elements.psychologyTeacher.value=record.teacherName||'غير محدد';
+  if(hasPsychologySubject(selected)||hasHistorySubject(selected))attendanceEditForm.elements.psychologyTeacher.value=record.teacherName||'غير محدد';
   if(availableScienceTeachers(selected).includes(record.teacherName))attendanceEditForm.elements.scienceTeacher.value=record.teacherName;
   attendanceEditForm.querySelector('[data-edit-error]').textContent='';
   attendanceEditDialog.showModal();
@@ -526,11 +527,11 @@ attendanceEditForm.addEventListener('submit',async event=>{
   if(!Number.isFinite(price)||price<0||price>100000){error.textContent='سعر الحصة غير صحيح.';return;}
   const original=records.find(r=>r.id===attendanceEditingId);
   if(!original){error.textContent='السجل غير موجود؛ حدّث الصفحة.';return;}
-  const psychology=hasPsychologySubject(selected);
+  const psychology=hasPsychologySubject(selected)||hasHistorySubject(selected);
   const historicalTeacher=psychology?'':preservedEnglishTeacher(original,selected);
   const selectedTeacherName=psychology?(attendanceEditForm.elements.psychologyTeacher.value||'غير محدد'):(historicalTeacher || (availableScienceTeachers(selected).length
     ? attendanceEditForm.elements.scienceTeacher.value : teacherForSubject(selected)));
-  const keepPsychologyUid=psychology&&hasPsychologySubject(subjectsOfAttendance(original))&&selectedTeacherName===original.teacherName;
+  const keepPsychologyUid=psychology&&(hasPsychologySubject(subjectsOfAttendance(original))||hasHistorySubject(subjectsOfAttendance(original)))&&selectedTeacherName===original.teacherName;
   const paid=attendanceEditForm.elements.paid.value==='true';
   if (Number(original.cashPaidPiastres||0)>0 && (student.id!==original.studentUid||Math.round(price*100)!==amountDue(original)||paid!==(original.paid===true))){error.textContent='هذه الحصة مرتبطة بتحويل معتمد. لا يمكن تغيير الطالب أو السعر أو حالة الدفع حتى لا تختل الحسابات. يمكنك تغيير التاريخ والمادة والملاحظات.';return;}
   const submit=attendanceEditForm.querySelector('button[type="submit"]');submit.disabled=true;

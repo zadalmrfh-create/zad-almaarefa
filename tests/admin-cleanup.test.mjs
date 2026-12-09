@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,access} from 'node:fs/promises';
+import {SUBJECTS,hasHistorySubject,teacherForSubject,psychologyTeacherNames,availableScienceTeachers} from '../dashboard/attendance-subjects.js';
+const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
+// Load the pure role decision with no DOM root: no Firebase network requests.
+globalThis.document={getElementById:()=>null};globalThis.window={addEventListener:()=>{}};
+const {canShowStudentProgress}=await import('../assets/student-home-progress.js');
+const student={user:{uid:'u1',email:'student@example.test'},profile:{role:'student'},adminRecord:false,adminEmail:'owner@example.test'};
+test('confirmed student only',()=>assert.equal(canShowStudentProgress(student),true));
+test('admin email overrides stale student role',()=>assert.equal(canShowStudentProgress({...student,user:{uid:'u1',email:' OWNER@example.test '}}),false));
+test('admin record overrides stale student role',()=>assert.equal(canShowStudentProgress({...student,adminRecord:true}),false));
+test('teacher/admin/unknown roles are hidden',()=>{for(const role of ['teacher','admin','parent',undefined])assert.equal(canShowStudentProgress({...student,profile:{role}}),false);});
+test('guest and missing/unknown verification fail closed',()=>{for(const extra of [{user:null},{profile:null},{adminRecord:undefined},{adminEmail:''}])assert.equal(canShowStudentProgress({...student,...extra}),false);});
+test('homepage stays hidden until both trusted checks complete',async()=>{const h=await read('index.html'),js=await read('assets/student-home-progress.js');assert.match(h,/<section id="zadStudentProgress"[^>]*hidden[^>]*display:none/);const fn=js.slice(js.indexOf('async function loadUser'),js.indexOf("window.addEventListener('pagehide'"));assert.ok(fn.indexOf("hideProgress('checking')")<fn.indexOf("sdk.getDocFromServer"));assert.match(fn,/sdk\.doc\(sdk\.db,'admins',uid\)/);assert.ok(fn.indexOf('if(!canShowStudentProgress')<fn.indexOf('revealProgress();'));assert.ok(fn.indexOf('revealProgress();')<fn.indexOf("read('lessonAttendance')"));});
+test('history is added once and is not assigned to an unrelated teacher',()=>{assert.equal(SUBJECTS.filter(x=>x==='التاريخ').length,1);assert.equal(hasHistorySubject(['التاريخ','النحو']),true);assert.equal(teacherForSubject('التاريخ'),'');assert.equal(teacherForSubject('الرياضيات'),'سعد علاء');assert.deepEqual(availableScienceTeachers(['التاريخ']),[]);assert.deepEqual(psychologyTeacherNames([{role:'teacher',status:'active',name:'معلم التاريخ'},{role:'teacher',status:'pending',name:'غير مفعل'}]),['غير محدد','معلم التاريخ']);});
+test('history is wired into add/edit and both attendance filters',async()=>{const js=await read('dashboard/admin/attendance-admin.js');assert.equal((js.match(/const psychology=hasPsychologySubject\(selected\)\|\|hasHistorySubject\(selected\)/g)||[]).length,3);assert.match(js,/SUBJECTS\.map\(x =>/);assert.match(js,/\.\.\.SUBJECTS,\.\.\.records/);assert.match(js,/\.\.\.SUBJECTS,\.\.\.relevant/);assert.match(js,/\.\.\.SUBJECTS,\.\.\.selected/);});
+test('only retired page routes removed; attendance, payments, payroll remain',async()=>{const h=await read('dashboard/admin/index.html');for(const f of ['platform-kpi.html','management-export.html','platform-finance.html']){assert.ok(!h.includes(f));await assert.rejects(access(new URL('../dashboard/admin/'+f,import.meta.url)),{code:'ENOENT'});}for(const id of ['manualAttendanceForm','attendanceSubject','attendancePrice'])assert.ok(h.includes(id));for(const label of ['المدفوعات','مرتبات المعلمين'])assert.ok(h.includes(label));});
