@@ -1,3 +1,4 @@
+import {createCatalogBrowser} from './catalog-navigation.js?v=1';
 import {db,$,esc,fmt,types,emoji,toast,session,navActive,printReceipt,dateText} from './common.js';
 import {ADMIN_EMAIL} from '../firebase-config.js';
 import {collection,doc,getDoc,getDocFromServer,getDocs,onSnapshot,query,where,setDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
@@ -104,17 +105,8 @@ function renderHome(){
   $('#homeEvaluations').innerHTML=evaluations.length?evaluations.map(card).join(''):'<div class="empty">لا توجد تقييمات متاحة حاليًا.</div>';
 }
 
-function renderCatalog(){
-  const s=normalize($('#search')?.value),ty=$('#typeFilter')?.value,st=$('#stageFilter')?.value,sort=$('#sortFilter')?.value||'popular';
-  let out=products.filter(p=>(!ty||p.type===ty)&&(!st||p.stage===st)&&normalize([p.title,p.description,p.subject,p.teacherName,p.grade,p.stage].join(' ')).includes(s));
-  if(sort==='cheap') out.sort((a,b)=>displayedPrice(a)-displayedPrice(b));
-  else if(sort==='expensive') out.sort((a,b)=>displayedPrice(b)-displayedPrice(a));
-  else if(sort==='name') out.sort((a,b)=>String(a.title).localeCompare(String(b.title),'ar'));
-  else if(sort==='new') out.sort(byNewest);
-  else out.sort((a,b)=>Number(b.popular||0)-Number(a.popular||0)||byNewest(a,b));
-  $('#catalogCount').textContent=`${out.length} منتج`;
-  $('#catalogGrid').innerHTML=out.length?out.map(card).join(''):'<div class="empty">لا توجد منتجات مطابقة للبحث.</div>';
-}
+const catalogBrowser=createCatalogBrowser({getProducts:()=>products,renderCard:card,getPrice:displayedPrice,byNewest,isLoaded:()=>catalogLoaded});
+function renderCatalog(){catalogBrowser.render();}
 
 function show(view){
   document.querySelectorAll('main>section').forEach(el=>el.classList.toggle('hidden',el.id!==`view-${view}`));
@@ -371,8 +363,8 @@ function actions(e){
   const a=e.target.closest('button,[data-type]');
   if(!a) return;
   if(a.dataset.view) return show(a.dataset.view);
-  if(a.dataset.go) return show(a.dataset.go);
-  if(a.dataset.type){$('#typeFilter').value=a.dataset.type; return show('catalog')}
+  if(a.dataset.go){if(a.dataset.go==='catalog')catalogBrowser.reset();return show(a.dataset.go);}
+  if(a.dataset.type){catalogBrowser.showType(a.dataset.type);return show('catalog')}
   if(a.dataset.orderService){
     const id=a.dataset.orderService;
     if(!canPurchase(productById[id])) return toast('الخدمة غير متاحة حاليًا');
@@ -399,7 +391,7 @@ function actions(e){
 }
 
 document.addEventListener('click',actions);
-['search','typeFilter','stageFilter','sortFilter'].forEach(id=>$('#'+id)?.addEventListener('input',renderCatalog));
+// Catalog search and filter events are managed by catalog-navigation.js.
 $('#checkoutForm').addEventListener('submit',placeOrder);
 saveCart();
 

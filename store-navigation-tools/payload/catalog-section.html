@@ -1,0 +1,39 @@
+      <section class="hidden" id="view-catalog" aria-labelledby="catalogPageTitle">
+        <div class="catalog-intro">
+          <span class="catalog-kicker">مكتبة زاد المعرفة</span>
+          <h1 id="catalogPageTitle">الكتب والملخصات</h1>
+          <p class="hint">اختر نظام التعليم ثم المرحلة والصف، أو ابحث عن المنتج مباشرة.</p>
+          <p class="hint" id="catalogCount" role="status" aria-live="polite"></p>
+        </div>
+        <div class="catalog-navigation-panel">
+          <nav class="catalog-trail" id="catalogTrail" aria-label="مسار تصفح المكتبة"></nav>
+          <div class="catalog-navigation-head"><h2 id="catalogStepTitle" tabindex="-1">اختر نظام التعليم</h2><button id="catalogBack" type="button" class="secondary" data-catalog-action="back" hidden>رجوع ↩</button></div>
+          <div class="catalog-choices" id="catalogChoices"></div>
+          <button type="button" class="catalog-all secondary" id="catalogAll" data-catalog-action="all" aria-pressed="false">عرض كل الكتب والملخصات</button>
+          <p class="hint catalog-legacy-note">المنتجات المسجلة خارج هذا التقسيم تظل متاحة عبر البحث في المتجر بالكامل.</p>
+        </div>
+        <div class="catalog-search-panel">
+          <div class="catalog-search-row">
+            <div class="field"><label for="search">البحث</label><input id="search" type="search" placeholder="اسم الكتاب أو المادة أو الصف…" autocomplete="off"></div>
+            <div class="field"><label for="catalogScope" id="catalogScopeLabel">نطاق البحث</label><select id="catalogScope"><option value="path">داخل القسم المحدد</option><option value="all">كل المتجر (بما فيه التصنيفات الأخرى)</option></select></div>
+          </div>
+          <details class="catalog-filters">
+            <summary>فلترة وترتيب المنتجات</summary>
+            <div class="catalog-filter-grid">
+              <div class="field"><label for="typeFilter">نوع المنتج</label><select id="typeFilter"><option value="">كل الأنواع</option><option value="book">الكتب</option><option value="summary">الملخصات</option><option value="evaluation">التقييمات</option><option value="exam">الامتحانات</option></select></div>
+              <div class="field"><label for="subjectFilter">المادة</label><select id="subjectFilter"><option value="">كل المواد</option></select></div>
+              <div class="field"><label for="termFilter">الترم</label><select id="termFilter"><option value="">كل الأترام</option><option value="1">الترم الأول</option><option value="2">الترم الثاني</option><option value="both">الترمان</option><option value="unknown">غير محدد</option></select></div>
+              <div class="field"><label for="sortFilter">الترتيب</label><select id="sortFilter"><option value="popular">الأشهر</option><option value="new">الأحدث</option><option value="cheap">الأقل سعرًا</option><option value="expensive">الأعلى سعرًا</option><option value="name">الاسم</option></select></div>
+              <div class="field"><label for="minPriceFilter">أقل سعر (ج.م)</label><input id="minPriceFilter" type="number" min="0" step="any" inputmode="decimal" placeholder="بدون حد"></div>
+              <div class="field"><label for="maxPriceFilter">أعلى سعر (ج.م)</label><input id="maxPriceFilter" type="number" min="0" step="any" inputmode="decimal" placeholder="بدون حد"></div>
+            </div>
+            <p id="catalogPriceError" class="catalog-price-error" hidden>أدخل أسعارًا غير سالبة، ويجب ألا يكون أقل سعر أكبر من أعلى سعر.</p>
+          </details>
+          <button type="button" class="catalog-clear secondary" data-catalog-action="clear">إعادة ضبط البحث والفلاتر</button>
+        </div>
+        <div id="catalogResults" hidden>
+          <div class="section-head catalog-results-head"><h2 id="catalogResultTitle">المنتجات</h2><span class="hint" id="catalogResultCount"></span></div>
+          <div class="grid" id="catalogGrid"></div>
+        </div>
+      </section>
+

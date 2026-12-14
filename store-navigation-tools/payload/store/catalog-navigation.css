@@ -1,0 +1,39 @@
+/* Scoped to the store catalog; existing checkout, product and home styles unchanged. */
+#view-catalog [hidden]{display:none!important}
+#view-catalog .catalog-intro{padding:26px clamp(18px,4vw,36px);border:1px solid var(--border);border-radius:22px;background:linear-gradient(135deg,#153653,#102543 65%);margin-bottom:16px}
+#view-catalog .catalog-kicker{font-size:.83rem;color:var(--gold-2);font-weight:800;letter-spacing:.01em}
+#view-catalog h1{font-size:clamp(1.6rem,3.5vw,2.5rem);margin:5px 0 6px}
+#view-catalog .catalog-intro p{margin:4px 0;line-height:1.75}
+#view-catalog #catalogCount{color:var(--gold-2);font-weight:700;font-size:.87rem;min-height:1.5em}
+#view-catalog .catalog-search-panel,#view-catalog .catalog-navigation-panel{padding:clamp(13px,2.4vw,22px);border:1px solid var(--border);background:var(--surface);border-radius:20px;margin:0 0 16px}
+#view-catalog .catalog-search-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+#view-catalog .catalog-filters{margin-top:14px;border-top:1px solid var(--border);padding-top:12px}
+#view-catalog .catalog-filters summary{cursor:pointer;color:var(--gold-2);font-weight:800;padding:4px 0}
+#view-catalog .catalog-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+#view-catalog .catalog-clear{font-size:.85rem;margin-top:12px;padding:7px 13px}
+#view-catalog .catalog-price-error{color:var(--danger);font-size:.87rem}
+#view-catalog .catalog-trail{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:.84rem;line-height:1.65;margin-bottom:8px}
+#view-catalog .catalog-crumb{background:transparent;border:0;color:var(--gold-2);padding:3px 2px;text-decoration:underline;text-underline-offset:4px}
+#view-catalog .catalog-crumb-divider{color:var(--muted);font-size:1.15em}
+#view-catalog .catalog-current{color:var(--text);font-weight:800}
+#view-catalog .catalog-navigation-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0 16px}
+#view-catalog .catalog-navigation-head h2{font-size:clamp(1.2rem,2.6vw,1.65rem);margin:0}
+#view-catalog .catalog-navigation-head h2:focus{outline:none}
+#view-catalog .catalog-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+#view-catalog .catalog-choice{min-width:0;min-height:106px;display:flex;align-items:center;gap:13px;text-align:right;border:1px solid #3e6484;background:linear-gradient(135deg,#183755,#102947);color:var(--text);border-radius:18px;padding:17px;box-shadow:0 6px 20px rgba(0,0,0,.14)}
+#view-catalog .catalog-choice:hover{border-color:var(--gold);transform:translateY(-2px)}
+#view-catalog .catalog-choice:focus-visible,#view-catalog button:focus-visible,#view-catalog summary:focus-visible{outline:2px solid var(--gold-2);outline-offset:3px}
+#view-catalog .catalog-choice-icon{flex:0 0 53px;height:53px;display:grid;place-items:center;border-radius:15px;background:#254a69;color:var(--gold-2);font-size:1.7rem;font-weight:900}
+#view-catalog .catalog-choice-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px;overflow-wrap:anywhere}
+#view-catalog .catalog-choice-copy strong{font-size:1.04rem;line-height:1.55}
+#view-catalog .catalog-choice-copy small{font-size:.78rem;color:var(--muted);line-height:1.55}
+#view-catalog .catalog-choice-count{color:var(--ok)!important;font-weight:700}
+#view-catalog .catalog-choice-arrow{font-size:1.7rem;color:var(--gold-2);line-height:1}
+#view-catalog .catalog-all{margin-top:15px;min-height:44px;font-size:.88rem}
+#view-catalog .catalog-legacy-note{font-size:.8rem;margin:12px 0 0;line-height:1.7}
+#view-catalog .catalog-results-head{margin:22px 0 12px}
+#view-catalog .catalog-results-head h2{margin:0;font-size:1.3rem}
+#view-catalog #catalogGrid>.empty{grid-column:1/-1}
+@media(max-width:650px){#view-catalog .catalog-search-row{grid-template-columns:1fr}#view-catalog .catalog-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#view-catalog .catalog-choice{min-height:92px;padding:13px}#view-catalog .catalog-choice-icon{flex-basis:46px;height:46px;font-size:1.4rem}#view-catalog .catalog-all{width:100%}}
+@media(max-width:360px){#view-catalog .catalog-filter-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){#view-catalog .catalog-choice{transition:none}#view-catalog .catalog-choice:hover{transform:none}}
