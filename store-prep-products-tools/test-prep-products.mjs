@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {baseProducts} from '../store/catalog-data.js';
+const payload=JSON.parse(await fs.readFile(new URL('./payload/products.json',import.meta.url),'utf8'));
+const ids=new Set(payload.map(p=>p.id));
+const added=baseProducts.filter(p=>ids.has(p.id));
+test('14 unique new products in base catalog',()=>{assert.equal(added.length,14);assert.equal(new Set(baseProducts.map(p=>p.id)).size,baseProducts.length);});
+test('correct grades and types',()=>{assert.deepEqual(['الأول','الثاني','الثالث'].map(x=>added.filter(p=>p.grade===`${x} الإعدادي`).length),[5,5,4]);assert.equal(added.filter(p=>p.type==='book').length,10);assert.equal(added.filter(p=>p.type==='exam').length,4);assert.ok(added.every(p=>p.stage==='الإعدادي الأزهري'));});
+test('no source links or access before import',()=>{assert.ok(added.every(p=>p.deliveryReady===false));assert.ok(!JSON.stringify(added).includes('mega.nz'));assert.ok(added.every(p=>!p.directUrl&&!p.storagePath&&!p.downloadUrl));});
+test('default prices and semesters',()=>{assert.ok(added.every(p=>p.price===(p.type==='book'?50:15)));assert.equal(added.filter(p=>p.title.includes('الترم الأول')).length,6);});
+test('catalog navigation routes and filtering',async t=>{let nav;try{nav=await import('../store/catalog-navigation-core.js');}catch(e){if(e.code==='ERR_MODULE_NOT_FOUND'){t.skip('Install Store Navigation V1 to test routing');return;}throw e;}for(const p of added){const number=['الأول','الثاني','الثالث'].findIndex(x=>p.grade.startsWith(x))+1;assert.deepEqual(nav.classify(p),['azhar','prep',`prep${number}`]);}assert.equal(nav.filterProducts(added,{path:['azhar','prep','prep2'],type:'book'}).length,3);assert.equal(nav.filterProducts(added,{path:['azhar','prep'],term:'1'}).length,6);assert.equal(nav.filterProducts(added,{scope:'all',query:'شافعي اولى اعدادي'}).length,1);});

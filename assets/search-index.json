@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-14T04:13:29.248Z",
+  "generatedAt": "2026-12-14T04:22:41.728Z",
   "source": "project-files",
   "records": [
     {
@@ -1804,6 +1804,230 @@
       "grades": [],
       "description": "ملف تعليمي؛ التسليم بعد اعتماد الطلب.",
       "href": "store/index.html?product=lib-mega-20261104-extra-19#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep2-arabic-emtehan",
+      "title": "الامتحان لغة عربية – الصف الثاني الإعدادي الأزهري – الترم الأول",
+      "type": "book",
+      "subject": "اللغة العربية",
+      "subjects": [
+        "اللغة العربية"
+      ],
+      "grade": "الثاني الإعدادي",
+      "grades": [
+        "الثاني الإعدادي"
+      ],
+      "description": "كتاب دراسي للصف الثاني الإعدادي الأزهري في لغة عربية.",
+      "href": "store/index.html?product=lib-mega-20261214-prep2-arabic-emtehan#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep3-hanafi-morshed",
+      "title": "المرشد فقه حنفي – الصف الثالث الإعدادي الأزهري – الترم الأول – 2027",
+      "type": "book",
+      "subject": "الفقه",
+      "subjects": [
+        "الفقه"
+      ],
+      "grade": "الثالث الإعدادي",
+      "grades": [
+        "الثالث الإعدادي"
+      ],
+      "description": "كتاب دراسي للصف الثالث الإعدادي الأزهري في الفقه الحنفي.",
+      "href": "store/index.html?product=lib-mega-20261214-prep3-hanafi-morshed#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep1-osoul-morshed",
+      "title": "المرشد أصول الدين – الصف الأول الإعدادي الأزهري – 2026",
+      "type": "book",
+      "subject": "أصول الدين",
+      "subjects": [
+        "أصول الدين"
+      ],
+      "grade": "الأول الإعدادي",
+      "grades": [
+        "الأول الإعدادي"
+      ],
+      "description": "كتاب دراسي للصف الأول الإعدادي الأزهري في أصول الدين.",
+      "href": "store/index.html?product=lib-mega-20261214-prep1-osoul-morshed#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep2-osoul-morshed",
+      "title": "المرشد أصول الدين – الصف الثاني الإعدادي الأزهري – الترم الأول – 2027",
+      "type": "book",
+      "subject": "أصول الدين",
+      "subjects": [
+        "أصول الدين"
+      ],
+      "grade": "الثاني الإعدادي",
+      "grades": [
+        "الثاني الإعدادي"
+      ],
+      "description": "كتاب دراسي للصف الثاني الإعدادي الأزهري في أصول الدين.",
+      "href": "store/index.html?product=lib-mega-20261214-prep2-osoul-morshed#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep2-shafii-morshed",
+      "title": "المرشد فقه شافعي – الصف الثاني الإعدادي الأزهري – الترم الأول – 2026",
+      "type": "book",
+      "subject": "الفقه",
+      "subjects": [
+        "الفقه"
+      ],
+      "grade": "الثاني الإعدادي",
+      "grades": [
+        "الثاني الإعدادي"
+      ],
+      "description": "كتاب دراسي للصف الثاني الإعدادي الأزهري في الفقه الشافعي.",
+      "href": "store/index.html?product=lib-mega-20261214-prep2-shafii-morshed#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep1-arabic-morshed",
+      "title": "المرشد لغة عربية – الصف الأول الإعدادي الأزهري – 2026",
+      "type": "book",
+      "subject": "اللغة العربية",
+      "subjects": [
+        "اللغة العربية"
+      ],
+      "grade": "الأول الإعدادي",
+      "grades": [
+        "الأول الإعدادي"
+      ],
+      "description": "كتاب دراسي للصف الأول الإعدادي الأزهري في لغة عربية.",
+      "href": "store/index.html?product=lib-mega-20261214-prep1-arabic-morshed#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep3-arabic-morshed",
+      "title": "المرشد لغة عربية – الصف الثالث الإعدادي الأزهري – الترم الأول – 2026",
+      "type": "book",
+      "subject": "اللغة العربية",
+      "subjects": [
+        "اللغة العربية"
+      ],
+      "grade": "الثالث الإعدادي",
+      "grades": [
+        "الثالث الإعدادي"
+      ],
+      "description": "كتاب دراسي للصف الثالث الإعدادي الأزهري في لغة عربية.",
+      "href": "store/index.html?product=lib-mega-20261214-prep3-arabic-morshed#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep1-maliki-governorates",
+      "title": "المرشد – امتحانات المحافظات فقه مالكي – الصف الأول الإعدادي الأزهري – 2026",
+      "type": "exam",
+      "subject": "الفقه",
+      "subjects": [
+        "الفقه"
+      ],
+      "grade": "الأول الإعدادي",
+      "grades": [
+        "الأول الإعدادي"
+      ],
+      "description": "تجميع امتحانات المحافظات للصف الأول الإعدادي الأزهري في الفقه المالكي.",
+      "href": "store/index.html?product=lib-mega-20261214-prep1-maliki-governorates#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep2-hanafi-governorates",
+      "title": "المرشد – امتحانات المحافظات فقه حنفي – الصف الثاني الإعدادي الأزهري – 2026",
+      "type": "exam",
+      "subject": "الفقه",
+      "subjects": [
+        "الفقه"
+      ],
+      "grade": "الثاني الإعدادي",
+      "grades": [
+        "الثاني الإعدادي"
+      ],
+      "description": "تجميع امتحانات المحافظات للصف الثاني الإعدادي الأزهري في الفقه الحنفي.",
+      "href": "store/index.html?product=lib-mega-20261214-prep2-hanafi-governorates#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep2-arabic-governorates",
+      "title": "المرشد – امتحانات المحافظات لغة عربية – الصف الثاني الإعدادي الأزهري – 2026",
+      "type": "exam",
+      "subject": "اللغة العربية",
+      "subjects": [
+        "اللغة العربية"
+      ],
+      "grade": "الثاني الإعدادي",
+      "grades": [
+        "الثاني الإعدادي"
+      ],
+      "description": "تجميع امتحانات المحافظات للصف الثاني الإعدادي الأزهري في لغة عربية.",
+      "href": "store/index.html?product=lib-mega-20261214-prep2-arabic-governorates#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep3-maliki-governorates",
+      "title": "المرشد – امتحانات المحافظات فقه مالكي – الصف الثالث الإعدادي الأزهري – 2026",
+      "type": "exam",
+      "subject": "الفقه",
+      "subjects": [
+        "الفقه"
+      ],
+      "grade": "الثالث الإعدادي",
+      "grades": [
+        "الثالث الإعدادي"
+      ],
+      "description": "تجميع امتحانات المحافظات للصف الثالث الإعدادي الأزهري في الفقه المالكي.",
+      "href": "store/index.html?product=lib-mega-20261214-prep3-maliki-governorates#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep3-osoul-selah",
+      "title": "سلاح الأزهري أصول الدين – الصف الثالث الإعدادي الأزهري – الترم الأول – 2027",
+      "type": "book",
+      "subject": "أصول الدين",
+      "subjects": [
+        "أصول الدين"
+      ],
+      "grade": "الثالث الإعدادي",
+      "grades": [
+        "الثالث الإعدادي"
+      ],
+      "description": "كتاب دراسي للصف الثالث الإعدادي الأزهري في أصول الدين.",
+      "href": "store/index.html?product=lib-mega-20261214-prep3-osoul-selah#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep1-hanafi-morshed",
+      "title": "المرشد فقه حنفي – الصف الأول الإعدادي الأزهري",
+      "type": "book",
+      "subject": "الفقه",
+      "subjects": [
+        "الفقه"
+      ],
+      "grade": "الأول الإعدادي",
+      "grades": [
+        "الأول الإعدادي"
+      ],
+      "description": "كتاب دراسي للصف الأول الإعدادي الأزهري في الفقه الحنفي.",
+      "href": "store/index.html?product=lib-mega-20261214-prep1-hanafi-morshed#catalog",
+      "access": "store"
+    },
+    {
+      "id": "product:lib-mega-20261214-prep1-shafii-morshed",
+      "title": "المرشد فقه شافعي – الصف الأول الإعدادي الأزهري – 2027",
+      "type": "book",
+      "subject": "الفقه",
+      "subjects": [
+        "الفقه"
+      ],
+      "grade": "الأول الإعدادي",
+      "grades": [
+        "الأول الإعدادي"
+      ],
+      "description": "كتاب دراسي للصف الأول الإعدادي الأزهري في الفقه الشافعي.",
+      "href": "store/index.html?product=lib-mega-20261214-prep1-shafii-morshed#catalog",
       "access": "store"
     },
     {
