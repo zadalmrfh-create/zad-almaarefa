@@ -12,3 +12,6 @@ public/
 .zad-push-preview-v24-backup/
 .zad-booking-v1-backup/
 .zad-membership-pro-backup/
+
+# Local SEO rollback copies (never publish).
+.zad-seo-pro-backup/

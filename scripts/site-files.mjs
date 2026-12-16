@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 
 // The project root is the only editable website source. public/ is generated.
-export const CLIENT_DIRECTORIES = new Set(['assets','dashboard','events','exams','images','login','reviews','sections','store','students','teachers']);
+export const CLIENT_DIRECTORIES = new Set(['assets','dashboard','events','exams','images','login','reviews','sections','store','students','teachers','download']);
 const CLIENT_ROOT_SCRIPTS = new Set(['auth-ui.js','content-protection.js','firebase-config.js','home-data.js','notifications.js','share-button-fix.js','student-counter.js','sw.js']);
 const CLIENT_EXTENSIONS = new Set(['.html','.css','.js','.mjs','.svg','.webp','.png','.jpg','.jpeg','.gif','.ico','.woff','.woff2','.ttf','.otf','.mp3','.ogg','.wav','.mp4','.webm','.pdf']);
 const PUBLIC_JSON = new Set(['assets/search-index.json','assets/library-migration-inventory.json','sections/library-inventory.json','exams/unit1/bank.json','exams/zad-special/bank.json']);
@@ -18,6 +18,8 @@ export function isPublicFile(relative, protectedFiles = new Set()) {
   if (['node_modules','public','dist','scripts','tests','README_FILES'].includes(parts[0]) || parts.includes('node_modules')) return false;
   const ext = path.posix.extname(normalized).toLowerCase();
   if (normalized === 'manifest.webmanifest' || normalized === 'store/digital-services/manifest.webmanifest') return true;
+  if (normalized === 'sitemap.xml') return true;
+  if (parts[0] === 'download') return ['download/index.html','download/download.css','download/download.js'].includes(normalized);
   if (ext === '.json') return PUBLIC_JSON.has(normalized);
   if (!CLIENT_EXTENSIONS.has(ext)) return false;
   if (parts.length === 1) return ext === '.html' || ext === '.css' || CLIENT_ROOT_SCRIPTS.has(normalized);

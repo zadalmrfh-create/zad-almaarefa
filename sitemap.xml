@@ -1,15 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/</loc></url>
-  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/teachers/index.html</loc></url>
-  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/booking/index.html</loc></url>
-  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/tests/code-exams.html</loc></url>
-  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/reviews/index.html</loc></url>
-  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/payment-policy.html</loc></url>
-  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/services/services.html</loc></url>
   <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/Azhar/azhar.html</loc></url>
   <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/Quran/quran.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/Quran/quran-hifz.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/Quran/quran-qiraat.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/Quran/quran-tafsir.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/Quran/quran-tadabbur.html</loc></url>
   <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/Arabic/arabic.html</loc></url>
   <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/Sharia/sharia.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/Tazkea/tazkea.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/library.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/tests/code-exams.html</loc></url>
   <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/store/index.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/booking/index.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/teachers/index.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/events/events.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/reviews/index.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/services/services.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/sections/payment-policy.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/privacy-policy.html</loc></url>
+  <url><loc>https://zadalmrfh-create.github.io/zad-almaarefa/download/index.html</loc></url>
 </urlset>
