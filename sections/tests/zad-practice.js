@@ -33,11 +33,24 @@ onAuthStateChanged(auth,user=>{
    });
   }
  };
+ const readyRef=doc(db,'users',user.uid,'library','zadReadinessV4');
  mount(frame,{planner,
+  async report(){verify();const result=await getDocFromServer(readyRef);verify();return result.data()},
+  async goal(key,goal){verify();await runTransaction(db,async tx=>{verify();tx.set(readyRef,{[key]:{goal}},{merge:true})})},
   async load(){verify();const docSnap=await getDocFromServer(ref);verify();return docSnap.data()},
   async save(entry){verify();return runTransaction(db,async tx=>{
    const snap=await tx.get(ref);verify();
    const state=advance(snap.data(),entry);
+   if(entry.measure&&entry.answers.length===10){
+    const key=entry.measure;
+    const row=(await tx.get(readyRef)).data()?.[key];
+    const scores=Array.isArray(row?.scores)?row.scores.slice(-100):[];
+    if(!scores.some(h=>h?.id===entry.id)){
+     scores.push({id:entry.id,time:entry.time,score:5*entry.answers.filter(a=>a[1]===0).length});
+     tx.set(readyRef,{[key]:{scores:scores.slice(-100)}},{merge:true});
+    }
+    verify();
+   }
    tx.set(ref,state);
    return state;
   })},
@@ -143,6 +156,7 @@ const msg=document.createElement('small');
 msg.setAttribute('role','status');msg.style.cssText='display:block;padding:12px 20px;background:#edf6f5;color:#174e57';
 root.querySelector('article').append(msg);
 function status(){
+ if(find('ready'))find('ready').disabled=busy;
  msg.textContent=failed?(pending.length?'لم يتم الحفظ بعد. أعد المحاولة قبل إغلاق الصفحة.':'تعذّر تحميل السجل. يمكنك التدريب وإعادة المحاولة.'):(busy||pending.length?(pending.length?'جارٍ حفظ إجاباتك…':'جارٍ تحميل سجلّك…'):storage.label);
  if(failed){const retry=document.createElement('button');retry.textContent='إعادة المحاولة';retry.onclick=sync;msg.append(retry)}
 }
@@ -294,9 +308,80 @@ $('time').onchange=async e=>{if(writing)return;state.size=+e.target.value;state.
  render();focus()
 }
 
+const subjects=['الرياضيات','البلاغة','اللغة الإنجليزية'];
+let selected=0,measureKey=null;
+async function readiness(){
+ if(busy||pending.length||failed){
+  if(busy){status();return}
+  const original=find('ready');await sync();if(!original.isConnected)return;
+  if(busy||pending.length||failed){status();return}
+ }
+ view='ready';
+ panel.innerHTML='<div id="report"></div>';
+ const box=find('report'),ui=box.attachShadow({mode:'open'});
+ ui.innerHTML='<p role="status">جارٍ تحميل النتائج…</p>';focus();
+ let report;
+ try{
+  const [bank,details]=await Promise.all([storage.load(),storage.report()]);
+  if(!box.isConnected)return;
+  saved=bank||{};report=details||{};
+ }catch{
+  ui.innerHTML='<p role="alert">تعذّر تحميل النتائج. تأكد من الاتصال بالإنترنت.</p><button>العودة لبنك الأسئلة</button>';
+  ui.querySelector('button').onclick=setup;return
+ }
+ ui.innerHTML="<style>\n*{box-sizing:border-box}:host{display:block;margin:0;background:#f4f7fa;color:#112f49;font:16px/1.7 Tahoma,Arial,sans-serif}main,nav{width:min(100% - 32px,1000px);margin:auto}header{background:white;border-bottom:1px solid #dae6ed}nav,.row,.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}nav{height:78px}.brand{font-weight:bold;font-size:20px}img{width:52px;height:52px;object-fit:contain}small,p{color:#546c7b}small{font-size:14px}h1,h2,h3,p{margin:0}h1{font-size:25px}h2{font-size:20px}.top{margin:26px 0 18px;flex-wrap:wrap}button,select{font:inherit;font-weight:bold;border-radius:12px;padding:9px 17px;cursor:pointer;background:white;border:1px solid #cfdce1;color:inherit}button:hover:not(:disabled),select:hover{border-color:#048775;box-shadow:0 3px 8px #04375318}button:focus-visible,select:focus-visible{outline:3px solid #d39e21}.badge{font-size:13px;background:#fff3d5;color:#805014;padding:4px 10px;border-radius:12px}.hero{background:linear-gradient(118deg,#066865,#102d48 78%);color:white;padding:30px 36px;border-radius:22px;display:flex;align-items:center;gap:32px;flex-wrap:wrap}.ring{width:150px;height:150px;border-radius:50%;background:conic-gradient(#62dfc0 var(--done),#ffffff26 0);padding:10px}.ring div{background:#103950;height:100%;border-radius:50%;display:grid;place-content:center;text-align:center;font-size:14px}.ring strong{font:700 36px Arial}.hero small,.hero p{color:#d3e9ed}.hero h2{font-size:31px;color:#ffda83}.grow{flex:1;min-width:155px}.goal{border-right:1px solid #ffffff40;padding-right:26px}.goal select{color:#10334c;margin:5px 0}.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:18px;margin:18px 0}section,details,dialog{background:white;border:1px solid #dbe6ec;border-radius:19px;padding:24px;box-shadow:0 6px 20px #112f4905}.bar{background:#edf2f6;border-radius:8px;height:9px;margin:8px 0}.bar i{display:block;border-radius:8px;background:#0a8978;height:100%}.lesson{margin:18px 0}.cta{background:#066d63;color:white;border:0;width:100%;margin-top:16px;padding:13px}.advice{background:#edf8f6;border-radius:12px;padding:14px;color:#145954;margin-top:16px}.chart{display:flex;align-items:end;gap:12px;height:151px;margin:12px 0 4px;direction:rtl}.col{flex:1;text-align:center;font: bold 15px Arial}.col i{display:block;margin:6px auto 0;background:#a9d9d3;border-radius:8px 8px 0 0;width:75%}.col:last-child i{background:#08786f}.chart+div{border-top:1px solid #dbe6ec;padding-top:5px}.trend{font-weight:bold;color:#066d63;margin:18px 0 4px}summary{cursor:pointer;font-weight:bold}details{margin-bottom:24px;padding:16px 22px}dialog{width:min(94%,560px);color:inherit;max-height:92vh}dialog::backdrop{background:#0b273bb0}#body h2{margin:18px 0}.option{display:block;text-align:start;width:100%;margin:8px 0}.ok{background:#e2faf0;color:#086752}.bad{background:#fff0ed;color:#a33126}button:disabled{cursor:default;opacity:1}#feedback{margin-top:12px}#feedback:empty{display:none}footer{text-align:center;padding-bottom:24px;font-size:14px;color:#52677a}\n@media(max-width:740px){.grid{grid-template-columns:1fr}.hero{padding:20px;gap:16px}.goal{border:0;padding:0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;width:100%}.ring{width:110px;height:110px;padding:7px}.ring strong{font-size:26px}.grow{min-width:135px}.hero h2{font-size:23px}section{padding:18px}.brand{font-size:16px;gap:5px}img{width:39px}.badge{font-size:12px}h1{font-size:24px}}\n</style>\n<main style=\"width:100%\"><button id=\"exitReport\">العودة لبنك الأسئلة</button> <small role=\"status\" id=\"notice\"></small><div class=\"row top\"><div><h1>جاهزيتي للامتحان</h1><p>شوف مستواك وحدّد هتراجع إيه النهارده.</p></div><select id=\"subject\" aria-label=\"المادة\"><option>الرياضيات</option><option>البلاغة</option><option>اللغة الإنجليزية</option></select></div>\n<div class=\"hero\"><div class=\"ring\" id=\"dial\"><div><strong id=\"avg\"></strong>متوسط الأداء</div></div><div class=\"grow\"><small>لو الامتحان بنفس مستوى التدريب</small><h2 id=\"range\"></h2><p id=\"caption\">نطاق آخر ٤ اختبارات من ٥٠ درجة</p></div><div class=\"goal\"><label for=\"goal\">هدفي من ٥٠</label><br><select id=\"goal\"><option>35</option><option>40</option><option selected>45</option><option>50</option></select><p id=\"gap\"></p></div></div>\n<button id=\"measure\" class=\"cta\">ابدأ اختبار قياس • ١٠ أسئلة</button><div class=\"grid\"><section><h2>أبدأ بإيه؟</h2><small>حسب آخر إجابة لكل سؤال في بنك الأسئلة</small><div id=\"lessons\"></div><p class=\"advice\" id=\"advice\"></p><button class=\"cta\" id=\"start\"></button></section>\n<section><div class=\"row\"><h2>تطوّر مستواك</h2><small>من ٥٠</small></div><div id=\"chart\" class=\"chart\"></div><div class=\"row\"><small>الأقدم</small><small>الأحدث</small></div><p id=\"trend\" class=\"trend\"></p><p id=\"compare\"></p><p id=\"last\"></p></section></div>\n<details><summary>إزاي حسبنا التقدير؟</summary><p>بنحسب متوسط آخر ٤ اختبارات متساوية الوزن، وبنعرض أقل وأعلى درجة فيها. ده مؤشر تقريبي لو صعوبة الامتحان وتوزيع الدروس متشابهين. النتيجة الفعلية ممكن تخرج عن النطاق ده. الأسبوع بيبدأ السبت بتوقيت مصر. المقارنة تشمل اختبارات القياس المحفوظة لكل أسبوع ضمن آخر ١٠٠ اختبار للمادة.</p><p>كل إجابة صحيحة في اختبار القياس تساوي ٥ درجات. التدريبات العادية والمخصصة بتحدّث نسب الدروس، ومش بتدخل في تقدير درجة القياس. التقدير خاص بدروس بنك الأسئلة فقط.</p></details>\n</main>";
+ const el=id=>ui.getElementById(id),num=n=>n.toLocaleString('ar-EG',{maximumFractionDigits:2}),pct=n=>num(Math.round(n*10)/10)+'٪';
+ el('subject').selectedIndex=selected;
+ el('exitReport').onclick=()=>{setup();focus()};
+ el('subject').onchange=()=>{selected=el('subject').selectedIndex;draw()};
+ el('goal').onchange=async()=>{
+  const k='s'+selected,g=+el('goal').value;
+  if(![35,40,45,50].includes(g))return;
+  box.inert=true;el('notice').textContent='جارٍ حفظ الهدف…';
+  try{await storage.goal(k,g);report[k]={...report[k],goal:g};el('notice').textContent='تم حفظ الهدف'}
+  catch{el('notice').textContent='تعذّر حفظ الهدف. حاول مرة أخرى.'}
+  finally{box.inert=false;draw()}
+ };
+ function draw(){
+  const k='s'+selected,subject=subjects[selected],row=report[k]||{},goal=[35,40,45,50].includes(row.goal)?row.goal:45;
+  el('goal').value=goal;
+  const records=saved.records||{},all=questions.filter(q=>q.subject===subject);
+  const units=[...new Set(all.map(q=>q.lesson))].map(name=>{
+   const pool=all.filter(q=>q.lesson===name),done=pool.filter(q=>Number.isInteger(records[q.id])&&q.options[records[q.id]]!==undefined);
+   const correct=done.filter(q=>records[q.id]===0).length;
+   return {name,pool,correct,total:done.length,rate:done.length?100*correct/done.length:null}
+  }).sort((a,b)=>(a.rate??-1)-(b.rate??-1));
+  const history=Array.isArray(row.scores)?row.scores.filter(h=>Number.isInteger(h?.score)&&h.score>=0&&h.score<=50&&Number.isFinite(h.time)&&h.time>0&&h.time<=8640000000000000):[];
+  const last=history.slice(-4).map(h=>h.score),avg=last.reduce((s,n)=>s+n,0)/(last.length||1);
+  el('avg').textContent=last.length?pct(avg*2):'—';
+  el('dial').style.setProperty('--done',avg*2+'%');
+  el('range').textContent=last.length<4?'اكتمل '+num(last.length)+' من ٤ اختبارات':'من '+num(Math.min(...last))+' إلى '+num(Math.max(...last))+' درجة';
+  el('caption').textContent=last.length<4?'أكمل ٤ اختبارات قياس في المادة لعرض النطاق.':'نطاق آخر ٤ اختبارات قياس من ٥٠ درجة';
+  el('gap').textContent=last.length<4?'المتوسط مبدئي':avg>=goal?'متوسطك وصل للهدف ✓':'الفارق عن هدفك '+num(goal-avg)+' درجة';
+  el('lessons').innerHTML=units.map(u=>'<div class="lesson"><div class="row"><b>'+u.name+'</b><b>'+(u.total?pct(u.rate):'—')+'</b></div><div class="bar"><i style="width:'+(u.rate||0)+'%;background:'+(u.rate<70?'#d39527':'#088777')+'"></i></div><small>'+(u.total?num(u.correct)+' صح من '+num(u.total)+(u.total<5?' • مبدئي':''):'لسه ما جاوبتش على أسئلة الدرس')+'</small></div>').join('');
+  const [weak,other]=units,hasGap=weak.rate!==null&&weak.rate<other.rate;
+  el('advice').textContent=hasGap?'راجع '+weak.name+'، وبعدها حل ٤ أسئلة عليه وسؤال على '+other.name+'.':weak.total?'النسب متساوية. جرّب تدريبًا على الدرسين.':'ابدأ باختبار قياس عشان نحدد الدرس اللي محتاج مراجعة.';
+  el('start').textContent='تدريب مخصص • ٥ أسئلة';
+  el('start').onclick=()=>begin(units.flatMap((u,i)=>{
+   const pool=shuffle(u.pool);
+   return [...pool.filter(q=>records[q.id]>0),...pool.filter(q=>!(records[q.id]>0)&&records[q.id]!==0),...pool.filter(q=>records[q.id]===0)].slice(0,hasGap?(i?1:4):(i?2:3))
+  }));
+  el('measure').onclick=()=>begin(units.flatMap(u=>levels.flatMap((l,i)=>shuffle(u.pool.filter(q=>q.level===l)).slice(0,i===2?1:2))),k);
+  el('chart').innerHTML=last.length?last.map(x=>'<div class="col">'+num(x)+'<i style="height:'+x*2.4+'px"></i></div>').join(''):'نتيجة أول اختبار قياس هتظهر هنا.';
+  const day=t=>Math.floor(t/86400000);
+  const cairo=t=>{const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Africa/Cairo'}).formatToParts(new Date(t));return day(Date.parse(['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')))};
+  const today=cairo(Date.now()),start=today-(today+5)%7;
+  const weekly=n=>{const list=history.filter(h=>cairo(h.time)>=n&&cairo(h.time)<n+7);return list.length?list.reduce((s,h)=>s+h.score*2,0)/list.length:null};
+  const now=weekly(start),prev=weekly(start-7);
+  el('trend').textContent=now===null||prev===null?'المقارنة تحتاج اختبار قياس في كل أسبوع':now===prev?'متوسطك ثابت':(now>prev?'تحسّن بـ ':'تراجع بـ ')+num(Math.abs(now-prev))+' نقطة مئوية';
+  el('compare').textContent='الأسبوع ده '+(now===null?'—':pct(now))+' • الأسبوع اللي فات '+(prev===null?'—':pct(prev));
+ }
+ draw()
+}
+
 function setup(){
  view='setup';msg.hidden=false;
- panel.innerHTML='<div class="grid"></div><footer><small id="total" role="status"></small><button id="plan" class="gold">خطة مذاكرتي</button><button id="book">كشكول أخطائي وتحليل مستواي</button><button class="fill" id="start">ابدأ التدريب</button></footer>';
+ panel.innerHTML='<div class="grid"></div><footer><small id="total" role="status"></small><button id="ready">جاهزيتي للامتحان</button><button id="plan" class="gold">خطة مذاكرتي</button><button id="book">كشكول أخطائي وتحليل مستواي</button><button class="fill" id="start">ابدأ التدريب</button></footer>';
  const labels={subject:'المادة',lesson:'الدرس',level:'المستوى',count:'عدد الأسئلة'};
  for(const key in labels){const l=document.createElement('label');l.textContent=labels[key];const s=document.createElement('select');s.id=key;l.append(s);panel.querySelector('.grid').append(l);s.onchange=()=>{val[key]=s.value;if(key==='subject')val.lesson='';filter()}}
  function menu(key,items,all){const s=find(key);s.replaceChildren();if(all)s.add(new Option(all,''));for(const v of items)s.add(new Option(v,v));s.value=val[key]}
@@ -308,9 +393,9 @@ function setup(){
  if(+val.count>pool.length)val.count=String(nums.at(-1));
  menu('count',nums);find('total').textContent='المتاح حسب اختيارك: '+pool.length+' سؤالًا';find('start').disabled=!pool.length
  }
- find('plan').onclick=openPlan;find('book').onclick=openBook;filter();find('start').onclick=()=>{const all=shuffle(pool);previous=[...all.filter(q=>!previous.includes(q)),...all.filter(q=>previous.includes(q))].slice(0,+val.count);begin(previous)}
+ find('ready').disabled=busy;find('ready').onclick=readiness;find('plan').onclick=openPlan;find('book').onclick=openBook;filter();find('start').onclick=()=>{const all=shuffle(pool);previous=[...all.filter(q=>!previous.includes(q)),...all.filter(q=>previous.includes(q))].slice(0,+val.count);begin(previous)}
 }
-function begin(list){view='quiz';idx=0;picks=[];quiz=shuffle(list).map(q=>({...q,choices:shuffle(q.options)}));render()}
+function begin(list,key=null){measureKey=key;view='quiz';idx=0;picks=[];quiz=shuffle(list).map(q=>({...q,choices:shuffle(q.options)}));render()}
 function prompt(q){const [t,e]=q.text.split('|');return t+(e?'<bdi dir="ltr">'+e+'</bdi>':'')}
 function render(){
  const q=quiz[idx],last=idx===quiz.length-1;
@@ -321,11 +406,11 @@ function render(){
 }
 function results(){
  if(view!=='quiz')return;
- view='result';
- pending.push({id:Date.now()+'-'+Math.random().toString(36).slice(2),time:Date.now(),answers:quiz.map((q,i)=>[q.id,q.options.indexOf(picks[i])])});
+ view='result';if(measureKey)selected=Number(measureKey.slice(1));
+ pending.push({measure:measureKey,id:Date.now()+'-'+Math.random().toString(36).slice(2),time:Date.now(),answers:quiz.map((q,i)=>[q.id,q.options.indexOf(picks[i])])});
  sync();
  miss=quiz.filter((q,i)=>picks[i]!==q.options[0]);const n=quiz.length-miss.length;
- panel.innerHTML=`<div class="line"><strong>أجبت صح عن ${n} من ${quiz.length}</strong><strong>${Math.round(100*n/quiz.length)}٪</strong></div><progress max="${quiz.length}" value="${n}"></progress><p>${miss.length?'راجع الدروس دي: '+[...new Set(miss.map(q=>q.lesson))].join('، '):'ممتاز! كل إجاباتك صحيحة.'}</p><footer><button id="retry" class="fill" ${miss.length?'':'hidden'}>أعد الأسئلة الغلط (${miss.length})</button><button id="plan" class="gold">خطة مذاكرتي</button><button id="book">كشكول أخطائي</button><button id="again">تدريب جديد</button></footer><details ${miss.length?'open':''}><summary>مراجعة الإجابات والشرح</summary>${quiz.map((q,i)=>`<section><b>${i+1}. ${prompt(q)}</b><p class="${q.options[0]===picks[i]?'':'bad'}">إجابتك: ${picks[i]}</p>${q.options[0]!==picks[i]?'<p>الصواب: '+q.options[0]+'</p>':''}<small>${q.why}</small></section>`).join('')}</details>`;
- find('plan').onclick=openPlan;find('book').onclick=openBook;find('retry').onclick=()=>begin(miss);find('again').onclick=()=>{setup();focus()};focus()
+ panel.innerHTML=`<div class="line"><strong>${measureKey?'اختبار القياس • '+(5*n)+' من ٥٠ • ':''}أجبت صح عن ${n} من ${quiz.length}</strong><strong>${Math.round(100*n/quiz.length)}٪</strong></div><progress max="${quiz.length}" value="${n}"></progress><p>${miss.length?'راجع الدروس دي: '+[...new Set(miss.map(q=>q.lesson))].join('، '):'ممتاز! كل إجاباتك صحيحة.'}</p><footer><button id="retry" class="fill" ${miss.length?'':'hidden'}>أعد الأسئلة الغلط (${miss.length})</button><button id="ready">جاهزيتي للامتحان</button><button id="plan" class="gold">خطة مذاكرتي</button><button id="book">كشكول أخطائي</button><button id="again">تدريب جديد</button></footer><details ${miss.length?'open':''}><summary>مراجعة الإجابات والشرح</summary>${quiz.map((q,i)=>`<section><b>${i+1}. ${prompt(q)}</b><p class="${q.options[0]===picks[i]?'':'bad'}">إجابتك: ${picks[i]}</p>${q.options[0]!==picks[i]?'<p>الصواب: '+q.options[0]+'</p>':''}<small>${q.why}</small></section>`).join('')}</details>`;
+ find('ready').disabled=busy;find('ready').onclick=readiness;find('plan').onclick=openPlan;find('book').onclick=openBook;find('retry').onclick=()=>begin(miss);find('again').onclick=()=>{setup();focus()};focus()
 }
 }
