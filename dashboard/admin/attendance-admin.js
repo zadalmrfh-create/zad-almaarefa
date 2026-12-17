@@ -15,12 +15,23 @@ let students = [], records = [], cancelledRecords = [];
 let latestLectureByStudent = new Map();
 let teacherProfiles = [];
 const teacherKey = name => String(name||'').normalize('NFKC').replace(/[\u064B-\u065F\u0670]/g,'').replace(/^(الأستاذ|أستاذ|مستر|ميس|أ\/)\s*/i,'').replace(/\s+/g,' ').trim().toLowerCase();
+const humanitiesTeacher = 'ضياء الدين نبيل عبد السلام';
+const diyaaNames = new Set([humanitiesTeacher,'ضياء الدين نبيل عبدالسلام','ضياء الدين نبيل']);
+const isDiyaa = name => diyaaNames.has(teacherKey(name));
+function humanitiesChoices(previous='') {
+  const names=psychologyTeacherNames(teacherProfiles,previous);
+  return [humanitiesTeacher,...names.filter(name=>name!==humanitiesTeacher && (!isDiyaa(name)||name===previous))];
+}
 function teacherUidForName(name) {
   if(name==='غير محدد'||isRetiredTeacherName(name))return null;
   const key=teacherKey(name);
   if(!key||key.includes('،'))return null;
   if(isEnglishCurriculumTeacher(name))return findEnglishTeacherAccount(teacherProfiles)?.id || null;
   const names=p=>[p.fullName,p.name,p.displayName,...(Array.isArray(p.attendanceAliases)?p.attendanceAliases:[])].map(teacherKey).filter(Boolean);
+  if(key===humanitiesTeacher){
+    const candidates=teacherProfiles.filter(p=>names(p).some(isDiyaa));
+    if(candidates.length===1)return candidates[0].id;
+  }
   let matches=teacherProfiles.filter(p=>names(p).includes(key));
   // السماح بمطابقة الاسم الثلاثي مع الاسم الرباعي إذا كان الحساب فريدًا.
   if(!matches.length && (key.split(' ').length>=3 || key==='سعد علاء'))
@@ -65,14 +76,17 @@ function syncAttendanceTeacher() {
   const science=availableScienceTeachers(selected);
   const psychology=hasPsychologySubject(selected)||hasHistorySubject(selected);
   const choices=psychology
-    ? psychologyTeacherNames(teacherProfiles).map(name=>({value:name,label:name}))
+    ? humanitiesChoices().map(name=>({value:name,label:name}))
     : !selected.length
     ? [{value:'',label:'اختر المادة أولًا'}]
     : science.length
       ? science.map(name=>({value:name,label:'أ/ '+name}))
       : [{value:defaultTeacher,label:defaultTeacher === ENGLISH_TEACHER_NAME ? 'مستر '+defaultTeacher : defaultTeacher}];
   field.replaceChildren(...choices.map(x=>new Option(x.label,x.value)));
-  if(choices.some(x=>x.value===previous))field.value=previous;
+  const selection=selected.join('|');
+  if(psychology && field.dataset.selection!==selection)field.value=humanitiesTeacher;
+  else if(choices.some(x=>x.value===previous))field.value=previous;
+  field.dataset.selection=selection;
   const selectable=psychology||choices.length>1;
   field.disabled=!selectable;
   field.style.cursor=selectable?'pointer':'not-allowed';
@@ -136,9 +150,8 @@ function matchesAttendancePayment(record, mode) {
 }
 // Display only. Never reassign lessons, rewrite teacherUid or change payroll keys.
 function attendanceTeacherLabeler() {
-  const short = 'ضياء الدين نبيل', full = 'ضياء الدين نبيل عبد السلام';
-  const aliases = new Set([short,full,'ضياء الدين نبيل عبدالسلام']);
-  const isAlias = name => aliases.has(teacherKey(name));
+  const short = 'ضياء الدين نبيل', full = humanitiesTeacher;
+  const isAlias = isDiyaa;
   const raw = record => record.teacherName || 'الإدارة';
   const ids = new Set();
   const relevant = records.filter(r=>isAlias(r.teacherName));
@@ -447,6 +460,8 @@ form?.addEventListener('submit', async e => {
       });
     }
     await attendanceBatch.commit();
+    const teacherField=$('attendanceTeacherName');
+    if(teacherField)delete teacherField.dataset.selection;
 
     message.textContent = `✅ تم حفظ حصة واحدة (${selectedSubjects.join('، ')}) بنجاح`;
     clearAdminReadCache();
@@ -502,10 +517,15 @@ function syncEditTeachers() {
   const historicalPsychology=(hasPsychologySubject(subjectsOfAttendance(original||{}))||hasHistorySubject(subjectsOfAttendance(original||{})))?original?.teacherName:'';
   attendanceEditForm.querySelector('[data-edit-psychology-teacher]').hidden=!psychology;
   if(psychology){
-    const names=psychologyTeacherNames(teacherProfiles,historicalPsychology);
+    const names=humanitiesChoices(historicalPsychology);
+    const originalSubjects=subjectsOfAttendance(original||{});
+    const unchanged=selected.length===originalSubjects.length && selected.every(v=>originalSubjects.includes(v));
+    const selection=selected.join('|');
     psychologyField.replaceChildren(...names.map(name=>new Option(name,name)));
-    if(names.includes(previousPsychology))psychologyField.value=previousPsychology;
-  }
+    if(psychologyField.dataset.selection===selection && names.includes(previousPsychology))psychologyField.value=previousPsychology;
+    else psychologyField.value=unchanged ? (historicalPsychology||'غير محدد') : humanitiesTeacher;
+    psychologyField.dataset.selection=selection;
+  }else delete psychologyField.dataset.selection;
   attendanceEditForm.elements.englishTeacher.value=preservedEnglishTeacher(original,selected) || teacherForSubject(selected);
   const wrapper=attendanceEditForm.querySelector('[data-edit-science-teacher]');
   const field=attendanceEditForm.elements.scienceTeacher;
@@ -529,6 +549,7 @@ function openAttendanceEditor(record){
   attendanceEditForm.elements.note.value=record.note||'';
   const selected=Array.isArray(record.subjects)?record.subjects:String(record.subject||'').split('،').map(v=>v.trim());
   attendanceEditForm.querySelector('[data-edit-subjects]').innerHTML=[...new Set([...SUBJECTS,...selected.filter(Boolean)])].map(v=>`<label style="display:flex;align-items:center;gap:7px"><input type="checkbox" name="subjectItem" value="${esc(v)}" ${selected.includes(v)?'checked':''}>${esc(v)}</label>`).join('');
+  delete attendanceEditForm.elements.psychologyTeacher.dataset.selection;
   attendanceEditForm.elements.psychologyTeacher.replaceChildren();
   syncEditTeachers();
   if(hasPsychologySubject(selected)||hasHistorySubject(selected))attendanceEditForm.elements.psychologyTeacher.value=record.teacherName||'غير محدد';
