@@ -13,7 +13,27 @@ onAuthStateChanged(auth,user=>{
  host.append(frame);
  const ref=doc(db,'users',user.uid,'library','zadPracticeV2');
  function verify(){if(token!==generation||auth.currentUser?.uid!==user.uid)throw Error('Session changed')}
- mount(frame,{
+ const planRef=doc(db,'users',user.uid,'library','zadDailyStudyV3');
+ const planner={
+  async read(){
+   verify();
+   const [plan,bank]=await Promise.all([getDocFromServer(planRef),getDocFromServer(ref)]);
+   verify();return {plan:plan.data(),bank:bank.data()||{}};
+  },
+  async write(version,next,entry){
+   verify();
+   return runTransaction(db,async tx=>{
+    const snapshot=await tx.get(planRef);
+    if((snapshot.data()?.version??0)!==version)throw Error('Plan conflict');
+    const bank=entry?advance((await tx.get(ref)).data(),entry):null;
+    verify();
+    tx.set(planRef,{...next,version:version+1});
+    if(bank)tx.set(ref,bank,{merge:true});
+    return bank;
+   });
+  }
+ };
+ mount(frame,{planner,
   async load(){verify();const docSnap=await getDocFromServer(ref);verify();return docSnap.data()},
   async save(entry){verify();return runTransaction(db,async tx=>{
    const snap=await tx.get(ref);verify();
@@ -159,9 +179,124 @@ function book(){
  stats.forEach((s,i)=>{if(s.bad.length)find('lesson'+i).onclick=()=>begin(s.bad)});
 }
 function openBook(){book();focus()}
+async function openPlan(){
+ if(busy||pending.length){msg.textContent='انتظر اكتمال حفظ التدريب قبل فتح الخطة.';if(failed)await sync();if(busy||pending.length)return}
+ view='plan';msg.hidden=true;panel.innerHTML='<div id="planHost"></div>';
+ const wrap=find('planHost'),ui=wrap.attachShadow({mode:'open'});
+ ui.innerHTML='<p role="status">جارٍ تحميل خطة مذاكرتك…</p>';focus();
+ let response;
+ try{response=await storage.planner.read()}catch{
+ ui.innerHTML='<p>تعذّر تحميل خطتك. راجع الاتصال بالإنترنت ثم حاول مرة أخرى.</p><button>العودة إلى التدريب</button>';
+ ui.querySelector('button').onclick=setup;return
+ }
+ if(!wrap.isConnected)return;
+ saved=response.bank;loaded=true;failed=false;status();
+ ui.innerHTML="<style>\n*{box-sizing:border-box}:host{display:block;margin:0;background:#f4f7fa;color:#112f49;font:16px/1.65 Tahoma,Arial,sans-serif}button,select{font:inherit;color:inherit;cursor:pointer;background:white;border:1px solid #dbe4e9;border-radius:12px;padding:9px 16px;font-weight:bold}button:enabled:hover{filter:brightness(.96);transform:translateY(-1px)}button:focus-visible,select:focus-visible{outline:3px solid #db942a;outline-offset:2px}button:disabled{cursor:default;opacity:.65}nav{background:white;border-bottom:1px solid #e5ebf0}main,nav>div{max-width:1110px;margin:auto;padding:0 22px}nav>div,.row,.brand,.pair{display:flex;align-items:center;gap:12px}nav>div,.row{justify-content:space-between}nav>div{padding-block:12px}.brand{font-size:21px;font-weight:bold}.brand img{width:52px;border-radius:50%}small,.sub{font-size:14px;color:#536c7e}.tag{background:#fff3d9;color:#82540c;border-radius:30px;padding:5px 13px;font-size:13px}h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,36px)}h2{font-size:21px}h3{font-size:18px}main{padding:8px}.hero{position:relative;overflow:hidden;border-radius:24px;background:radial-gradient(circle at 8% 20%,#117973,transparent 45%),linear-gradient(115deg,#104157,#0b243e);padding:26px 36px;color:white}.hero:before{content:\"\";position:absolute;left:-50px;top:-160px;width:450px;height:450px;border-radius:50%;box-shadow:0 0 0 1px #ffffff15,0 0 0 36px #ffffff08,0 0 0 72px #ffffff07;pointer-events:none}.hero small{color:#c0e5e1}.hero p{color:#e0efee}.gold{color:#ffd383}.ring{flex:none;display:grid;place-items:center;background:conic-gradient(#ffd079 var(--done),#ffffff2b 0);border-radius:50%;width:138px;aspect-ratio:1;position:relative}.ring div{border-radius:50%;background:#104855;display:grid;align-content:center;justify-items:center;width:87%;height:87%;line-height:1.3}.ring b{font:700 31px Arial}.hero .pair{margin-top:15px;flex-wrap:wrap;font-size:14px}.box{background:white;border:1px solid #e1e9ef;border-radius:20px;padding:21px;box-shadow:0 4px 12px #17384f04}.week{margin:18px 0}.days{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:14px}.days button{display:grid;justify-items:center;padding:8px 0;background:#f7f9fb;border:1px solid transparent;font-size:14px;gap:1px}.days b{font:700 19px Arial}.days button[aria-pressed=true]{background:#096f6b;color:white}.days i{width:6px;height:6px;background:#c5d3da;border-radius:9px;margin-top:5px}.days i.yes{background:#ecac38;width:15px}.days .today{border-color:#0a827e}.layout{display:grid;grid-template-columns:1.8fr 1fr;gap:18px;align-items:start}.task{display:flex;align-items:center;gap:14px;padding:20px 0;border-top:1px solid #e7edf1}.task:last-child{padding-bottom:4px}.grow{flex:1;min-width:0}.token{display:grid;place-items:center;width:48px;height:48px;border-radius:15px;background:#e1f4f1;color:#036c66;font:bold 24px Arial}.c1{color:#82551b;background:#fff0d6}.c2{background:#e8edff;color:#40599a}.task button,.primary{border:0;background:#076c68;color:white;min-width:86px}.task .finished{background:#e7f7f1;color:#10684c}.line{height:8px;background:#edf1f4;border-radius:20px;overflow:hidden;margin-top:8px}.line i{display:block;background:#0b8780;height:100%;border-radius:20px}.metric{margin-top:16px}.metric b{font-size:15px}.metric small{font-size:13px}aside p{padding-top:15px}.muted{font-size:13px;color:#587084}.link{background:transparent;border:0;padding:7px;color:#066d68;font-size:14px}footer{margin:12px 0}.row.wrap{flex-wrap:wrap}dialog{color:inherit;width:min(94%,560px);padding:25px;border:0;border-radius:20px;max-height:90dvh}dialog::backdrop{background:#051b32aa}dialog h2{margin:18px 0}.opt{display:block;width:100%;text-align:start;margin:9px 0;overflow-wrap:anywhere}.opt:disabled{opacity:1}.ok{background:#dff6ee;color:#065746}.bad{background:#fff0e8;color:#943f27}#feedback{margin:14px 0}#feedback p{padding:13px;border-radius:12px}bdi{display:block}select{font-size:14px;padding:7px}#tasks{margin-top:15px}#note{margin-top:8px}#result{font-size:34px;color:#06736c}.pill{background:#e6f6f3;border-radius:9px;padding:3px 10px;color:#05665e;font-size:14px}\n@media(max-width:760px){main,nav>div{padding-inline:12px}.layout{grid-template-columns:1fr}.hero,.box{padding:16px}.ring{width:94px}.ring b{font-size:24px}.ring small{font-size:11px}.hero p{font-size:14px}.hero .pair{font-size:12px;gap:6px}.days{gap:3px}.days button{font-size:11px}.days b{font-size:16px}.brand{font-size:17px;gap:5px}.brand img{width:40px}.tag{font-size:11px}.task{gap:9px}.token{width:35px;height:40px;font-size:18px}.task button{font-size:14px;min-width:62px;padding:9px}.task h3{font-size:16px}h2{font-size:18px}.task small{font-size:12px}.row{gap:7px}footer{flex-wrap:wrap}.week{margin:12px 0}.hero h1{font-size:24px}}\n</style>\n<main><button id=\"backBank\" class=\"link\">← بنك الأسئلة</button>\n<div class=\"hero row\"><div><small id=\"date\"></small><h1>خطة مذاكرتي</h1><p id=\"hint\"></p><div class=\"pair\"><b id=\"streak\" class=\"gold\"></b><span id=\"summary\"></span></div></div><div class=\"ring\"><div><b id=\"pct\"></b><small>إنجاز اليوم</small></div></div></div>\n<div class=\"box week\"><div class=\"row wrap\"><h2>أسبوعي</h2><small id=\"week\"></small></div><div class=\"days\" id=\"days\"></div></div>\n<div class=\"layout\"><article class=\"box\"><div class=\"row wrap\"><h2 id=\"dayTitle\"></h2><label class=\"muted\">وقت التدريب <select id=\"time\"><option value=\"3\">١٥ دقيقة</option><option value=\"5\">٣٠ دقيقة</option><option value=\"8\">٤٥ دقيقة</option></select></label></div><p class=\"muted\" id=\"note\"></p><div id=\"tasks\"></div></article>\n<aside class=\"box\"><div class=\"row\"><h2>أولويات المراجعة</h2><span class=\"pill\" id=\"errors\"></span></div><div id=\"stats\"></div><small id=\"empty\"></small><p class=\"muted\">النسبة من آخر إجابة لكل سؤال مختلف. النتيجة مبدئية قبل حل ٥ أسئلة في الدرس. تبدأ الخطة بالأخطاء، ثم تضيف أسئلة جديدة.</p></aside></div>\n<footer class=\"row\"><small id=\"storage\" role=\"status\"></small><button class=\"link\" id=\"exit\">العودة لبنك الأسئلة</button></footer>\n</main><dialog id=\"quiz\"><div class=\"row\"><strong id=\"subject\"></strong><button class=\"link\" id=\"close\">إغلاق</button></div><div id=\"body\"></div></dialog>\n";
+ const $=id=>ui.getElementById(id);
+ let writing=false,version=response.plan?.version??0;
+ const state={answers:{},days:{},size:[3,5,8].includes(response.plan?.size)?response.plan.size:5};
+ const byKey=new Map(questions.map((q,i)=>[q.id,i]));
+ for(const [id,pick] of Object.entries(saved.records||{})){
+  const i=byKey.get(id);
+  if(i!==undefined&&Number.isInteger(pick)&&questions[i].options[pick]!==undefined)state.answers[i]=pick;
+ }
+ const validDuration=n=>[3,5,8].includes(n);
+ for(const [date,rows] of Object.entries(response.plan?.days||{})){
+  if(!/^\d{4}-\d\d-\d\d$/.test(date)||!Array.isArray(rows)||rows.length!==3)continue;
+  const parsed=[];
+  for(const row of rows){
+   if(!Array.isArray(row?.ids)||!validDuration(row.ids.length)||!Array.isArray(row.picks)||row.picks.length>row.ids.length)continue;
+   const seq=row.ids.map(id=>byKey.get(id));
+   if(seq.some(i=>i===undefined)||new Set(seq).size!==seq.length||seq.some(i=>questions[i].lesson!==questions[seq[0]].lesson))continue;
+   if(row.picks.some((v,i)=>!Number.isInteger(v)||questions[seq[i]].options[v]===undefined))continue;
+   parsed.push({lesson:questions[seq[0]].lesson,ids:seq,picks:row.picks.slice(),review:Number.isInteger(row.review)?row.review:0});
+  }
+  if(parsed.length===3)state.days[date]=parsed;
+ }
+ let lastDay=typeof response.plan?.lastDay==='string'?response.plan.lastDay:'';
+ let run=Number.isSafeInteger(response.plan?.run)?response.plan.run:0;
+ async function persist(entry){
+  writing=true;wrap.inert=true;$('quiz').oncancel=e=>e.preventDefault();
+  $('close').disabled=true;$('storage').textContent='جارٍ حفظ الخطة…';
+  if(current)$('feedback').textContent='جارٍ الحفظ…';
+  const days={};
+  for(const [date,rows] of Object.entries(state.days)){
+   if(date<shift(today,-35)||date>today)continue;
+   days[date]=rows.map(t=>({ids:t.ids.map(i=>questions[i].id),picks:[...t.picks],review:t.review}));
+  }
+  if(count(today)&&lastDay!==today){run=lastDay===shift(today,-1)?run+1:1;lastDay=today}
+  try{
+   const bank=await storage.planner.write(version,{size:state.size,days,lastDay,run},entry);
+   version++;if(bank)saved=bank;
+   $('storage').textContent='تم حفظ الخطة في حسابك';return true
+  }catch{
+   if($('quiz').open){$('quiz').onclose=null;$('quiz').close()}
+   ui.innerHTML='<p role="alert">لم نتمكن من تأكيد الحفظ. افحص الاتصال وأعد تحميل آخر خطة محفوظة قبل المتابعة.</p><button>إعادة تحميل الخطة</button>';
+   ui.querySelector('button').onclick=openPlan;return false
+  }finally{
+   writing=false;wrap.inert=false;if($('quiz')){$('quiz').oncancel=null;$('close').disabled=false}
+  }
+ }
+const locale='ar-EG',fmt=n=>Number(n).toLocaleString(locale),zone='Africa/Cairo';
+function dateKey(){const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:zone}).formatToParts(new Date());return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-')}
+function shift(d,n){return new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10)}
+const day=(d,opt)=>new Date(d+'T12:00Z').toLocaleDateString(locale,{timeZone:zone,...opt});
+const lessons=[...new Set(questions.map(q=>q.lesson))],ids=l=>questions.filter(q=>q.lesson===l).map(q=>questions.indexOf(q));
+function stats(){return lessons.map(l=>{const all=ids(l),done=all.filter(i=>Number.isInteger(state.answers[i])),bad=done.filter(i=>state.answers[i]!==0),total=done.length,score=total?Math.round(100*(total-bad.length)/total):null;return {l,subject:questions[all[0]].subject,all,bad,total,score}}).sort((a,b)=>Number(!!b.bad.length)-Number(!!a.bad.length)||(a.score??50)-(b.score??50)||b.bad.length-a.bad.length)}
+function plan(d){let list=stats(),used=new Set(),tasks=[];const offset=Math.floor(Date.parse(d)/86400000);
+for(let s of list.filter(s=>s.bad.length||s.total>0&&s.total<5).concat(list.filter(s=>!s.total),list.filter(s=>s.total>=5&&!s.bad.length))){if(used.has(s.subject))continue;used.add(s.subject);let fresh=s.all.filter(i=>state.answers[i]===undefined),known=s.all.filter(i=>state.answers[i]===0);let rotate=a=>a.length?a.slice((offset*7)%a.length).concat(a.slice(0,(offset*7)%a.length)):[];const ordered=s.bad.concat(rotate(fresh),rotate(known));tasks.push({lesson:s.l,ids:ordered.slice(0,state.size),review:Math.min(s.bad.length,state.size),picks:[]})}
+return tasks}
+const complete=t=>t.picks.length===t.ids.length,count=d=>(state.days[d]||[]).filter(complete).length;
+function streak(d){return lastDay===d||lastDay===shift(d,-1)?run:0}
+let today=dateKey(),active=today,current=null;
+function refresh(){let d=dateKey();if(today!==d){today=d;active=d}if(!state.days[d]||!state.days[d].some(t=>t.picks.length))state.days[d]=plan(d)}
+function render(){
+refresh();const tasks=state.days[today],done=count(today),percent=Math.round(done/3*100),next=tasks.find(t=>!complete(t));
+$('date').textContent=day(today,{weekday:'long',day:'numeric',month:'long'});$('hint').textContent=next?'مهمتك الجاية: '+next.lesson:'أنجزت كل مهام اليوم. أحسنت!';
+$('pct').textContent=fmt(percent)+'٪';$('pct').closest('.ring').style.setProperty('--done',percent+'%');
+$('streak').textContent='أيام الالتزام المتتالية: '+fmt(streak(today));$('streak').title='إكمال تدريب واحد على الأقل في اليوم';$('summary').textContent='أنجزت '+fmt(done)+' من ٣ مهام';
+const start=shift(today,-((new Date(today).getUTCDay()+1)%7));let week=0,target=0;$('days').replaceChildren();
+for(let i=0;i<7;i++){let d=shift(start,i),b=document.createElement('button');week+=count(d);if(d>=today||state.days[d])target+=3;b.innerHTML=day(d,{weekday:'short'})+'<b>'+fmt(+d.slice(-2))+'</b><i class="'+(count(d)?'yes':'')+'"></i>';b.className=d===today?'today':'';b.setAttribute('aria-pressed',d===active);b.onclick=()=>{active=d;render()};$('days').append(b)}
+$('week').textContent='إنجاز الأسبوع '+fmt(Math.round(week/target*100))+'٪ · '+fmt(week)+' من '+fmt(target)+' مهمة';
+$('time').value=state.size;$('time').disabled=active!==today||tasks.some(t=>t.picks.length);
+$('dayTitle').textContent=active===today?'مهام اليوم':day(active,{weekday:'long',day:'numeric',month:'long'});
+$('note').textContent=active>today?'خطة مقترحة تتحدّث حسب مستواك عند بداية اليوم.':active<today?'سجلّ التدريب لهذا اليوم.':tasks.some(t=>t.picks.length)?'خطة اليوم ثابتة بعد بدء الحل. تتغيّر أولويات الغد حسب إجاباتك.':'اختار وقتك قبل أول إجابة. المدة تقديرية.';
+let list=state.days[active]||(active>today?plan(active):[]);$('tasks').innerHTML=list.length?'':'لم تسجّل تدريبًا في اليوم ده.';
+list.forEach((t,i)=>{const q=questions[t.ids[0]],n=['البلاغة','الرياضيات','اللغة الإنجليزية'].indexOf(q.subject),a=document.createElement('div');a.className='task';a.innerHTML=`<div class="token c${n}">${['ض','𝑥','Aa'][n]}</div><div class="grow"><small>${q.subject} · ${fmt(({3:5,5:10,8:15})[t.ids.length])} د تقريبًا</small><h3>${t.lesson}</h3><small>${complete(t)?'النتيجة '+fmt(t.picks.filter(v=>v===0).length)+' من '+fmt(t.ids.length):t.picks.length?'أجبت عن '+fmt(t.picks.length)+' من '+fmt(t.ids.length):'عدد الأسئلة: '+fmt(t.ids.length)+(t.review?' · للمراجعة: '+fmt(t.review):'')}</small></div>`;
+if(active===today||complete(t)){const b=document.createElement('button');b.textContent=complete(t)?'مراجعة ✓':t.picks.length?'كمّل':'ابدأ';b.className=complete(t)?'finished':'';b.onclick=()=>{if(today!==dateKey()){render();return}current=t;$('subject').textContent=t.lesson;$('quiz').showModal();complete(t)?review():ask()};a.append(b)}$('tasks').append(a)});
+const grades=stats().filter(s=>s.total);$('empty').textContent=grades.length?'':'ابدأ بأسئلة اليوم لتحديد أولوياتك.';$('errors').textContent='للمراجعة: '+fmt(grades.reduce((n,s)=>n+s.bad.length,0));$('stats').innerHTML=grades.map(s=>`<div class="metric"><div class="row"><b>${s.l}</b><b>${fmt(s.score)}٪</b></div><div class="line"><i style="width:${s.score}%;background:${s.score<70?'#d48828':'#0b8780'}"></i></div><small>${fmt(s.total-s.bad.length)} صح من ${fmt(s.total)}${s.total<5?' · مبدئي':''}</small></div>`).join('');
+}
+const promptQ=q=>q.text.split('|').map((x,i)=>i?'<bdi dir="ltr">'+x+'</bdi>':x).join('');
+function answer(t,p){if(complete(t))return;const id=t.ids[t.picks.length];if(!Number.isInteger(p)||questions[id].options[p]===undefined)return;t.picks.push(p);if(complete(t))t.ids.forEach((id,k)=>state.answers[id]=t.picks[k])}
+function ask(){
+ const t=current,i=t.picks.length,q=questions[t.ids[i]];
+ $('body').innerHTML=`<small>سؤال ${fmt(i+1)} من ${fmt(t.ids.length)} · ${q.level}</small><h2>${promptQ(q)}</h2><div id="choices"></div><div id="feedback" role="status"></div>`;
+ for(let j of shuffle(q.options.map((_,j)=>j))){let b=document.createElement('button');b.className='opt';b.dir='auto';b.textContent=q.options[j];b.onclick=async()=>{if(writing)return;
+ if(dateKey()!==today){$('quiz').close();return}
+ if(i!==t.picks.length)return;
+ answer(t,j);for(let c of $('choices').children)c.disabled=true;b.classList.add(j===0?'ok':'bad');
+ const entry=complete(t)?{id:'plan-'+today+'-'+q.id,time:Date.now(),answers:t.ids.map((id,k)=>[questions[id].id,t.picks[k]])}:null;
+ if(!await persist(entry))return;
+ $('feedback').innerHTML=`<p class="${j===0?'ok':'bad'}"><b>${j===0?'إجابة صحيحة':'الصواب: '+q.options[0]}</b><br>${q.why}</p><button id="next" class="primary">${complete(t)?'شوف نتيجتك':'السؤال التالي'}</button>`;
+ $('next').onclick=()=>complete(t)?review():ask();$('next').focus();
+ };$('choices').append(b)}
+ $('choices').firstElementChild.focus()
+}
+function review(){const t=current,score=t.picks.filter(v=>v===0).length;
+ $('body').innerHTML=`<h2>اكتمل التدريب</h2><b id="result">${fmt(score)} من ${fmt(t.ids.length)}</b><p>${score===t.ids.length?'كل إجاباتك صحيحة.': 'راجع الشرح تحت كل سؤال غلط.'}</p>${t.ids.map((id,i)=>{const q=questions[id];return '<div class="box" style="margin:12px 0"><b>'+promptQ(q)+'</b><p class="'+(t.picks[i]===0?'ok':'bad')+'">إجابتك: '+q.options[t.picks[i]]+'</p>'+(t.picks[i]?'الصواب: '+q.options[0]+'<br>':'')+'<small>'+q.why+'</small></div>'}).join('')}<button class="primary" id="return">العودة للخطة</button>`;
+ $('quiz').scrollTop=0;$('return').onclick=()=>$('quiz').close()
+}
+$('close').onclick=()=>{if(!writing)$('quiz').close()};$('quiz').onclose=()=>{current=null;render()};
+$('time').onchange=async e=>{if(writing)return;state.size=+e.target.value;state.days[today]=plan(today);if(await persist())render()};
+
+ $('exit').onclick=$('backBank').onclick=()=>{if(!writing){setup();focus()}};
+ $('storage').textContent='تُحفظ إجاباتك تلقائيًا ويُحدّث كشكول الأخطاء بعد إتمام كل تدريب.';
+ render();focus()
+}
+
 function setup(){
- view='setup';
- panel.innerHTML='<div class="grid"></div><footer><small id="total" role="status"></small><button id="book">كشكول أخطائي وتحليل مستواي</button><button class="fill" id="start">ابدأ التدريب</button></footer>';
+ view='setup';msg.hidden=false;
+ panel.innerHTML='<div class="grid"></div><footer><small id="total" role="status"></small><button id="plan" class="gold">خطة مذاكرتي</button><button id="book">كشكول أخطائي وتحليل مستواي</button><button class="fill" id="start">ابدأ التدريب</button></footer>';
  const labels={subject:'المادة',lesson:'الدرس',level:'المستوى',count:'عدد الأسئلة'};
  for(const key in labels){const l=document.createElement('label');l.textContent=labels[key];const s=document.createElement('select');s.id=key;l.append(s);panel.querySelector('.grid').append(l);s.onchange=()=>{val[key]=s.value;if(key==='subject')val.lesson='';filter()}}
  function menu(key,items,all){const s=find(key);s.replaceChildren();if(all)s.add(new Option(all,''));for(const v of items)s.add(new Option(v,v));s.value=val[key]}
@@ -173,7 +308,7 @@ function setup(){
  if(+val.count>pool.length)val.count=String(nums.at(-1));
  menu('count',nums);find('total').textContent='المتاح حسب اختيارك: '+pool.length+' سؤالًا';find('start').disabled=!pool.length
  }
- find('book').onclick=openBook;filter();find('start').onclick=()=>{const all=shuffle(pool);previous=[...all.filter(q=>!previous.includes(q)),...all.filter(q=>previous.includes(q))].slice(0,+val.count);begin(previous)}
+ find('plan').onclick=openPlan;find('book').onclick=openBook;filter();find('start').onclick=()=>{const all=shuffle(pool);previous=[...all.filter(q=>!previous.includes(q)),...all.filter(q=>previous.includes(q))].slice(0,+val.count);begin(previous)}
 }
 function begin(list){view='quiz';idx=0;picks=[];quiz=shuffle(list).map(q=>({...q,choices:shuffle(q.options)}));render()}
 function prompt(q){const [t,e]=q.text.split('|');return t+(e?'<bdi dir="ltr">'+e+'</bdi>':'')}
@@ -190,7 +325,7 @@ function results(){
  pending.push({id:Date.now()+'-'+Math.random().toString(36).slice(2),time:Date.now(),answers:quiz.map((q,i)=>[q.id,q.options.indexOf(picks[i])])});
  sync();
  miss=quiz.filter((q,i)=>picks[i]!==q.options[0]);const n=quiz.length-miss.length;
- panel.innerHTML=`<div class="line"><strong>أجبت صح عن ${n} من ${quiz.length}</strong><strong>${Math.round(100*n/quiz.length)}٪</strong></div><progress max="${quiz.length}" value="${n}"></progress><p>${miss.length?'راجع الدروس دي: '+[...new Set(miss.map(q=>q.lesson))].join('، '):'ممتاز! كل إجاباتك صحيحة.'}</p><footer><button id="retry" class="fill" ${miss.length?'':'hidden'}>أعد الأسئلة الغلط (${miss.length})</button><button id="book">كشكول أخطائي</button><button id="again">تدريب جديد</button></footer><details ${miss.length?'open':''}><summary>مراجعة الإجابات والشرح</summary>${quiz.map((q,i)=>`<section><b>${i+1}. ${prompt(q)}</b><p class="${q.options[0]===picks[i]?'':'bad'}">إجابتك: ${picks[i]}</p>${q.options[0]!==picks[i]?'<p>الصواب: '+q.options[0]+'</p>':''}<small>${q.why}</small></section>`).join('')}</details>`;
- find('book').onclick=openBook;find('retry').onclick=()=>begin(miss);find('again').onclick=()=>{setup();focus()};focus()
+ panel.innerHTML=`<div class="line"><strong>أجبت صح عن ${n} من ${quiz.length}</strong><strong>${Math.round(100*n/quiz.length)}٪</strong></div><progress max="${quiz.length}" value="${n}"></progress><p>${miss.length?'راجع الدروس دي: '+[...new Set(miss.map(q=>q.lesson))].join('، '):'ممتاز! كل إجاباتك صحيحة.'}</p><footer><button id="retry" class="fill" ${miss.length?'':'hidden'}>أعد الأسئلة الغلط (${miss.length})</button><button id="plan" class="gold">خطة مذاكرتي</button><button id="book">كشكول أخطائي</button><button id="again">تدريب جديد</button></footer><details ${miss.length?'open':''}><summary>مراجعة الإجابات والشرح</summary>${quiz.map((q,i)=>`<section><b>${i+1}. ${prompt(q)}</b><p class="${q.options[0]===picks[i]?'':'bad'}">إجابتك: ${picks[i]}</p>${q.options[0]!==picks[i]?'<p>الصواب: '+q.options[0]+'</p>':''}<small>${q.why}</small></section>`).join('')}</details>`;
+ find('plan').onclick=openPlan;find('book').onclick=openBook;find('retry').onclick=()=>begin(miss);find('again').onclick=()=>{setup();focus()};focus()
 }
 }
