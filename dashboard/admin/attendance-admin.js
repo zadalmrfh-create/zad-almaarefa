@@ -19,7 +19,7 @@ const humanitiesTeacher = 'ضياء الدين نبيل عبد السلام';
 const diyaaNames = new Set([humanitiesTeacher,'ضياء الدين نبيل عبدالسلام','ضياء الدين نبيل']);
 const isDiyaa = name => diyaaNames.has(teacherKey(name));
 function humanitiesChoices(previous='') {
-  const names=psychologyTeacherNames(teacherProfiles,previous);
+  const names=previous ? psychologyTeacherNames(teacherProfiles,previous) : psychologyTeacherNames(teacherProfiles);
   return [humanitiesTeacher,...names.filter(name=>name!==humanitiesTeacher && (!isDiyaa(name)||name===previous))];
 }
 function teacherUidForName(name) {
