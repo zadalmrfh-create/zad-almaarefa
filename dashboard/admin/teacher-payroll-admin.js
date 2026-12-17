@@ -364,7 +364,13 @@ function renderSettlements(){
   ['إجمالي المستحقات',total],['المصروف',paid],['المتبقي',remain]
  ].map(([label,n])=>`<article class="salary-metric"><span>${esc(label)}</span><strong>${money(n)}</strong></article>`).join('');
  const history=selected?.state.history||[];
- $('salarySettlementHistory').innerHTML=history.length?[...history].reverse().map(x=>`<tr><td>${esc(x.date||'—')}</td><td>${money(x.amountPiastres)}</td><td>${esc(x.scope==='week'?x.week:'إجمالي الرصيد')}</td><td>${esc(x.method||'—')}</td><td>${esc(x.reference||'—')}</td><td>${esc(x.note||'—')}</td></tr>`).join(''):'<tr><td colspan="6">لا توجد عمليات صرف مسجلة لهذا المعلم.</td></tr>';
+ const head=$('salarySettlementHistory').closest('table').tHead?.rows[0];
+ if(head?.cells.length===6){
+  const th=document.createElement('th');th.textContent='الإجراء';head.append(th);
+ }
+ $('salarySettlementHistory').innerHTML=history.length?[...history].reverse().map(x=>`<tr><td>${esc(x.date||'—')}</td><td>${money(x.amountPiastres)}</td><td>${esc(x.scope==='week'?x.week:'إجمالي الرصيد')}</td><td>${esc(x.method||'—')}</td><td>${esc(x.reference||'—')}</td><td>${esc(x.note||'—')}</td><td>${x.reversedOn||x.reversedBy
+  ? '<strong>تم التراجع</strong><br>'+esc(x.reversedOn||'')
+  : x.id?'<button type="button" class="btn" style="white-space:nowrap" data-teacher="'+esc(selected.teacherId)+'" data-reverse="'+esc(x.id)+'">↶ تراجع عن الصرف</button>':'بدون معرّف'}</td></tr>`).join(''):'<tr><td colspan="7">لا توجد عمليات صرف مسجلة لهذا المعلم.</td></tr>';
  $('salarySettlementAmount').max=(remain/100).toFixed(2);
  $('salarySettlementAvailable').textContent='الرصيد المتاح للصرف: '+money(remain);
 }
@@ -384,7 +390,7 @@ $('salarySettlementForm')?.addEventListener('submit',async e=>{
  const scope=$('salarySettlementScope').value,week=$('salarySettlementWeek').value;
  const method=$('salarySettlementMethod').value,reference=$('salarySettlementReference').value.trim();
  const note=$('salarySettlementNote').value.trim();
- if(!confirm(`تأكيد تسجيل صرف ${money(piastres)} إلى ${teacherName(teacher)}؟\nسيُخصم من ${scope==='week'?'أسبوع '+week:'أقدم المستحقات أولًا'}، ولا يمكن تعديل العملية بعد حفظها.`))return;
+ if(!confirm(`تأكيد تسجيل صرف ${money(piastres)} إلى ${teacherName(teacher)}؟\nسيُخصم من ${scope==='week'?'أسبوع '+week:'أقدم المستحقات أولًا'}، ويمكن التراجع عنها من سجل الصرف.`))return;
  const button=e.currentTarget.querySelector('[type=submit]');button.disabled=true;
  settlementStatus.textContent='جارٍ تسجيل الدفعة والتحقق من الرصيد...';
  try{
@@ -393,6 +399,7 @@ $('salarySettlementForm')?.addEventListener('submit',async e=>{
   await runTransaction(db,async tx=>{
    const snap=await tx.get(ref),data=snap.exists()?snap.data():{};
    const allocated={...(data.paidByLesson||{})};
+   const allocations=[];
    let remaining=piastres;
    const current=teacherLessons('uid:'+choice.teacherId).map(r=>({
     id:r.id,date:String(r.date||'').slice(0,10),due:r._base+r._bonus
@@ -400,12 +407,12 @@ $('salarySettlementForm')?.addEventListener('submit',async e=>{
    for(const row of current){
     const room=Math.max(0,row.due-Number(allocated[row.id]||0));
     const take=Math.min(remaining,room);
-    if(take){allocated[row.id]=Number(allocated[row.id]||0)+take;remaining-=take;}
+    if(take){allocations.push({lessonId:row.id,value:take});allocated[row.id]=Number(allocated[row.id]||0)+take;remaining-=take;}
     if(!remaining)break;
    }
    if(remaining)throw new Error('الرصيد المتاح تغيّر، حدّث الصفحة وراجع المبلغ.');
    const payment={
-    id:crypto.randomUUID(),amountPiastres:piastres,scope,week:scope==='week'?week:'',
+    id:crypto.randomUUID(),allocations,amountPiastres:piastres,scope,week:scope==='week'?week:'',
     method,reference,note,date:cairoToday(),createdBy:auth.currentUser?.uid||''
    };
    tx.set(ref,{
@@ -415,7 +422,100 @@ $('salarySettlementForm')?.addEventListener('submit',async e=>{
    },{merge:true});
   });
   settlementStatus.textContent='✅ تم تسجيل الدفعة. تم تحديث الرصيد وسجل الصرف.';
-  el.value='';await loadSettlements();render();
+  el.value='';clearAdminReadCache();await loadSettlements();render();
  }catch(err){console.error('[payroll-settlement]',err);settlementStatus.textContent='❌ لم يتم تسجيل الدفعة: '+(err.code||err.message);}
  finally{button.disabled=false;}
+});
+
+
+// Replay old entries once, in original order, using the same oldest-first rule.
+// Only persist the reconstructed split if every lesson agrees with the ledger.
+function reversePayment(data,chosen,lines,uid,date){
+ const history=data.history||[];
+ const matches=history.filter(p=>p.id===chosen.id);
+ const payment=matches[0];
+ if(!chosen.id||matches.length!==1||payment.reversedBy||payment.reversedOn||
+    payment.amountPiastres!==chosen.amountPiastres||payment.date!==chosen.date||
+    payment.scope!==chosen.scope||payment.week!==chosen.week)
+  throw new Error('الدفعة اتغيّرت أو تم التراجع عنها بالفعل. حدّث الصفحة.');
+ const fail=()=>{throw new Error('تعذّر مطابقة توزيع الدفعة مع أرصدة الحصص. راجع السجل قبل التراجع.');};
+ const paidByLesson={...data.paidByLesson};
+ let entries=history;
+ if(!payment.allocations){
+  const totals=new Map();
+  entries=history.map(p=>{
+   if(p.reversedOn||p.reversedBy)return p;
+   let parts=p.allocations;
+   if(!parts){
+    if(p.scope!=='all'&&!(p.scope==='week'&&p.week))fail();
+    parts=[];
+    let left=p.amountPiastres;
+    for(const line of lines){
+     if(p.scope==='week'&&line.week!==p.week)continue;
+     const value=Math.min(left,Math.max(0,line.due-(totals.get(line.id)||0)));
+     if(value>0)parts.push({lessonId:line.id,value});
+     left-=value;
+     if(!left)break;
+    }
+    if(left)fail();
+   }
+   let sum=0;
+   for(const {lessonId,value} of parts){
+    if(!Number.isSafeInteger(value)||value<=0)fail();
+    totals.set(lessonId,(totals.get(lessonId)||0)+value);
+    sum+=value;
+   }
+   if(sum!==p.amountPiastres)fail();
+   return p.allocations?p:{...p,allocations:parts,reconstructed:true};
+  });
+  for(const id of new Set([...Object.keys(paidByLesson),...totals.keys()]))
+   if((totals.get(id)||0)!==(paidByLesson[id]??0))fail();
+ }
+ const target=entries.find(p=>p.id===chosen.id);
+ let sum=0;
+ for(const {lessonId,value} of target.allocations){
+  const paid=paidByLesson[lessonId];
+  if(!Number.isSafeInteger(value)||value<=0||!Number.isSafeInteger(paid)||paid<value)fail();
+  paidByLesson[lessonId]=paid-value;
+  sum+=value;
+ }
+ if(!sum||sum!==target.amountPiastres||!uid)fail();
+ return {paidByLesson,history:entries.map(p=>p===target?{...p,reversedBy:uid,reversedOn:date,reversedAt:new Date().toISOString()}:p)};
+}
+
+let reversing=false;
+$('salarySettlementHistory')?.addEventListener('click',async event=>{
+ const button=event.target.closest('button[data-reverse]');
+ if(!button||reversing)return;
+ const choice=selectedSettlement();
+ if(!choice||choice.teacherId!==button.dataset.teacher)return;
+ const entry=choice.state.history.find(p=>p.id===button.dataset.reverse);
+ if(!entry||entry.reversedOn||entry.reversedBy)return;
+ const name=teacherName(teachers.find(t=>t.id===choice.teacherId)||{});
+ const scope=entry.scope==='week'?'أسبوع '+entry.week:'إجمالي الرصيد';
+ const info=entry.allocations?'':'\nسيُعاد حساب توزيع الدفعة القديمة حسب ترتيب الحصص والتحقق من الأرصدة.';
+ if(!confirm('التراجع عن صرف '+money(entry.amountPiastres)+' للمعلم '+name+'؟\n'+entry.date+' — '+scope+' — '+(entry.reference||entry.method||'')+info+'\nسيعود المبلغ للمستحقات داخل المنصة فقط. أي تحويل مالي فعلي يظل كما هو.'))return;
+ reversing=true;
+ button.disabled=true;
+ settlementStatus.textContent='جارٍ التحقق من الدفعة...';
+ try{
+  const ref=doc(db,'teacherPayrollSettlements',choice.teacherId);
+  const updated=await runTransaction(db,async tx=>{
+   const snap=await tx.get(ref);
+   if(!snap.exists())throw new Error('لم يتم العثور على السجل.');
+   const data=snap.data();
+   if(data.teacherUid!==choice.teacherId)throw new Error('راجع حساب المعلم.');
+   const changes=reversePayment(data,entry,choice.lines,auth.currentUser?.uid,cairoToday());
+   tx.update(ref,{...changes,updatedAt:serverTimestamp()});
+   return {...data,...changes};
+  });
+  clearAdminReadCache();
+  settlements.set(choice.teacherId,updated);
+  settlementStatus.textContent='✅ تم التراجع عن صرف '+money(entry.amountPiastres)+' للمعلم '+name+'.';
+  renderSettlements();
+  render();
+ }catch(err){
+  settlementStatus.textContent='⚠️ '+(err.code||err.message);
+  try{clearAdminReadCache();await loadSettlements();renderSettlements();render();}catch{}
+ }finally{button.disabled=false;reversing=false;}
 });
