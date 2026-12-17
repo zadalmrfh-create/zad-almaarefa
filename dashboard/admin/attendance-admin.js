@@ -134,7 +134,26 @@ function matchesAttendancePayment(record, mode) {
   if (mode === 'owed') return due > 0 && remaining > 0;
   return true;
 }
-function filteredAttendanceRecords() {
+// Display only. Never reassign lessons, rewrite teacherUid or change payroll keys.
+function attendanceTeacherLabeler() {
+  const short = 'ضياء الدين نبيل', full = 'ضياء الدين نبيل عبد السلام';
+  const aliases = new Set([short,full,'ضياء الدين نبيل عبدالسلام']);
+  const isAlias = name => aliases.has(teacherKey(name));
+  const raw = record => record.teacherName || 'الإدارة';
+  const ids = new Set();
+  const relevant = records.filter(r=>isAlias(r.teacherName));
+  for (const r of relevant) if (r.teacherUid) ids.add(r.teacherUid);
+  for (const p of teacherProfiles) {
+    const names = [p.fullName,p.name,p.displayName,...(Array.isArray(p.attendanceAliases)?p.attendanceAliases:[])];
+    if (names.some(n=>isAlias(n)||teacherKey(n).startsWith(short+' '))) {
+      if (!names.some(isAlias)) return raw;
+      ids.add(p.id);
+    } else if (ids.has(p.id)) return raw;
+  }
+  if (ids.size !== 1 || !relevant.some(r=>teacherKey(r.teacherName)!==short)) return raw;
+  return record => isAlias(record.teacherName) ? full : raw(record);
+}
+function filteredAttendanceRecords(labelFor = attendanceTeacherLabeler()) {
   const search = asSearchText(logFilterValue('attendanceLogSearch'));
   const subject = logFilterValue('attendanceLogSubject','all');
   const teacher = logFilterValue('attendanceLogTeacher','all');
@@ -151,7 +170,7 @@ function filteredAttendanceRecords() {
       if (!window.ZadNameSearch.matches(haystack,search)) return false;
     }
     if (subject !== 'all' && !subjectsOfAttendance(record).includes(subject)) return false;
-    if (teacher !== 'all' && (record.teacherName || 'الإدارة') !== teacher) return false;
+    if (teacher !== 'all' && labelFor(record) !== teacher) return false;
     if (status !== 'all' && record.status !== status) return false;
     if (!matchesAttendancePayment(record,payment)) return false;
     const date = String(record.date || '').slice(0,10);
@@ -163,17 +182,18 @@ function filteredAttendanceRecords() {
 function renderAttendanceLog(){
   if (!rows) return;
   const subjects=[...new Set([...SUBJECTS,...records.flatMap(subjectsOfAttendance)])].sort((a,b)=>a.localeCompare(b,'ar'));
-  const teachers=[...new Set(records.map(record=>record.teacherName || 'الإدارة'))].filter(name=>!isRetiredTeacherName(name)).sort((a,b)=>a.localeCompare(b,'ar'));
+  const labelFor = attendanceTeacherLabeler();
+  const teachers=[...new Set(records.map(labelFor))].filter(name=>!isRetiredTeacherName(name)).sort((a,b)=>a.localeCompare(b,'ar'));
   syncAttendanceLogOptions('attendanceLogSubject',subjects,'جميع المواد');
   syncAttendanceLogOptions('attendanceLogTeacher',teachers,'جميع المعلمين');
-  const matches=filteredAttendanceRecords();
+  const matches=filteredAttendanceRecords(labelFor);
   const counter=$('attendanceLogCount');
   if(counter) counter.textContent = `عرض ${matches.length.toLocaleString('ar-EG')} من إجمالي ${records.length.toLocaleString('ar-EG')} سجل حضور وغياب`;
   rows.innerHTML = matches.length ? matches.map(x=>`<tr>
     <td>${esc(x.studentName || '-')}</td><td>${esc(x.date || '-')}</td><td>${esc(x.subject || '-')}</td>
     <td>${esc(x.status || '-')}</td><td>${money(x.price)}</td>
     <td><button type="button" class="btn ${attendanceLogRemaining(x)===0 ? 'gold' : (amountPaid(x)>0 || (creditFor(x)?.advanceAppliedPiastres||0)>0) ? 'attendance-partial-payment' : 'attendance-unpaid-payment'}" data-paid="${esc(x.id)}" aria-label="تغيير حالة الدفع">${creditFor(x)?.afterPiastres===0?'✅ مغطاة / مدفوعة':creditFor(x)?.advanceAppliedPiastres>0?'🟡 جزء مغطى بالمقدم، المتبقي '+cashMoney(creditFor(x).afterPiastres):amountRemaining(x)===0?'✅ مدفوعة':amountPaid(x)>0?'🟡 مدفوع جزئيًا '+cashMoney(amountPaid(x)):'⏳ غير مدفوعة'}</button></td>
-    <td>${esc(x.teacherName || 'الإدارة')}</td><td>${x.status==='حاضر'?`<button type="button" class="btn" data-payroll-extra="${esc(x.id)}">➕ إضافي المرتب</button>`:'—'}</td><td>${x.status==='حاضر' && latestLectureByStudent.get(x.studentUid)===x.id?`<button type="button" class="btn gold" data-copy-lecture-rating="${esc(x.id)}">🔗 نسخ لينك التقييم</button> `:''}<button type="button" class="btn" data-edit="${esc(x.id)}">✏️ تعديل الحصة</button> <button type="button" class="btn danger" data-del="${esc(x.id)}">حذف</button></td></tr>`).join('') : `<tr><td colspan="9">${records.length?'لا توجد حصص مطابقة للبحث والتصفية. جرّب مسح الفلاتر.':'لا توجد سجلات حضور بعد.'}</td></tr>`;
+    <td>${esc(labelFor(x))}</td><td>${x.status==='حاضر'?`<button type="button" class="btn" data-payroll-extra="${esc(x.id)}">➕ إضافي المرتب</button>`:'—'}</td><td>${x.status==='حاضر' && latestLectureByStudent.get(x.studentUid)===x.id?`<button type="button" class="btn gold" data-copy-lecture-rating="${esc(x.id)}">🔗 نسخ لينك التقييم</button> `:''}<button type="button" class="btn" data-edit="${esc(x.id)}">✏️ تعديل الحصة</button> <button type="button" class="btn danger" data-del="${esc(x.id)}">حذف</button></td></tr>`).join('') : `<tr><td colspan="9">${records.length?'لا توجد حصص مطابقة للبحث والتصفية. جرّب مسح الفلاتر.':'لا توجد سجلات حضور بعد.'}</td></tr>`;
 }
 
 function render() {
@@ -658,7 +678,8 @@ $('zadArchivedAttendanceList')?.addEventListener('click',async e=>{
 
 // الطباعة تعتمد على سجلات الأدمن المحملة بالفعل، دون قراءة إضافية أو تغيير مالي.
 function attendancePrintReport() {
-  const matched = filteredAttendanceRecords();
+  const labelFor = attendanceTeacherLabeler();
+  const matched = filteredAttendanceRecords(labelFor);
   const teacher = logFilterValue('attendanceLogTeacher', 'all');
   const subject = logFilterValue('attendanceLogSubject', 'all');
   const status = logFilterValue('attendanceLogStatus', 'all');
@@ -699,7 +720,7 @@ function attendancePrintReport() {
   </tr>`).join('');
   const detailRows = matched.slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))).map(r=>`<tr>
     <td class="date" dir="ltr">${esc(r.date||'—')}</td><td class="name">${esc(r.studentName||'—')}</td>
-    <td>${esc(r.teacherName||'الإدارة')}</td><td>${esc(r.subject||'—')}</td>
+    <td>${esc(labelFor(r))}</td><td>${esc(r.subject||'—')}</td>
     <td class="status">${esc(r.status||'—')}</td>${moneyCell(amountDue(r))}${moneyCell(amountPaid(r))}
     ${moneyCell(creditFor(r)?.advanceAppliedPiastres||0)}${moneyCell(attendanceLogRemaining(r))}
   </tr>`).join('');
