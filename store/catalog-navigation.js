@@ -4,6 +4,7 @@ export function createCatalogBrowser({getProducts,renderCard,getPrice,byNewest,i
   const root=document.getElementById('view-catalog');
   if(!root)throw new Error('Catalog navigation markup missing');
   const $=id=>document.getElementById(id);
+  if(location.hash==='#catalog' && new URLSearchParams(location.search).get('track')==='vsdc') $('search').value='VSDC';
   const controls=['search','typeFilter','subjectFilter','termFilter','minPriceFilter','maxPriceFilter','sortFilter','catalogScope'];
   const get=id=>$(id).value;
   let path=[],showAll=false;
