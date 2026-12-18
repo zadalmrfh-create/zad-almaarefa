@@ -1,7 +1,7 @@
 import {db,$,esc,fmt,types,toast,session,adminCheck,printReceipt,dateText} from './common.js';
 import {collection,doc,getDoc,getDocs,onSnapshot,serverTimestamp,deleteField,setDoc,updateDoc,deleteDoc,runTransaction,writeBatch} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import {getStorage,ref,getBlob,uploadBytes} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-storage.js';
-import {baseProducts,featuredServiceProducts} from './catalog-data.js?v=web-20261218';
+import {baseProducts,featuredServiceProducts} from './catalog-data.js?v=design-20261218';
 
 const storage=getStorage();
 const defaultSettings={vodafonePhone:'01042239704',instapayAddress:'',whatsapp:'01042239704'};

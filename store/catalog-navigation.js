@@ -7,6 +7,7 @@ export function createCatalogBrowser({getProducts,renderCard,getPrice,byNewest,i
   if(location.hash==='#catalog' && new URLSearchParams(location.search).get('track')==='vsdc') $('search').value='VSDC';
   if(location.hash==='#catalog' && new URLSearchParams(location.search).get('track')==='ai') $('search').value='الذكاء الاصطناعي';
   if(location.hash==='#catalog' && new URLSearchParams(location.search).get('track')==='web') $('search').value='البرمجة وتطوير المواقع';
+  if(location.hash==='#catalog' && new URLSearchParams(location.search).get('track')==='design') $('search').value='التصميم والجرافيك';
   const controls=['search','typeFilter','subjectFilter','termFilter','minPriceFilter','maxPriceFilter','sortFilter','catalogScope'];
   const get=id=>$(id).value;
   let path=[],showAll=false;

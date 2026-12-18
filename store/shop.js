@@ -1,9 +1,9 @@
-import {createCatalogBrowser} from './catalog-navigation.js?v=web-20261218';
+import {createCatalogBrowser} from './catalog-navigation.js?v=design-20261218';
 import {db,$,esc,fmt,types,emoji,toast,session,navActive,printReceipt,dateText} from './common.js';
 import {ADMIN_EMAIL} from '../firebase-config.js';
 import {collection,doc,getDoc,getDocFromServer,getDocs,onSnapshot,query,where,setDoc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import {getStorage,ref,getBlob,uploadBytes} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-storage.js';
-import {baseProducts,featuredServiceProducts} from './catalog-data.js?v=web-20261218';
+import {baseProducts,featuredServiceProducts} from './catalog-data.js?v=design-20261218';
 
 const storage=getStorage();
 const defaultSettings={vodafonePhone:'01042239704',instapayAddress:'',whatsapp:'01042239704'};
