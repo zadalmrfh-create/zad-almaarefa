@@ -9,8 +9,8 @@ async function identify(request,env){
  const base='https://firestore.googleapis.com/v1/projects/zad-elmarefa/databases/(default)/documents/';
  const read=async col=>{const res=await fetch(base+col+'/'+u.localId,{headers:{Authorization:'Bearer '+token}});if(res.status===404)return null;if(!res.ok)throw Error();return (await res.json()).fields||{}};
  const profile=await read('users'),role=profile?.role?.stringValue,status=profile?.status?.stringValue;
- if(status&&status!=='active')throw Error();
- const admin=!!(await read('admins'))||role==='admin'||(env.ADMIN_EMAIL&&u.emailVerified&&u.email===env.ADMIN_EMAIL);
+ const admin=!!(await read('admins'))||role==='admin'||(u.emailVerified&&u.email===(env.ADMIN_EMAIL||'maleksameh121@gmail.com'));
+ if(!admin&&status&&status!=='active')throw Error();
  if(!admin&&(!['student','teacher'].includes(role)||status!=='active'))throw Error();
  return {uid:u.localId,role:admin?'admin':role,name:(profile?.fullName?.stringValue||profile?.name?.stringValue||u.displayName||(admin?'الإدارة':'مشارك')).slice(0,90)}
 }
