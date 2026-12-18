@@ -10,6 +10,7 @@ export function createCatalogBrowser({getProducts,renderCard,getPrice,byNewest,i
   if(location.hash==='#catalog' && new URLSearchParams(location.search).get('track')==='design') $('search').value='التصميم والجرافيك';
   if(location.hash==='#catalog' && new URLSearchParams(location.search).get('track')==='data') $('search').value='تحليل البيانات';
   if(location.hash==='#catalog' && new URLSearchParams(location.search).get('track')==='security') $('search').value='الأمن السيبراني والشبكات';
+  if(location.hash==='#catalog' && new URLSearchParams(location.search).get('track')==='freelance') $('search').value='أساسيات العمل الحر';
   const controls=['search','typeFilter','subjectFilter','termFilter','minPriceFilter','maxPriceFilter','sortFilter','catalogScope'];
   const get=id=>$(id).value;
   let path=[],showAll=false;
