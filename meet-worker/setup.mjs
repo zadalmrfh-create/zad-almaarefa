@@ -15,6 +15,16 @@ function wrangler(...args){
  const r=spawnSync('npx',['--yes','wrangler@4',...args],{stdio:'inherit',shell:process.platform==='win32',env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
  if(r.error||r.status!==0)throw Error('Wrangler did not complete. Check the preceding message.')
 }
+if(process.argv.includes('--workers-build')){
+ if(process.platform!=='linux'||!process.env.CLOUDFLARE_API_TOKEN)throw Error('Expected Cloudflare Workers Builds');
+ const dir=mkdtempSync(join(tmpdir(),'zad-meet-'));
+ try{
+  const file=join(dir,'settings.json');
+  writeFileSync(file,JSON.stringify({FIREBASE_WEB_KEY,ADMIN_EMAIL}),{mode:0o600});
+  wrangler('deploy','--secrets-file',file);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+ process.exit(0);
+}
 const prompt=createInterface({input:process.stdin,output:process.stdout});
 let tmp;
 try{
