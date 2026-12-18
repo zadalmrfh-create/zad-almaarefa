@@ -46,14 +46,13 @@ export function media($,send,note){
  async function share(which){
   if(!me||me.role==='student'&&!me.share)return;
   if(mode===which)return unshare();
-  if(which==='screen'&&typeof navigator.mediaDevices?.getDisplayMedia!=='function')return note('المتصفح ده مش بيدعم مشاركة شاشة الجهاز. استخدم السبورة هنا أو شارك الشاشة من الكمبيوتر.');
   const gen=generation;
   try{
    const stream=which==='board'?$('paper').captureStream(15):await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
    const t=stream.getVideoTracks()[0];
    if(gen!==generation||!me||me.role==='student'&&!me.share){t.stop();return}
    unshare();mode=which;display=t;t.onended=unshare;update()
-  }catch(e){note(which==='board'?'تعذر عرض السبورة في المتصفح ده.':e.name==='NotAllowedError'?'المشاركة اتلغت أو الإذن مرفوض.':'تعذر بدء مشاركة الشاشة. جرّب الكمبيوتر أو استخدم السبورة.')}
+  }catch{note('مشاركة الشاشة غير متاحة أو أُلغيت. جرّب متصفحًا على الكمبيوتر.')}
  }
  for(const id of ['mic','testMic'])$(id).onclick=()=>toggle('audio');
  for(const id of ['cam','testCam'])$(id).onclick=()=>toggle('video');
@@ -119,16 +118,8 @@ export function media($,send,note){
   const cv=document.createElement('canvas');cv.width=1280;cv.height=720;
   const g=cv.getContext('2d'),out=cv.captureStream(15);
   out.addTrack(mix.stream.getAudioTracks()[0]);
-  let rec;
-  for(const mimeType of ['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm','video/mp4']){
-   try{
-    if(!MediaRecorder.isTypeSupported(mimeType))continue;
-    rec=new MediaRecorder(out,{mimeType,videoBitsPerSecond:1300000,audioBitsPerSecond:128000});
-    rec.start(3000);
-    break
-   }catch{rec=null}
-  }
-  if(!rec){out.getTracks().forEach(t=>t.stop());throw Error('No recording format')}
+  const mime=['video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported(x));
+  const rec=new MediaRecorder(out,{...(mime?{mimeType:mime}:{}),videoBitsPerSecond:1300000});
   const name='Zad-Meet-'+new Date().toISOString().slice(0,19).replace(/:/g,'-');
   function draw(){
    g.fillStyle='#102b40';g.fillRect(0,0,1280,720);
@@ -136,7 +127,7 @@ export function media($,send,note){
    const focus=display?me.uid:views.find(([,t])=>t.el.classList.contains('big'))?.[0];
    let side=0;
    for(const [i,[id,t]] of views.entries()){
-    const tr=streamFor(id)?.getAudioTracks().find(t=>t.readyState==='live');
+    const tr=streamFor(id)?.getAudioTracks()[0];
     if(tr&&!sources.has(tr)){const node=ac.createMediaStreamSource(new MediaStream([tr]));node.connect(mix);sources.set(tr,node)}
     const main=focus===id,solo=views.length===1;
     const w=solo?1280:focus?(main?980:300):640,h=solo?720:focus?(main?720:240):360;
@@ -154,14 +145,9 @@ export function media($,send,note){
    if(!chunks.length)return note('لم ينتج ملف تسجيل. راجع أذونات الجهاز.');
    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType}));
    link.download=name+(rec.mimeType.includes('mp4')?'.mp4':'.webm');link.textContent='تحميل التسجيل مجددًا • '+link.download;
-   const preview=document.createElement('video');
-   preview.controls=true;preview.playsInline=true;preview.preload='none';preview.src=link.href;
-   preview.style.cssText='display:block;width:min(100%,360px);max-height:210px';
-   const tip=document.createElement('p');
-   tip.textContent='شغّل التسجيل واتأكد من الصوت قبل الإرسال. '+(link.download.endsWith('.webm')?'التسجيل WebM. لو التطبيق رفضه كفيديو، ابعته كمستند.':'لو الإرسال كفيديو فشل جرّب إرساله كمستند.');
-   $('downloads').append(link,tip,preview);link.click()
+   $('downloads').append(link);link.click()
   };
-  draw();timer=setInterval(draw,67);recorder=rec
+  draw();rec.start(3000);timer=setInterval(draw,67);recorder=rec
  }
  function record(on){
   if(!on&&recorder){if(recorder.state!=='inactive')recorder.stop();recorder=null}
