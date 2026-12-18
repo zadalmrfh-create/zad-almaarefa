@@ -1,4 +1,4 @@
-import {openSocket,directory,remind,approved,approve} from './platform.js';
+import {openSocket,directory,remind,approved,approve,cancelReminders} from './platform.js';
 import {weeks,local,overlap} from './time.mjs';
 import {media} from './media.js';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
@@ -16,15 +16,15 @@ function send(op,data={}){
 }
 const av=media($,send,note);
 function exit(why){
- const id=active;active='';self=null;recording=false;av.close();view('lobby');note(why);
+ const id=active;active='';closeTime=0;self=null;recording=false;av.close();view('lobby');note(why);
  $('messages').replaceChildren();$('people').replaceChildren();$('text').value='';$('enter').disabled=false;
- if(role==='student'&&rows.find(r=>r.id===id)?.attended){past=true}
+ if(role==='student'&&rows.find(r=>r.id===id)?.attended&&why.includes('انته')){past=true}
  render()
 }
 function join(r){
  note('');active=r.id;$('topic').textContent=$('previewName').textContent=r.title+' • '+r.teacher;
  $('consent').checked=false;$('enter').disabled=false;
- view('preview');av.prepare()
+ view('preview');show('recordHelp',role==='teacher');av.prepare()
 }
 $('enter').onclick=()=>{av.resume();$('enter').disabled=true;send('join',{consent:$('consent').checked})};
 $('cancel').onclick=()=>exit('');
@@ -46,6 +46,7 @@ function room(m){
  av.sync(m.members,self);recording=m.rec;
  if(role==='teacher')av.record(m.rec);
  show('rec',m.rec);show('record',role==='teacher');show('end',role!=='student');
+ $('record').disabled=!m.rec&&m.members.some(x=>!x.consent);
  $('record').textContent=m.rec?'إيقاف التسجيل':'بدء التسجيل';
  $('permission').textContent=self.consent?'سحب موافقة التسجيل':'أوافق على التسجيل';
  $('hand').textContent=self.hand?'إنزال اليد':'رفع اليد';
@@ -118,7 +119,7 @@ function report(r){
   }
  }
  box.append(el('h3','تقييمات الطلاب'));for(const v of r.reviews)box.append(el('div',r.people.find(p=>p.uid===v.uid)?.name+' • '+v.score+'/5 '+v.note));
- box.append(el('h3','محادثة الحصة'));for(const m of r.chat)box.append(el('div',when(m.at)+' • '+m.name+' — '+m.body));
+ box.append(el('h3','محادثة الحصة'));send('history',{id:r.id});
  show('report',true);box.scrollIntoView()
 }
 $('new').onclick=async()=>{
@@ -147,10 +148,14 @@ function tick(){
 }
 function received({data}){
  const m=JSON.parse(data);
- if(m.type==='list'){
+ if(m.type==='history'){
+  if(m.id===reportId)for(const x of m.chat)$('report').append(el('div',when(x.at)+' • '+x.name+' — '+x.body));
+ }else if(m.type==='cancelReminders'){
+  cancelReminders(m).catch(()=>note('أُلغيت الحصة لكن تعذّر حذف التذكير'))
+ }else if(m.type==='list'){
   rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
   $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');render();
-  if(reportId){const r=rows.find(x=>x.id===reportId);if(r)report(r)}
+  if(reportId&&!rows.some(r=>r.id===reportId)){show('report',false);reportId=''}
  }else if(m.type==='scheduled'){
   $('save').disabled=false;show('schedule',false);note('تم حفظ المواعيد');
   remind(m.rows).catch(()=>note('اتحفظت المواعيد لكن تعذر حفظ الإشعارات.'))
@@ -159,14 +164,14 @@ function received({data}){
  else if(m.type==='signal'&&m.id===active)av.signal(m);
  else if(m.type==='message')message(m.message);
  else if(m.type==='left'){exit(m.why);if(role==='student'&&m.why.includes('انته'))past=true}
- else if(m.type==='error'){note(m.message);$('save').disabled=false;$('enter').disabled=false}
+ else if(m.type==='error'){note(m.message);$('save').disabled=false;$('enter').disabled=false;if(!self&&active&&!$('preview').hidden)exit(m.message)}
 }
 window.addEventListener('beforeunload',e=>{if(recording&&role==='teacher'){e.preventDefault();e.returnValue=''}});
 window.addEventListener('pagehide',()=>{av.close();socket?.close()});
 async function start(){
  try{
   socket=await openSocket();socket.onmessage=received;
-  socket.onopen=()=>{timer=setInterval(()=>{tick();if(!active&&!past)render()},1000);ping=setInterval(()=>send('ping'),24000)};
+  socket.onopen=()=>{timer=setInterval(()=>{tick();if(!active&&!past&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()},1000);ping=setInterval(()=>send('ping'),24000)};
   socket.onclose=()=>{clearInterval(timer);clearInterval(ping);exit('انقطع الاتصال. أعد تحميل الصفحة للدخول مجددًا.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));show('new',false)}
  }catch(e){$('state').textContent='غير متصل';note(e.message)}
 }

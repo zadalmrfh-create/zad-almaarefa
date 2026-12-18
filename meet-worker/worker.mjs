@@ -42,7 +42,7 @@ export class Academy{
   });
   this.tickets=new Map();this.hub.tick();
   this.ctx=ctx;
-  if(!this.ctx.storage.getAlarm)throw Error('Missing storage');
+  this.lastTick=0;
  }
  async alarm(){this.hub.tick();if(this.hub.rooms.size)await this.ctx.storage.setAlarm(Date.now()+86400000)}
  async fetch(req){
@@ -56,10 +56,11 @@ export class Academy{
   if(!t||t.until<Date.now())return new Response(null,{status:403});
   const [browser,ws]=Object.values(new WebSocketPair());ws.accept();
   const send=data=>{try{if(ws.readyState===1)ws.send(JSON.stringify(data))}catch{}};
+  this.hub.tick();
   const c=this.hub.connect(t.user,send);
   let at=0,n=0,last=Date.now(),closed=false;
   const cleanup=()=>{if(closed)return;closed=true;clearInterval(timer);this.hub.disconnect(c)};
-  const timer=setInterval(()=>{this.hub.tick();if(Date.now()-last>95000){ws.close(1001,'idle');cleanup()}},3000);
+  const timer=setInterval(()=>{if(Date.now()-this.lastTick>=2000){this.lastTick=Date.now();this.hub.tick()}if(Date.now()-last>95000){ws.close(1001,'idle');cleanup()}},3000);
   ws.addEventListener('close',cleanup);ws.addEventListener('error',cleanup);
   ws.addEventListener('message',e=>{
    if(typeof e.data!=='string'||e.data.length>65536)return ws.close(1009,'size');

@@ -34,3 +34,9 @@ export async function approve(r,p,price,date){
   tx.set(ref,{studentUid:p.uid,studentName:p.name,teacherUid:r.people[0].uid,teacherName:r.teacher,recordedByUid:auth.currentUser.uid,date,status:'حاضر',price:Math.round(price*100)/100,paid:false,advanceUseMode:'keep',currency:'EGP',note:'زاد ميت • '+r.id,source:'zad-meet',meetId:r.id,subjects:[r.title],subject:r.title,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})
  })
 }
+
+export async function cancelReminders({id,people}){
+ const batch=writeBatch(db);
+ for(const p of people)batch.delete(doc(db,'notifications','meet-'+id+'-'+p.uid));
+ await batch.commit()
+}

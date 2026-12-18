@@ -75,7 +75,7 @@ test('Zad Meet • four Chromium participants, A/V, waiting, chat, board, record
   res.setHeader('Content-Type',(f.endsWith('html')?'text/html':f.endsWith('css')?'text/css':'text/javascript')+';charset=utf-8');
   if(f==='run.html')return res.end('<style>body{margin:0;display:grid;grid-template-columns:49% 49%}iframe{border:0;transform:scale(.4);transform-origin:top left;margin-bottom:-440px}</style><body data-when="'+local(Date.now())+'">'+users.map((u,j)=>'<iframe width="'+(j===3?390:1050)+'" height="750" src="index.html?i='+j+'"></iframe>').join('')+'<script>window.onload=()=>('+run.toString()+')().then(()=>fetch("result"),e=>fetch("result?error="+encodeURIComponent(e.message)))</script>');
   if(f==='config.js')return res.end('export const iceServers=[];');
-  if(f==='platform.js')return res.end('export const directory=async()=>'+JSON.stringify(users)+',approved=async()=>false,approve=async()=>{},remind=async()=>{},openSocket=async()=>{const s=new EventSource("events"+location.search);let q=Promise.resolve();s.send=m=>q=q.then(()=>fetch("act"+location.search,{method:"POST",body:m}));return s}');
+  if(f==='platform.js')return res.end('export const directory=async()=>'+JSON.stringify(users)+',cancelReminders=async()=>{},approved=async()=>false,approve=async()=>{},remind=async()=>{},openSocket=async()=>{const s=new EventSource("events"+location.search);let q=Promise.resolve();s.send=m=>q=q.then(()=>fetch("act"+location.search,{method:"POST",body:m}));return s}');
   if(!['app.js','time.mjs','index.html','board.js','media.js','meet.css'].includes(f))return res.end();
   return res.end(readFileSync('dashboard/meet/'+f))
  });

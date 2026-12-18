@@ -32,7 +32,7 @@ export class Hub{
    if(c.role!=='admin'&&!r.people.some(x=>x.uid===c.uid&&x.role===c.role))continue;
    const {id,title,start,end,ended,teacher,recording,started}=r;
    const row={id,title,start,end,ended,teacher,recording,started,count:this.peers(r).filter(x=>x.live).length,rated:r.reviews.some(x=>x.uid===c.uid),attended:r.logs.some(x=>x.uid===c.uid)};
-   if(c.role==='admin')Object.assign(row,{people:r.people,logs:r.logs,reviews:r.reviews,chat:r.chat});
+   if(c.role==='admin')Object.assign(row,{people:r.people,logs:r.logs,reviews:r.reviews});
    rows.push(row)
   }
   c.send({type:'list',rows,now:this.clock(),role:c.role,uid:c.uid})
@@ -69,8 +69,8 @@ export class Hub{
   const now=this.clock();
   for(const r of this.rooms.values()){
    if(!r.ended&&now>=r.end)this.finish(r,'انتهى الموعد');
-   if(r.ended&&now-r.ended>retention){this.rooms.delete(r.id);this.save(null,r.id)}
-   else if(!r.ended&&this.peers(r).length&&now-r.lastSeen>=60000)this.persist(r)
+   if(r.ended&&now-r.ended>retention){this.rooms.delete(r.id);this.save(null,r.id);this.lists()}
+   else if(!r.ended&&now-r.lastSeen>=60000&&this.peers(r).length)this.persist(r)
   }
  }
  act(c,m){
@@ -94,6 +94,7 @@ export class Hub{
   const r=this.rooms.get(m.id);check(r,'الحصة غير موجودة');
   const person=r.people.find(x=>x.uid===c.uid&&x.role===c.role);
   check(admin||person);
+  if(op==='history'){check(admin);return c.send({type:'history',id:r.id,chat:r.chat})}
   if(op==='review'){
    check(c.role==='student'&&r.ended&&r.logs.some(x=>x.uid===c.uid)&&!r.reviews.some(x=>x.uid===c.uid));
    check([1,2,3,4,5].includes(m.score));r.reviews.push({uid:c.uid,score:m.score,note:String(m.note||'').slice(0,400)});this.persist(r);return this.lists()
@@ -104,14 +105,15 @@ export class Hub{
    r.recording=url.href;this.persist(r);return this.lists()
   }
   check(!r.ended&&now<r.end,'انتهت الحصة');
-  if(op==='end'&&admin)return this.finish(r,'أنهت الإدارة الحصة');
+  if(op==='end'&&admin){if(now<r.start-900000)c.send({type:'cancelReminders',id:r.id,people:r.people});return this.finish(r,'أنهت الإدارة الحصة')}
   if(op==='extend'){
    check(admin&&now>=r.start-early&&r.end-r.start<120*minute,'الحد الأقصى بعد التمديد ساعتان');
    const end=r.end+15*minute;feasible([...this.rooms.values()].map(v=>v===r?{...r,end}:v));r.end=end;this.persist(r);this.broadcast(r);return this.lists()
   }
   check(now>=r.start-early,'الدخول متاح قبل الموعد بخمس دقائق');
   if(op==='join'){
-   check(!c.room&&!this.clientsHasUid(c.uid),'أغلق الجلسة المفتوحة أولًا');
+   check(r.logs.length<400,'بلغت الحصة حد إعادة الاتصال');
+   check(!c.room&&(admin||!this.clientsHasUid(c.uid)),'أغلق الجلسة المفتوحة أولًا');
    check(!r.blocked.includes(c.uid),'بانتظار رفع المنع من المعلّم أو الإدارة');
    check(this.peers(r).length<4&&(!admin||!this.peers(r).some(x=>x.role==='admin')),'المقعد مشغول');
    Object.assign(c,{room:r.id,live:false,hand:false,muted:false,videoOff:false,share:false,recording:false,consent:m.consent===true});

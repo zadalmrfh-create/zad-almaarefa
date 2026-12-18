@@ -39,3 +39,23 @@ test('no early join or collisions on extension',()=>{
 test('Cairo weekly recurrence respects summer time',()=>{
  const arr=weeks('2026-04-20T17:15',2);assert.equal(local(arr[1]),'2026-04-27T17:15');assert.equal(arr[1]-arr[0],167*3600000)
 });
+test('three live classes including the same admin in separate rooms, no cross-room messages',()=>{
+ const {h,create,plan}=setup(),rooms=[];
+ for(let i=0;i<3;i++){
+  const [a,t,s,p]=['admin','teacher','student','student'].map((role,j)=>create(j?'u'+i+j:'admin',role));
+  h.act(a,{...plan,people:[t,s,p]});const id=[...h.rooms.keys()].at(-1);
+  for(const c of [t,s,p,a])h.act(c,{op:'join',id});
+  for(const c of [s,p])h.act(t,{op:'admit',id,target:c.uid});
+  rooms.push({a,t,s,p,id})
+ }
+ assert.equal([...h.clients].filter(x=>x.live).length,12);
+ const [x,y]=rooms;assert.throws(()=>h.act(x.s,{op:'signal',id:x.id,target:y.t.uid,data:{candidate:'demo'}}));
+ h.act(x.s,{op:'chat',id:x.id,text:'test'});assert.ok(!y.s.msgs.some(m=>m.type==='message'));
+ assert.throws(()=>h.act(x.s,{op:'history',id:x.id}));h.act(x.a,{op:'history',id:x.id});assert.equal(x.a.msgs.at(-1).chat.length,1)
+});
+test('teacher can silence but cannot enable devices; disconnect ends a single interval',()=>{
+ const {t,s,go,start,advance,h,room}=setup();start();
+ go(t,'mute',{target:s.uid,on:true});go(t,'camera',{target:s.uid,on:true});
+ assert.ok(s.muted&&s.videoOff);assert.throws(()=>go(s,'mute',{target:s.uid,on:false}));
+ advance(15000);h.disconnect(s);advance(10000);go(t,'end');assert.equal(overlap(room(),s.uid),15000)
+})
