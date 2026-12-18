@@ -17,10 +17,10 @@ export function media($,send,note){
  function update(){
   const video=display||track('video');
   for(const p of peers.values()){
-   p.video.replaceTrack(video).catch(()=>note('تعذّر تغيير مصدر الصورة'));
-   p.audio.replaceTrack(track('audio')).catch(()=>note('تعذّر تغيير مصدر الصوت'))
+   p.video?.replaceTrack(video).catch(()=>note('تعذّر تغيير مصدر الصورة'));
+   p.audio?.replaceTrack(track('audio')).catch(()=>note('تعذّر تغيير مصدر الصوت'))
   }
-  if(me&&tiles.has(me.uid))tiles.get(me.uid).video.srcObject=display?new MediaStream([display]):local;
+  if(me&&tiles.has(me.uid)){const v=tiles.get(me.uid).video;if(display?v.srcObject?.getVideoTracks()[0]!==display:v.srcObject!==local)v.srcObject=display?new MediaStream([display]):local;v.play().catch(()=>{})}
   labels()
  }
  async function toggle(kind){
@@ -62,10 +62,10 @@ export function media($,send,note){
   const pc=new RTCPeerConnection({iceServers}),stream=new MediaStream();
   const p={pc,stream,pending:[],queue:Promise.resolve()};
   peers.set(uid,p);
-  pc.ontrack=e=>{stream.addTrack(e.track);const tile=tiles.get(uid);if(tile)tile.video.srcObject=stream};
+  pc.ontrack=e=>{stream.addTrack(e.track);const tile=tiles.get(uid);if(tile){tile.video.srcObject=stream;tile.video.play().catch(()=>{})}};
   pc.onicecandidate=e=>{if(e.candidate&&peers.get(uid)===p)send('signal',{target:uid,data:e.candidate.toJSON()})};
   pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')note('تعذّر اتصال أحد المشاركين. أعد الدخول أو جرّب شبكة أخرى. قد تحتاج الشبكة لخادم TURN.')};
-  for(const kind of ['audio','video']){
+  if(me.uid<uid)for(const kind of ['audio','video']){
    p[kind]=pc.addTransceiver(kind,{direction:'sendrecv'}).sender;
    p[kind].replaceTrack(kind==='audio'?track('audio'):display||track('video')).catch(()=>note('تعذر تشغيل الوسائط'))
   }
@@ -78,6 +78,11 @@ export function media($,send,note){
    if(data.type){
     await pc.setRemoteDescription(data);
     if(data.type==='offer'){
+     for(const tx of pc.getTransceivers()){
+      const kind=tx.receiver.track.kind;
+      tx.direction='sendrecv';p[kind]=tx.sender;
+      await tx.sender.replaceTrack(kind==='audio'?track('audio'):display||track('video'))
+     }
      await pc.setLocalDescription(await pc.createAnswer());
      send('signal',{target:from,data:pc.localDescription.toJSON()})
     }
@@ -99,7 +104,7 @@ export function media($,send,note){
     if(x.uid!==me.uid)peer(x.uid);
     const el=document.createElement('figure'),video=document.createElement('video'),label=document.createElement('figcaption');
     video.muted=x.uid===me.uid;video.playsInline=true;video.autoplay=true;video.srcObject=streamFor(x.uid);
-    el.append(video,label);$('tiles').append(el);tiles.set(x.uid,{el,video,label});
+    el.append(video,label);$('tiles').append(el);tiles.set(x.uid,{el,video,label});video.play().catch(()=>{});
     el.onclick=()=>{el.classList.toggle('big');video.play().catch(()=>{})}
    }
    tiles.get(x.uid).label.textContent=x.name+(x.uid===self.uid?' • أنت':'')+(x.hand?' ✋':'')
