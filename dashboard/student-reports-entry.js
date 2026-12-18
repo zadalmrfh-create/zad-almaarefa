@@ -6,7 +6,8 @@ onAuthStateChanged(auth,async user=>{if(!user)return;try{const p=(await getDoc(d
 
 if (/\/dashboard\/(admin|teacher|student)\//.test(location.pathname)) {
   const actions = document.querySelector('header .actions');
-  if (actions && !document.getElementById('zadMeetEntry')) {
+  import('./meet/config.js').then(({endpoint}) => {
+  if (endpoint && actions && !document.getElementById('zadMeetEntry')) {
     const link = document.createElement('a');
     link.id = 'zadMeetEntry';
     link.className = 'btn';
@@ -14,4 +15,5 @@ if (/\/dashboard\/(admin|teacher|student)\//.test(location.pathname)) {
     link.textContent = 'زاد ميت • حصصي المباشرة';
     actions.prepend(link);
   }
+  }).catch(() => {});
 }
