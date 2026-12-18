@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css"></head>
+<body>
+<header><div class="brand"><img src="../../images/logo.png" alt=""> <div>زاد ميت<small>زاد المعرفة · الفصول المباشرة</small></div></div><nav><span id="state" role="status">جارٍ الاتصال</span><button id="theme">تبديل المظهر</button><a id="home" href="../../index.html">لوحتي</a></nav></header>
+<main>
+<p id="notice" role="alert" hidden></p>
+<section id="lobby"><div class="row"><div><small>بتوقيت القاهرة</small><h1>حصصي المباشرة</h1></div><button id="new" class="gold" hidden>＋ جدولة حصة</button></div>
+<form id="schedule" hidden class="card">
+<h2>موعد جديد</h2><div class="grid">
+<label>المادة<input id="title" maxlength="80" required></label><label>المعلّم<select id="teacher" required></select></label>
+<label>الطالب الأول<select id="first" required></select></label><label>الطالب الثاني • اختياري<select id="second"></select></label>
+<label>بداية الحصة في القاهرة<input id="date" type="datetime-local" required></label>
+<label>المدة بالدقائق<select id="duration"><option>60</option><option>75</option><option>90</option></select></label>
+<label>عدد الأسابيع شامل الأول<input type="number" min="1" max="12" value="1" id="repeat" required></label></div>
+<p>يفتح الدخول قبل الموعد بخمس دقائق. يُحجز مقعد مستقل للإدارة.</p><button class="primary" id="save">حفظ وإرسال التذكيرات</button></form>
+<div class="row tabs"><button id="next" class="primary">القادمة والجارية</button><button id="past">السجل والتقييمات</button></div>
+<div id="cards"></div>
+<div id="report" class="card" hidden></div>
+</section>
+<section id="preview" class="card" hidden>
+<h2 id="previewName"></h2><video id="local" autoplay muted playsinline></video><meter id="level" aria-label="مستوى الميكروفون" min="0" max="80"></meter>
+<p>اختبر الصوت والكاميرا. الميكروفون والكاميرا مقفولين لحد ما تشغّلهم. تقدر تدخل للاستماع فقط.</p>
+<div class="tools"><button id="testMic">تشغيل الميكروفون</button><button id="testCam">تشغيل الكاميرا</button><select aria-label="جودة الإرسال" id="quality"><option value="360">توفير · 360p</option><option value="720">واضح · 720p</option><option value="0">صوت فقط</option></select></div>
+<p>الشات جماعي. الإدارة تقدر تنضم باسمها وتراجع المحادثة وأوقات الحضور والتقييمات لمدة ٣٠ يوم. الاتصال المباشر قد يكشف عنوان الشبكة للمشاركين.</p>
+<p id="recordHelp" hidden>بعد موافقة الجميع، اضغط «بدء التسجيل». سيُحفظ صوت المشاركين والصورة على جهازك عند الإيقاف أو انتهاء الحصة. اترك الصفحة مفتوحة ووفّر مساحة كافية. صوت الجهاز أثناء مشاركة الشاشة غير مسجّل.</p><label class="check"><input type="checkbox" id="consent"> أوافق على تسجيل صوتي وصورتي والشرح على جهاز المعلّم ومشاركته مع طلاب الحصة. أقدر أسحب موافقتي أثناء الحصة.</label>
+<div class="tools"><button id="enter" class="primary">دخول</button><button id="cancel">رجوع</button></div></section>
+<section id="wait" hidden class="card"><h2>أنت في غرفة الانتظار</h2><p>الصوت والصورة مش بيتبعتوا قبل قبولك.</p><button id="withdraw">مغادرة</button></section>
+<section id="call" hidden>
+<div class="row"><h2 id="topic"></h2><div><strong id="rec" hidden>● جارٍ التسجيل</strong> <b id="clock"></b></div></div>
+<div class="stage"><div><div id="tiles"></div><div class="tools" id="controls">
+<button id="mic">الميكروفون</button><button id="cam">الكاميرا</button><button id="hand">رفع اليد</button><button id="screen">مشاركة الشاشة</button><button id="board">السبورة</button>
+<button id="record" class="gold">بدء التسجيل</button><button id="permission"></button>
+<button id="leave">مغادرة</button><button id="end" class="danger">إنهاء للجميع</button></div>
+<div id="pad" hidden class="card">
+<div class="tools"><input type="color" aria-label="لون القلم" value="#124a85" id="ink"><button id="clear">مسح الكتابة</button><label>فتح PDF<input id="pdf" type="file" accept="application/pdf"></label><button id="prevP">السابق</button><span id="pg"></span><button id="nextP">التالي</button></div>
+<canvas id="paper" width="1280" height="900"></canvas></div></div>
+<aside class="card"><h3>المشاركون</h3><div id="people"></div><h3>المحادثة الجماعية</h3><small>محفوظة للإدارة لمدة ٣٠ يوم</small><div id="messages" role="log"></div><form id="chat"><input id="text" aria-label="رسالة للجميع" required maxlength="500" placeholder="اكتب للجميع"><button class="primary">إرسال</button></form></aside></div></section>
+<section id="downloads"></section>
+</main><script type="module" src="app.js"></script></body></html>

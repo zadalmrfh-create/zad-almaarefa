@@ -1,0 +1,178 @@
+import {openSocket,directory,remind,approved,approve,cancelReminders} from './platform.js';
+import {weeks,local,overlap} from './time.mjs';
+import {media} from './media.js';
+const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
+function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
+function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
+function note(s){$('notice').textContent=s;show('notice',!!s)}
+function view(id){for(const v of ['lobby','preview','wait','call'])show(v,v===id)}
+const when=ms=>new Date(ms).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'});
+const names={student:'طالب',teacher:'معلّم',admin:'إدارة'};
+let socket,uid,role,offset=0,rows=[],active='',past=false,users=[],self,recording=false,closeTime,reportId='',timer,ping;
+const now=()=>Date.now()+offset;
+function send(op,data={}){
+ if(socket?.readyState!==1){note('انقطع الاتصال، أعد تحميل الصفحة');return}
+ socket.send(JSON.stringify({op,id:active,...data}))
+}
+const av=media($,send,note);
+function exit(why){
+ const id=active;active='';closeTime=0;self=null;recording=false;av.close();view('lobby');note(why);
+ $('messages').replaceChildren();$('people').replaceChildren();$('text').value='';$('enter').disabled=false;
+ if(role==='student'&&rows.find(r=>r.id===id)?.attended&&why.includes('انته')){past=true}
+ render()
+}
+function join(r){
+ note('');active=r.id;$('topic').textContent=$('previewName').textContent=r.title+' • '+r.teacher;
+ $('consent').checked=false;$('enter').disabled=false;
+ view('preview');show('recordHelp',role==='teacher');av.prepare()
+}
+$('enter').onclick=()=>{av.resume();$('enter').disabled=true;send('join',{consent:$('consent').checked})};
+$('cancel').onclick=()=>exit('');
+$('withdraw').onclick=$('leave').onclick=()=>send('leave');
+$('end').onclick=()=>{if(confirm('إنهاء الحصة لكل المشاركين وتنزيل أي تسجيل جارٍ؟'))send('end')};
+$('hand').onclick=()=>send('hand',{on:!self.hand});
+$('permission').onclick=()=>send('consent',{on:!self.consent});
+$('record').onclick=()=>{av.resume();send('record',{on:!recording})};
+$('chat').onsubmit=e=>{e.preventDefault();send('chat',{text:$('text').value});$('text').value=''};
+$('theme').onclick=()=>{document.body.classList.toggle('night');localStorage.zadMeetTheme=document.body.className};
+document.body.classList.toggle('night',localStorage.zadMeetTheme==='night');
+$('home').onclick=e=>{if(active){e.preventDefault();note('غادر الحصة قبل الرجوع للوحة')}};
+$('next').onclick=()=>{past=false;render()};$('past').onclick=()=>{past=true;render()};
+function message(m){const node=el('div');node.append(el('b',m.name+' • '),document.createTextNode(m.body));$('messages').append(node);$('messages').scrollTop=$('messages').scrollHeight}
+function room(m){
+ if(m.id!==active)return;
+ view('call');self=m.members.find(x=>x.uid===uid);closeTime=m.end;
+ if(!m.rec)av.record(false);
+ av.sync(m.members,self);recording=m.rec;
+ if(role==='teacher')av.record(m.rec);
+ show('rec',m.rec);show('record',role==='teacher');show('end',role!=='student');
+ $('record').disabled=!m.rec&&m.members.some(x=>!x.consent);
+ $('record').textContent=m.rec?'إيقاف التسجيل':'بدء التسجيل';
+ $('permission').textContent=self.consent?'سحب موافقة التسجيل':'أوافق على التسجيل';
+ $('hand').textContent=self.hand?'إنزال اليد':'رفع اليد';
+ const people=$('people');people.replaceChildren();
+ for(const x of m.waiting){
+  const row=el('div',x.name+' • في الانتظار ');
+  row.append(button('قبول',()=>send('admit',{target:x.uid}),'primary'),button('رفض',()=>send('kick',{target:x.uid})));people.append(row)
+ }
+ for(const x of m.blocked)people.append(button('رفع المنع عن '+x.name,()=>send('restore',{target:x.uid})));
+ for(const x of m.members){
+  const row=el('div',x.name+' • '+names[x.role]+(x.hand?' ✋':'')+(x.consent?' • موافق على التسجيل':' • بدون موافقة'));
+  if(role!=='student'&&x.role==='student'){
+   row.append(el('br'));
+   for(const [op,key,on,off] of [['mute','muted','كتم','السماح بالصوت'],['camera','videoOff','إيقاف الكاميرا','السماح بالكاميرا'],['share','share','السماح بالمشاركة','منع المشاركة']])row.append(button(x[key]?off:on,()=>send(op,{target:x.uid,on:!x[key]})));
+   row.append(button('إخراج',()=>{if(confirm('منع عودته حتى رفع المنع؟'))send('kick',{target:x.uid})},'danger'))
+  }
+  people.append(row)
+ }
+ if(role==='admin')people.append(button('تمديد ١٥ دقيقة',()=>send('extend')));
+ $('messages').replaceChildren();m.chat.forEach(message);tick()
+}
+function render(){
+ $('next').className=past?'':'primary';$('past').className=past?'primary':'';
+ const box=$('cards');box.replaceChildren();
+ const list=rows.filter(r=>!!r.ended===past).sort((a,b)=>(a.start-b.start)*(past?-1:1));
+ if(!list.length)box.append(el('p',past?'لا توجد حصص سابقة خلال آخر ٣٠ يوم.':'مفيش حصص مجدولة حاليًا. هتظهر هنا لما الإدارة تحدّد موعدك.','card'));
+ for(const r of list){
+  const card=el('article','','card'),tools=el('div','','tools');
+  card.append(el('small',when(r.start)+' • '+Math.round((r.end-r.start)/60000)+' دقيقة'),el('h2',r.title),el('div','أ. '+r.teacher));
+  if(!past){
+   const live=now()>=r.start-300000&&now()<r.end;
+   card.append(el('p',live?(r.count?'داخل الغرفة '+r.count+' من ٤':'الغرفة مفتوحة')+(r.started?' • منذ '+Math.floor((now()-r.started)/60000)+' دقيقة':''):'الدخول قبل الموعد بخمس دقائق'));
+   const enter=button('دخول الحصة',()=>join(r),'primary');enter.disabled=!live;tools.append(enter);
+   if(role==='admin'){
+    if(live)tools.append(button('تمديد ١٥ دقيقة',()=>send('extend',{id:r.id})));
+    tools.append(button(live?'إنهاء':'إلغاء الموعد',()=>{if(confirm('تأكيد الإنهاء للجميع؟'))send('end',{id:r.id})},'danger'))
+   }
+  }else{
+   if(role==='student'&&r.attended)tools.append(r.rated?el('small','تم التقييم'):button('تقييم الحصة والمعلّم',()=>{
+    const score=Number(prompt('قيّم الحصة والمعلّم من ١ إلى ٥. تقييمك يظهر للإدارة باسمك.'));if(score)send('review',{id:r.id,score,note:prompt('تعليق اختياري')||''})
+   },'gold'));
+   if(role!=='student'&&r.started)tools.append(button('إضافة رابط التسجيل',()=>{
+    const url=prompt('ارفع التسجيل بموافقة المشاركين ثم ضع رابط MEGA أو Google Drive المخصص للمجموعة',r.recording);if(url)send('resource',{id:r.id,url})
+   }));
+   if(r.recording){const a=el('a','مشاهدة التسجيل','link');a.href=r.recording;a.target='_blank';a.rel='noopener noreferrer';tools.append(a)}
+  }
+  if(role==='admin')tools.append(button('سجل الحصة',()=>report(r)));
+  card.append(tools);box.append(card)
+ }
+}
+function report(r){
+ const box=$('report');reportId=r.id;box.replaceChildren(button('إغلاق',()=>{show('report',false);reportId=''}),el('h2',r.title+' • '+when(r.start)),el('h3','الدخول والخروج'));
+ for(const l of r.logs)box.append(el('div',l.name+' • '+when(l.in)+' ← '+(l.out?when(l.out):'متصل')));
+ if(r.ended){
+  box.append(el('h3','مراجعة الحضور'),el('p','الاعتماد يسجّل سعر الطالب كغير مدفوع ويحتسب أجر المعلّم لهذا الطالب. الرصيد المقدم يظل كما هو. تأكد من عدم تسجيل الحصة يدويًا.'));
+  for(const p of r.people.slice(1)){
+   const ms=overlap(r,p.uid),row=el('div',p.name+' • مع المعلّم '+Math.floor(ms/60000)+' د و'+Math.floor(ms/1000%60)+' ث ');
+   if(ms>=1000){
+    const b=button('التحقق…',async()=>{
+     const v=prompt('سعر الحصة بالجنيه للطالب '+p.name);
+     if(!v?.trim()||!/^\d+(\.\d{1,2})?$/.test(v.trim())||!confirm('اعتماد حضور '+p.name+' بـ '+v+' جنيه وإضافة أجر المعلّم؟'))return;
+     b.disabled=true;
+     try{await approve(r,p,Number(v),local(r.start).slice(0,10));b.textContent='تم الاعتماد'}
+     catch(e){b.disabled=false;note(e.message)}
+    },'primary');
+    b.disabled=true;row.append(b);
+    approved(r,p).then(ok=>{b.textContent=ok?'تم الاعتماد':'اعتماد الحضور';b.disabled=ok}).catch(()=>b.textContent='تعذر التحقق')
+   }else row.append(el('small','لا يوجد حضور مشترك كافٍ'));
+   box.append(row)
+  }
+ }
+ box.append(el('h3','تقييمات الطلاب'));for(const v of r.reviews)box.append(el('div',r.people.find(p=>p.uid===v.uid)?.name+' • '+v.score+'/5 '+v.note));
+ box.append(el('h3','محادثة الحصة'));send('history',{id:r.id});
+ show('report',true);box.scrollIntoView()
+}
+$('new').onclick=async()=>{
+ try{
+  if(!users.length)users=await directory();
+  for(const id of ['teacher','first','second']){
+   const select=$(id);select.replaceChildren(new Option('اختر',''));
+   for(const u of users.filter(u=>u.role===(id==='teacher'?'teacher':'student')))select.add(new Option(u.name+' • '+u.uid.slice(-5),u.uid))
+  }
+  show('schedule',$('schedule').hidden)
+ }catch{note('تعذّر تحميل الحسابات النشطة')}
+};
+$('schedule').onsubmit=e=>{
+ e.preventDefault();try{
+  const starts=weeks($('date').value,+$('repeat').value);
+  const people=['teacher','first','second'].map(k=>users.find(u=>u.uid===$(k).value)).filter(Boolean);
+  send('schedule',{starts,people,title:$('title').value,minutes:+$('duration').value});$('save').disabled=true
+ }catch(e){note(e.message)}
+};
+const reminded=new Set();
+function tick(){
+ if(active&&closeTime){
+  const t=Math.max(0,Math.ceil((closeTime-now())/1000));$('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
+ }
+ for(const r of rows)if(!r.ended&&r.start>now()&&r.start-now()<=900000&&!reminded.has(r.id)){reminded.add(r.id);note('اقتربت حصة '+r.title+' • '+when(r.start))}
+}
+function received({data}){
+ const m=JSON.parse(data);
+ if(m.type==='history'){
+  if(m.id===reportId)for(const x of m.chat)$('report').append(el('div',when(x.at)+' • '+x.name+' — '+x.body));
+ }else if(m.type==='cancelReminders'){
+  cancelReminders(m).catch(()=>note('أُلغيت الحصة لكن تعذّر حذف التذكير'))
+ }else if(m.type==='list'){
+  rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
+  $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');render();
+  if(reportId&&!rows.some(r=>r.id===reportId)){show('report',false);reportId=''}
+ }else if(m.type==='scheduled'){
+  $('save').disabled=false;show('schedule',false);note('تم حفظ المواعيد');
+  remind(m.rows).catch(()=>note('اتحفظت المواعيد لكن تعذر حفظ الإشعارات.'))
+ }else if(m.type==='waiting')view('wait');
+ else if(m.type==='room')room(m);
+ else if(m.type==='signal'&&m.id===active)av.signal(m);
+ else if(m.type==='message')message(m.message);
+ else if(m.type==='left'){exit(m.why);if(role==='student'&&m.why.includes('انته'))past=true}
+ else if(m.type==='error'){note(m.message);$('save').disabled=false;$('enter').disabled=false;if(!self&&active&&!$('preview').hidden)exit(m.message)}
+}
+window.addEventListener('beforeunload',e=>{if(recording&&role==='teacher'){e.preventDefault();e.returnValue=''}});
+window.addEventListener('pagehide',()=>{av.close();socket?.close()});
+async function start(){
+ try{
+  socket=await openSocket();socket.onmessage=received;
+  socket.onopen=()=>{timer=setInterval(()=>{tick();if(!active&&!past&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()},1000);ping=setInterval(()=>send('ping'),24000)};
+  socket.onclose=()=>{clearInterval(timer);clearInterval(ping);exit('انقطع الاتصال. أعد تحميل الصفحة للدخول مجددًا.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));show('new',false)}
+ }catch(e){$('state').textContent='غير متصل';note(e.message)}
+}
+start()

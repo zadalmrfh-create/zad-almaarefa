@@ -1,0 +1,11 @@
+name = "zad-meet"
+main = "worker.mjs"
+compatibility_date = "2025-10-01"
+[vars]
+SITE_ORIGIN = "https://zadalmrfh-create.github.io"
+[[durable_objects.bindings]]
+name = "MEET"
+class_name = "Academy"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Academy"]
