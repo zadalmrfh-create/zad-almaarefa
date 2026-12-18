@@ -1,0 +1,87 @@
+// Linux browser smoke test. Serve only the test fixture on a random loopback port.
+// No Firebase session, cloud traffic, credentials, real media devices or paid services.
+import {test} from 'node:test';
+import {existsSync,mkdtempSync,rmSync,readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawn} from 'node:child_process';
+import {createServer} from 'node:http';
+import {randomUUID} from 'node:crypto';
+import {Hub} from '../meet-worker/engine.mjs';
+import {local} from '../dashboard/meet/time.mjs';
+const binary=['/usr/bin/google-chrome','/usr/lib/chromium/chromium'].find(existsSync);
+async function run(){
+ const delay=t=>new Promise(r=>setTimeout(r,t));
+ const until=async(f,label)=>{for(let i=0;i<160;i++){if(f())return;await delay(100)}throw Error(label)};
+ const pages=Array.from(document.querySelectorAll('iframe'),x=>x.contentDocument);
+ const [admin,teacher,student,mobile]=pages;
+ const el=(d,k)=>d.getElementById(k);
+ const click=(d,k)=>el(d,k).click();
+ const btn=(d,t)=>[...d.querySelectorAll('button')].find(x=>x.innerText===t);
+ await until(()=>pages.every(d=>el(d,'state')?.textContent.startsWith('متصل')),'four sign-ins');
+ click(admin,'new');await until(()=>el(admin,'first').options.length>1,'directory');
+ for(const [k,v] of Object.entries({title:'رياضيات',teacher:'u1',first:'u2',second:'u3',date:document.body.dataset.when}))el(admin,k).value=v;
+ click(admin,'save');
+ await until(()=>pages.every(d=>btn(d,'دخول الحصة')),'schedule');
+ async function enter(d){
+  btn(d,'دخول الحصة').click();click(d,'consent');click(d,'testMic');click(d,'testCam');
+  await until(()=>['testMic','testCam'].every(k=>el(d,k).textContent.startsWith('إيقاف')),'fake devices');
+  click(d,'enter')
+ }
+ await enter(teacher);
+ for(const d of [student,mobile]){
+  await enter(d);await until(()=>!el(d,'wait').hidden&&btn(teacher,'قبول'),'waiting room');
+  if(d.querySelector('#tiles video'))throw Error('media before admission');
+  btn(teacher,'قبول').click();await until(()=>!el(d,'call').hidden,'admitted')
+ }
+ await enter(admin);
+ await until(()=>pages.every(d=>[...d.querySelectorAll('#tiles video')].filter(v=>v.videoWidth&&v.srcObject.getAudioTracks().length).length===4),'4x4 media');
+ if(mobile.documentElement.scrollWidth>mobile.documentElement.clientWidth+2)throw Error('mobile overflow');
+ click(mobile,'hand');el(student,'text').value='تجربة';el(student,'chat').requestSubmit();
+ await until(()=>el(admin,'messages').textContent.includes('تجربة')&&el(teacher,'people').textContent.includes('✋'),'group activity');
+ click(teacher,'board');click(teacher,'record');
+ await until(()=>!el(admin,'rec').hidden,'start recording');
+ await delay(1700);click(student,'permission');
+ await until(()=>el(teacher,'downloads').querySelector('a')&&el(teacher,'rec').hidden,'withdraw consent');
+ click(student,'permission');await until(()=>!el(teacher,'people').textContent.includes('بدون موافقة'),'renew consent');click(teacher,'record');
+ await until(()=>!el(admin,'rec').hidden,'restart recording');
+ await delay(1800);teacher.defaultView.confirm=()=>true;click(teacher,'end');
+ await until(()=>el(teacher,'downloads').querySelectorAll('a').length===2,'automatic recording');
+ for(const a of el(teacher,'downloads').querySelectorAll('a'))if((await (await fetch(a.href)).blob()).size<500)throw Error('empty recording');
+ await until(()=>btn(student,'تقييم الحصة والمعلّم'),'review');
+ student.defaultView.prompt=()=> '5';btn(student,'تقييم الحصة والمعلّم').click();
+ await until(()=>el(student,'cards').textContent.includes('تم التقييم'),'evaluation saved');
+ click(admin,'past');btn(admin,'سجل الحصة').click();
+ await until(()=>el(admin,'report').querySelectorAll('button.primary:not(:disabled)').length===2,'two approvals');
+}
+test('Zad Meet • four Chromium participants, A/V, waiting, chat, board, recording, feedback and review',{skip:!binary,timeout:85000},async()=>{
+ const root=mkdtempSync(join(tmpdir(),'zad-meet-')),key=randomUUID(),clients=[],hub=new Hub();
+ const users=['admin','teacher','student','student'].map((role,i)=>({uid:'u'+i,role,name:'مشارك '+i}));
+ let done,fail;const result=new Promise((resolve,reject)=>{done=resolve;fail=reject});
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost'),i=Number(url.searchParams.get('i')),path=url.pathname;
+  if(!path.startsWith('/'+key+'/')){res.writeHead(404);return res.end()}
+  const f=path.split('/').pop();
+  if(f==='events'){
+   res.writeHead(200,{'Content-Type':'text/event-stream'});res.write(':ok\n\n');
+   const c=hub.connect(users[i],m=>res.write('data: '+JSON.stringify(m)+'\n\n'));clients[i]=c;
+   res.on('close',()=>hub.disconnect(c));return
+  }
+  if(f==='act'){
+   let body='';for await(const s of req)body+=s;
+   try{const m=JSON.parse(body);if(m.op!=='ping')hub.act(clients[i],m)}catch(e){fail(e)}return res.end()
+  }
+  if(f==='result'){const err=url.searchParams.get('error');if(err)fail(Error(err));else done();return res.end()}
+  res.setHeader('Content-Type',(f.endsWith('html')?'text/html':f.endsWith('css')?'text/css':'text/javascript')+';charset=utf-8');
+  if(f==='run.html')return res.end('<body data-when="'+local(Date.now())+'">'+users.map((u,j)=>'<iframe width="'+(j===3?390:1050)+'" height="750" src="index.html?i='+j+'"></iframe>').join('')+'<script>window.onload=()=>('+run.toString()+')().then(()=>fetch("result"),e=>fetch("result?error="+encodeURIComponent(e.message)))</script>');
+  if(f==='config.js')return res.end('export const iceServers=[];');
+  if(f==='platform.js')return res.end('export const directory=async()=>'+JSON.stringify(users)+',approved=async()=>false,approve=async()=>{},remind=async()=>{},openSocket=async()=>{const s=new EventSource("events"+location.search);let q=Promise.resolve();s.send=m=>q=q.then(()=>fetch("act"+location.search,{method:"POST",body:m}));return s}');
+  if(!['app.js','time.mjs','index.html','board.js','media.js','meet.css'].includes(f))return res.end();
+  return res.end(readFileSync('dashboard/meet/'+f))
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const child=spawn(binary,['--headless','--no-first-run','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--mute-audio','--user-data-dir='+root,'http://127.0.0.1:'+server.address().port+'/'+key+'/run.html'],{stdio:'ignore'});
+ child.on('error',fail);child.on('exit',code=>fail(Error('Chromium exit '+code)));
+ const timer=setTimeout(()=>fail(Error('browser timed out')),73000);
+ try{await result}finally{clearTimeout(timer);child.kill();server.closeAllConnections();server.close();rmSync(root,{recursive:true,force:true,maxRetries:3})}
+});

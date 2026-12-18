@@ -1,0 +1,154 @@
+// One authoritative clock and scheduler for the entire academy.
+const minute=60000, early=5*minute, retention=30*86400000;
+function check(ok,msg='غير مسموح بهذا الإجراء'){if(!ok)throw Error(msg)}
+function line(v,n){check(typeof v==='string'&&v.trim()&&v.length<=n,'راجع طول النص');return v.trim()}
+const valid=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
+function feasible(all){
+ const points=[];
+ for(const r of all) if(!r.ended) points.push([r.start-early,1,r],[r.end,-1,r]);
+ const active=new Set();
+ for(const [,d,r] of points.sort((a,b)=>a[0]-b[0]||a[1]-b[1])){
+  if(d<0){active.delete(r);continue}
+  check(active.size<3,'الحد الأقصى ٣ حصص متزامنة بما فيها فترة الدخول');
+  for(const other of active)check(!r.people.some(x=>other.people.some(y=>y.uid===x.uid)),'موعد متداخل لنفس المعلّم أو الطالب');
+  active.add(r)
+ }
+}
+export class Hub{
+ constructor(rows=[],save=()=>{},clock=Date.now){
+  this.clock=clock;this.save=save;this.clients=new Set();this.rooms=new Map();
+  for(const r of rows){
+   this.rooms.set(r.id,r);
+   if(r.logs.some(x=>!x.out)){for(const x of r.logs)if(!x.out)x.out=Math.min(r.end,r.lastSeen||x.in);this.save(r)}
+  }
+ }
+ connect(user,send){
+  const c={...user,send,room:null};this.clients.add(c);this.list(c);return c
+ }
+ peers(r){return [...this.clients].filter(c=>c.room===r.id)}
+ list(c){
+  const rows=[];
+  for(const r of this.rooms.values()){
+   if(c.role!=='admin'&&!r.people.some(x=>x.uid===c.uid&&x.role===c.role))continue;
+   const {id,title,start,end,ended,teacher,recording,started}=r;
+   const row={id,title,start,end,ended,teacher,recording,started,count:this.peers(r).filter(x=>x.live).length,rated:r.reviews.some(x=>x.uid===c.uid),attended:r.logs.some(x=>x.uid===c.uid)};
+   if(c.role==='admin')Object.assign(row,{people:r.people,logs:r.logs,reviews:r.reviews,chat:r.chat});
+   rows.push(row)
+  }
+  c.send({type:'list',rows,now:this.clock(),role:c.role,uid:c.uid})
+ }
+ lists(){for(const c of this.clients)this.list(c)}
+ broadcast(r){
+  const clients=this.peers(r),live=clients.filter(x=>x.live);
+  const info=x=>({uid:x.uid,name:x.name,role:x.role,hand:x.hand,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
+  for(const x of clients)x.send(x.live?{type:'room',id:r.id,end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:!!live.find(y=>y.recording),chat:r.chat}:{type:'waiting',id:r.id});
+ }
+ stopRec(r){for(const c of this.peers(r))c.recording=false}
+ admit(c,r){
+  check(r.logs.length<400,'بلغت الحصة حد إعادة الاتصال');
+  if(!c.consent)this.stopRec(r);
+  c.live=true;c.log={uid:c.uid,name:c.name,role:c.role,in:this.clock(),out:0};r.logs.push(c.log);
+  if(c.role==='teacher'&&!r.started)r.started=this.clock();
+  this.persist(r)
+ }
+ persist(r){r.lastSeen=this.clock();this.save(r)}
+ remove(c,r,why){
+  if(c.live)c.log.out=Math.min(this.clock(),r.end);
+  c.room=null;c.live=false;c.recording=false;c.send({type:'left',id:r.id,why});
+ }
+ disconnect(c){
+  this.clients.delete(c);const r=this.rooms.get(c.room);
+  if(r){this.remove(c,r,'انقطع الاتصال');this.persist(r);this.broadcast(r);this.lists()}
+ }
+ finish(r,why){
+  r.ended=Math.min(this.clock(),r.end);
+  for(const x of this.peers(r))this.remove(x,r,why);
+  this.persist(r);this.lists()
+ }
+ tick(){
+  const now=this.clock();
+  for(const r of this.rooms.values()){
+   if(!r.ended&&now>=r.end)this.finish(r,'انتهى الموعد');
+   if(r.ended&&now-r.ended>retention){this.rooms.delete(r.id);this.save(null,r.id)}
+   else if(!r.ended&&this.peers(r).length&&now-r.lastSeen>=60000)this.persist(r)
+  }
+ }
+ act(c,m){
+  check(this.clients.has(c));this.tick();
+  const admin=c.role==='admin',now=this.clock(),op=m.op;
+  if(op==='list')return this.list(c);
+  if(op==='schedule'){
+   check(admin);check(Array.isArray(m.people)&&m.people.length>=2&&m.people.length<=3);
+   const people=m.people.map((x,i)=>{check(valid(x.uid)&&x.uid!==c.uid);return {uid:x.uid,name:line(x.name,90),role:i?'student':'teacher'}});
+   check(new Set(people.map(x=>x.uid)).size===people.length);
+   const title=line(m.title,80);check([60,75,90].includes(m.minutes));
+   check(Array.isArray(m.starts)&&m.starts.length>=1&&m.starts.length<=12&&this.rooms.size+m.starts.length<=300,'راجع عدد المواعيد');
+   const rows=m.starts.map(start=>{
+    check(Number.isSafeInteger(start)&&start>=now-early&&start<=now+180*86400000,'اختر موعدًا خلال الستة أشهر القادمة');
+    return {id:crypto.randomUUID(),start,end:start+m.minutes*minute,title,teacher:people[0].name,people,logs:[],chat:[],reviews:[],blocked:[],ended:0,started:0,recording:''}
+   });
+   feasible([...this.rooms.values(),...rows]);
+   for(const r of rows){this.rooms.set(r.id,r);this.persist(r)}
+   c.send({type:'scheduled',rows});return this.lists()
+  }
+  const r=this.rooms.get(m.id);check(r,'الحصة غير موجودة');
+  const person=r.people.find(x=>x.uid===c.uid&&x.role===c.role);
+  check(admin||person);
+  if(op==='review'){
+   check(c.role==='student'&&r.ended&&r.logs.some(x=>x.uid===c.uid)&&!r.reviews.some(x=>x.uid===c.uid));
+   check([1,2,3,4,5].includes(m.score));r.reviews.push({uid:c.uid,score:m.score,note:String(m.note||'').slice(0,400)});this.persist(r);return this.lists()
+  }
+  if(op==='resource'){
+   check((admin||c.role==='teacher')&&r.ended&&r.logs.some(x=>x.role==='teacher'));
+   const url=new URL(line(m.url,1024));check(url.protocol==='https:'&&['mega.nz','drive.google.com'].includes(url.hostname)&&!url.username&&!url.password,'استخدم رابط MEGA أو Google Drive آمن');
+   r.recording=url.href;this.persist(r);return this.lists()
+  }
+  check(!r.ended&&now<r.end,'انتهت الحصة');
+  if(op==='end'&&admin)return this.finish(r,'أنهت الإدارة الحصة');
+  if(op==='extend'){
+   check(admin&&now>=r.start-early&&r.end-r.start<120*minute,'الحد الأقصى بعد التمديد ساعتان');
+   const end=r.end+15*minute;feasible([...this.rooms.values()].map(v=>v===r?{...r,end}:v));r.end=end;this.persist(r);this.broadcast(r);return this.lists()
+  }
+  check(now>=r.start-early,'الدخول متاح قبل الموعد بخمس دقائق');
+  if(op==='join'){
+   check(!c.room&&!this.clientsHasUid(c.uid),'أغلق الجلسة المفتوحة أولًا');
+   check(!r.blocked.includes(c.uid),'بانتظار رفع المنع من المعلّم أو الإدارة');
+   check(this.peers(r).length<4&&(!admin||!this.peers(r).some(x=>x.role==='admin')),'المقعد مشغول');
+   Object.assign(c,{room:r.id,live:false,hand:false,muted:false,videoOff:false,share:false,recording:false,consent:m.consent===true});
+   if(c.role!=='student')this.admit(c,r);
+   this.broadcast(r);return this.lists()
+  }
+  check(c.room===r.id);
+  if(op==='leave'){this.remove(c,r,'غادرت الحصة');this.persist(r);this.broadcast(r);return this.lists()}
+  check(c.live);
+  const host=c.role!=='student',target=this.peers(r).find(x=>x.uid===m.target);
+  if(op==='signal'){
+   check(target?.live&&target!==c&&JSON.stringify(m.data).length<62000);
+   const d=m.data;
+   check(['offer','answer'].includes(d?.type)&&typeof d.sdp==='string'||typeof d?.candidate==='string');
+   return target.send({type:'signal',from:c.uid,id:r.id,data:d})
+  }
+  if(op==='end'){check(host);return this.finish(r,'انتهت الحصة')}
+  if(op==='chat'){
+   check(r.chat.length<300,'تم بلوغ حد الرسائل');const body=line(m.text,500);
+   r.chat.push({name:c.name,body,at:now});this.persist(r);
+   for(const x of this.peers(r))if(x.live)x.send({type:'message',message:r.chat.at(-1)});return
+  }else if(op==='hand'){c.hand=!!m.on}
+  else if(op==='consent'){c.consent=m.on===true;if(!c.consent)this.stopRec(r)}
+  else if(op==='record'){
+   check(c.role==='teacher');check(!m.on||this.peers(r).every(x=>!x.live||x.consent),'التسجيل يحتاج موافقة كل الحاضرين');c.recording=!!m.on
+  }else if(op==='restore'){
+   check(host);r.blocked=r.blocked.filter(x=>x!==m.target);this.persist(r)
+  }else{
+   check(host&&target?.role==='student');
+   if(op==='admit'){check(!target.live);this.admit(target,r)}
+   else if(op==='kick'){r.blocked.push(target.uid);this.remove(target,r,'تم إخراجك من الحصة');this.persist(r)}
+   else if(op==='mute')target.muted=!!m.on;
+   else if(op==='camera')target.videoOff=!!m.on;
+   else if(op==='share')target.share=!!m.on;
+   else check(false)
+  }
+  this.broadcast(r);if(['admit','kick'].includes(op))this.lists()
+ }
+ clientsHasUid(uid){return [...this.clients].some(c=>c.room&&c.uid===uid)}
+}
