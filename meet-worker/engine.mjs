@@ -224,7 +224,7 @@ export class Hub{
    quizAction(r,c,m,now);this.persist(r);this.broadcast(r);return
   }
   if(op==='signal'){
-   if(!target?.live)return; // Drop late ICE messages after disconnect or before re-admission.
+   if(!target?.live&&r.logs.some(entry=>entry.uid===m.target&&entry.out))return; // Ignore late signals only for former participants.
    check(target?.live&&target!==c&&JSON.stringify(m.data).length<62000);
    const d=m.data;
    check(['offer','answer'].includes(d?.type)&&typeof d.sdp==='string'||typeof d?.candidate==='string');
