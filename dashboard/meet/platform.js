@@ -26,6 +26,7 @@ export async function openSocket(progress=()=>{}){
    AUTH_TEMP:'خدمة تسجيل الدخول غير متاحة مؤقتًا.',
    ADMIN_TEMP:'تعذّر التحقق من الصلاحيات مؤقتًا.'
   }[code]||'خدمة الدخول غير متاحة مؤقتًا.';
+  if(code==='PROFILE_LIMIT')throw Error('تعذّر التحقق من الحساب لأن قاعدة زاد المعرفة الأساسية حدّت من طلبات القراءة (429). جرّب لاحقًا من غير تكرار تحديث الصفحة.');
   if(attempt||code==='ROOM_LIMIT')throw Error(message+' حاول بعد شوية.');
   progress('تعذّر الاتصال مؤقتًا. بنحاول مرة تانية تلقائيًا…');
   await new Promise(resolve=>setTimeout(resolve,3500+Math.random()*2500))

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=meet09"></head>
+<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=meet10"></head>
 <body>
 <header><div class="brand"><img src="../../images/logo.png" alt=""> <div>زاد ميت<small>زاد المعرفة · الفصول المباشرة</small></div></div><nav><span id="state" role="status">جارٍ الاتصال</span><button id="theme">تبديل المظهر</button><a id="home" href="../../index.html">لوحتي</a></nav></header>
 <main>
@@ -21,7 +21,7 @@
 <section id="preview" class="card" hidden>
 <h2 id="previewName"></h2><video id="local" autoplay muted playsinline></video><meter id="level" aria-label="مستوى الميكروفون" min="0" max="80"></meter>
 <p>اختبر الصوت والكاميرا. الميكروفون والكاميرا مقفولين لحد ما تشغّلهم. تقدر تدخل للاستماع فقط.</p>
-<div class="tools"><button id="testMic">تشغيل الميكروفون</button><button type="button" id="testNoise">إلغاء الضوضاء</button><button id="testCam">تشغيل الكاميرا</button><select aria-label="جودة الإرسال" id="quality"><option value="360">توفير · 360p</option><option value="720">واضح · 720p</option><option value="0">صوت فقط</option></select></div>
+<div class="tools"><button id="preDevices" type="button">إعدادات الأجهزة</button><button id="testMic">تشغيل الميكروفون</button><button type="button" id="testNoise">إلغاء الضوضاء</button><button id="testCam">تشغيل الكاميرا</button><select aria-label="جودة الإرسال" id="quality"><option value="360">توفير · 360p</option><option value="720">واضح · 720p</option><option value="0">صوت فقط</option></select></div>
 <p>الشات جماعي. الإدارة تقدر تنضم باسمها وتراجع المحادثة وأوقات الحضور والتقييمات لمدة ٣٠ يوم. الاتصال المباشر قد يكشف عنوان الشبكة للمشاركين.</p>
 <p id="recordHelp" hidden>اضغط «بدء التسجيل». سيُحفظ صوت المشاركين والصورة على جهازك عند الإيقاف أو انتهاء الحصة. اترك الصفحة مفتوحة ووفّر مساحة كافية. صوت الجهاز أثناء مشاركة الشاشة غير مسجّل.</p><p><strong>تنبيه التسجيل</strong> • بالضغط على زر الدخول تسمح للمعلّم أو الإدارة بتسجيل صوتك وصورتك والشاشة المشتركة أثناء الحصة. يظهر مؤشر عند بدء التسجيل. يمكنك إغلاق الكاميرا والميكروفون أو الرجوع قبل الدخول.</p>
 <div class="tools"><button id="enter" class="primary">دخول والسماح بالتسجيل</button><button id="cancel">رجوع</button></div></section>
@@ -41,16 +41,7 @@
 <button id="meetPrefs" aria-haspopup="dialog">الإعدادات</button>
 <button id="end" hidden>إنهاء للجميع</button>
 </dialog>
-<dialog id="meetSettings" class="meetSheet" aria-labelledby="prefsTitle">
-<div class="sheetTitle"><span id="prefsTitle">إعدادات الحصة</span><button data-close aria-label="إغلاق">×</button></div>
-<label class="settingTitle">الصوت</label>
-<button type="button" id="noise">إلغاء الضوضاء</button>
-<label class="settingTitle" for="callQuality">جودة الكاميرا</label>
-<select id="callQuality"></select>
 
-<label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
-<button class="doneMeet" data-close>تم</button>
-</dialog>
 <div id="shareOptions" class="card" hidden>بث الشاشة بالكامل غير متاح حاليًا. اختار ملف لعرضه على السبورة مباشرة.
 <div class="tools"><button id="pickImage">صورة أو لقطة شاشة</button><button id="pickPdf">ملف PDF</button><button id="dismiss">إغلاق</button></div></div>
 <div id="pad" hidden class="card">
@@ -58,4 +49,19 @@
 <canvas id="paper" width="1280" height="900"></canvas></div></div>
 <aside class="card"><h3>المشاركون</h3><div id="people"></div><h3>المحادثة الجماعية</h3><small>محفوظة للإدارة لمدة ٣٠ يوم</small><div id="messages" role="log"></div><form id="chat"><input id="text" aria-label="رسالة للجميع" required maxlength="500" placeholder="اكتب للجميع"><button class="primary">إرسال</button></form></aside></div></section>
 <section id="downloads"></section>
-</main><script type="module" src="app.js?v=meet09"></script></body></html>
+<dialog id="meetSettings" class="meetSheet" aria-labelledby="prefsTitle">
+<div class="sheetTitle"><span id="prefsTitle">إعدادات الحصة</span><button data-close aria-label="إغلاق">×</button></div>
+<div class="deviceHint" id="deviceInfo" role="status"></div>
+<label class="settingTitle" for="micDevice">الميكروفون</label><select id="micDevice"></select>
+<label class="settingTitle" for="speakerDevice">السماعة</label><select id="speakerDevice"></select>
+<button id="moreSpeakers" hidden>اختيار سماعة أخرى</button>
+<label class="settingTitle" for="camDevice">الكاميرا</label><select id="camDevice"></select>
+<div class="deviceTools"><button id="refreshDevices">تحديث الأجهزة</button><button id="allowDevices" hidden>السماح بفحص المايك والكاميرا</button></div>
+<button type="button" id="noise">إلغاء الضوضاء</button>
+<label class="settingTitle" for="callQuality">جودة الكاميرا</label>
+<select id="callQuality"></select>
+
+<label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
+<button class="doneMeet" data-close>تم</button>
+</dialog>
+</main><script type="module" src="app.js?v=meet10"></script></body></html>

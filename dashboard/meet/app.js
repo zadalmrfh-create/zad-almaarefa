@@ -1,6 +1,6 @@
-import {openSocket,directory,remind,approved,approve,cancelReminders} from './platform.js';
+import {openSocket,directory,remind,approved,approve,cancelReminders} from './platform.js?v=meet10';
 import {weeks,local,overlap} from './time.mjs';
-import {media} from './media.js?v=meet08';
+import {media} from './media.js?v=meet10';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -47,6 +47,7 @@ function updateThemeButton(){
 }
 $('meetPrefs').onclick=()=>{qualityMenu.value=$('quality').value;updateThemeButton();prefs.showModal()};
 $('meetTheme').onclick=()=>{$('theme').click();updateThemeButton()};
+$('preDevices').onclick=()=>$('meetPrefs').click();
 qualityMenu.onchange=async()=>{
  $('quality').value=qualityMenu.value;qualityMenu.disabled=true;
  try{await $('quality').onchange()}finally{
@@ -81,7 +82,7 @@ function offerInstall(id){
  d.style.cssText='width:min(92vw,410px);padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 20px 90px #0004';
  const actions=el('div','','tools');
  const link=el('a','تحميل أو تحديث زاد ميت','link');
- link.href=new URL('./Zad-Meet-0.9.apk',import.meta.url).href;link.download='Zad-Meet-0.9.apk';
+ link.href=new URL('./Zad-Meet-0.10.apk',import.meta.url).href;link.download='Zad-Meet-0.10.apk';
  link.style.cssText='background:var(--accent);color:white;border-radius:12px;padding:10px 16px;text-decoration:none';
  const retry=button('فتح التطبيق',()=>{d.close();launchLesson(r)});
  const browser=button('الدخول من المتصفح',()=>{

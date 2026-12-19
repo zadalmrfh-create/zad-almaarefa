@@ -166,18 +166,109 @@ export function media($,send,note){
  }
  for(const b of buttons)b.onclick=()=>{enhanced=!enhanced;localStorage.setItem('zadNoise',enhanced?'on':'off');refreshNoise()};
  noiseLabels();
+ const dev=navigator.mediaDevices, nativeRoute=!!window.Zad?.audioRoutes;
+ const selected={audio:'',video:'',output:''};
+ const inputBox={audio:$('micDevice'),video:$('camDevice')},speaker=$('speakerDevice');
+ const message=s=>{$('deviceInfo').textContent=s};
+ const sinkSupported='setSinkId' in HTMLMediaElement.prototype;
+ let scan=0;
+ function fill(box,rows,id,title){
+  box.replaceChildren(new Option(title,''));
+  for(const r of rows)if(r.id&&r.id!=='default')box.add(new Option(r.label,r.id));
+  box.value=[...box.options].some(o=>o.value===id)?id:''
+ }
+ async function refreshDevices(){
+  const token=++scan;
+  try{
+   const list=await dev.enumerateDevices();
+   if(token!==scan)return;
+   const items=(kind,name)=>list.filter(d=>d.kind===kind&&d.deviceId).map((d,i)=>({id:d.deviceId,label:d.label||name+' '+(i+1)}));
+   const mics=items('audioinput','ميكروفون'),cams=items('videoinput','كاميرا');
+   const outs=nativeRoute?JSON.parse(Zad.audioRoutes()):items('audiooutput','سماعة');
+   if(nativeRoute&&cams.length<2)cams.push({id:'front',label:'الكاميرا الأمامية'},{id:'back',label:'الكاميرا الخلفية'});
+   if(nativeRoute)for(const o of outs)if(/بلوتوث|سلكية|USB/.test(o.label))mics.push({id:'pair:'+o.id,label:o.label+' (الصوت والمايك)'});
+   fill(inputBox.audio,mics,selected.audio,'الميكروفون التلقائي');
+   fill(inputBox.video,cams,selected.video,'الكاميرا التلقائية');
+   fill(speaker,outs,selected.output,'سماعة النظام');
+   speaker.disabled=!nativeRoute&&!sinkSupported;
+   $('allowDevices').hidden=list.some(d=>d.kind==='videoinput'&&d.label)&&list.some(d=>d.kind==='audioinput'&&d.label);
+   $('moreSpeakers').hidden=nativeRoute||!sinkSupported||typeof dev.selectAudioOutput!=='function';
+   if(selected.output&&!speaker.value){await route('');message('تم الرجوع لسماعة النظام بعد فصل الجهاز.')}
+  }catch{message('تعذّر عرض الأجهزة. راجع أذونات الصوت والكاميرا.')}
+ }
+ function deviceOptions(kind){
+  const id=selected[kind];
+  if(kind==='video'&&(id==='front'||id==='back'))return {facingMode:{exact:id==='back'?'environment':'user'}};
+  return id&&!id.startsWith('pair:')?{deviceId:{exact:id}}:{}
+ }
+ async function route(id){
+  if(nativeRoute){
+   if(!Zad.chooseRoute(id))throw Error();
+  }else{
+   if(!sinkSupported)throw Error();
+   const probe=new Audio();await probe.setSinkId(id);
+   await Promise.all([...tiles].filter(([uid])=>uid!==me?.uid).map(([,t])=>t.video.setSinkId(id)))
+  }
+  selected.output=id;
+  if(selected.audio.startsWith('pair:')&&selected.audio!=='pair:'+id){selected.audio='';inputBox.audio.value=''}
+ }
+ async function setSpeaker(id){
+  speaker.disabled=true;
+  try{await route(id);message('تم اختيار السماعة.');await refreshDevices()}
+  catch{try{await route(nativeRoute?'':selected.output)}catch{}speaker.value=selected.output;message('تعذّر اختيار السماعة. تأكد من اتصالها والسماح باستخدامها.')}
+  finally{speaker.disabled=false}
+ }
+ speaker.onchange=()=>setSpeaker(speaker.value);
+ $('moreSpeakers').onclick=async()=>{try{const d=await dev.selectAudioOutput();await setSpeaker(d.deviceId)}catch{message('لم يتم اختيار سماعة جديدة.')}};
+ $('allowDevices').onclick=async()=>{
+  let failed=false;
+  for(const k of ['audio','video']){
+   if(track(k)|| (k==='audio'?me?.muted:me?.videoOff))continue;
+   try{const temp=await dev.getUserMedia({[k]:true});temp.getTracks().forEach(t=>t.stop())}catch{failed=true}
+  }
+  await refreshDevices();message(failed?'بعض الأجهزة غير متاحة. راجع أذونات الجهاز.':'تم تحديث القائمة. لم يتم بث أي صوت أو صورة أثناء الفحص.')
+ };
+ $('refreshDevices').onclick=refreshDevices;
+ for(const k of ['audio','video']){
+  const box=inputBox[k];
+  box.onchange=async()=>{
+   const prev=selected[k],next=box.value,gen=generation;box.disabled=true;
+   try{
+    if(next.startsWith('pair:')){await route(next.slice(5));speaker.value=selected.output}
+    else if(prev.startsWith('pair:')){await route('');speaker.value=''}
+    selected[k]=next;
+    if(!track(k)){message('هيتم استخدام اختيارك عند التشغيل.');return}
+    await toggle(k);
+    if(gen!==generation)return;
+    await toggle(k);
+    if(!track(k)){
+     selected[k]=prev;box.value=prev;
+     if(gen===generation&&!track(k))await toggle(k);
+     message('تعذّر التبديل. راجع الجهاز والإذن.');return
+    }
+    message('تم تبديل الجهاز.')
+   }catch{box.value=prev;selected[k]=prev;message('تعذّر تبديل الجهاز.')}
+   finally{box.disabled=false}
+  }
+ }
+ window.zadDevicesChanged=()=>{if($('meetSettings').open)refreshDevices()};
+ dev?.addEventListener?.('devicechange',window.zadDevicesChanged);
+ $('meetPrefs').addEventListener('click',()=>{
+  message(nativeRoute?'بعض سماعات الهاتف تستخدم الميكروفون والسماعة معًا.':sinkSupported?'اختار جهازك، والتغيير بيتطبّق فورًا.':'المتصفح يستخدم سماعة النظام. غيّرها من إعدادات الجهاز.');
+  refreshDevices()
+ });
  async function toggle(kind){
-  if(kind==='audio'&&me?.muted||kind==='video'&&(me?.videoOff||!+$('quality').value))return;
   const prev=track(kind);if(prev){if(kind==='audio')stopInput();else{prev.stop();local.removeTrack(prev)}update();return}
+  if(kind==='audio'&&me?.muted||kind==='video'&&(me?.videoOff||!+$('quality').value))return;
   const gen=generation;
   try{
    const h=+$('quality').value;
-   const stream=await navigator.mediaDevices.getUserMedia(kind==='audio'?{audio:{echoCancellation:true,noiseSuppression:enhanced,autoGainControl:true}}:{video:{height:{ideal:h,max:h},frameRate:{ideal:18,max:24}}});
+   const stream=await navigator.mediaDevices.getUserMedia(kind==='audio'?{audio:{...deviceOptions(kind),echoCancellation:true,noiseSuppression:enhanced,autoGainControl:true}}:{video:{...deviceOptions(kind),height:{ideal:h,max:h},frameRate:{ideal:18,max:24}}});
    const t=stream.getTracks()[0];
    if(gen!==generation||track(kind)||(kind==='audio'?me?.muted:me?.videoOff)){t.stop();return}
-   local.addTrack(t);t.onended=update;
+   local.addTrack(t);t.onended=()=>{local.removeTrack(t);selected.video='';update();window.zadDevicesChanged?.()};
    if(kind==='audio'){
-    micInput=t;t.onended=()=>{if(micInput===t){stopInput();update()}};refreshNoise();
+    micInput=t;t.onended=()=>{if(micInput===t){selected.audio='';stopInput();update();window.zadDevicesChanged?.()}};refreshNoise();
     const ac=ctx(),an=ac.createAnalyser(),buf=new Uint8Array(256);ac.createMediaStreamSource(stream).connect(an);
     clearInterval(levelTimer);levelTimer=setInterval(()=>{an.getByteTimeDomainData(buf);$('level').value=Math.max(...buf)-128},140)
    }
@@ -263,6 +354,7 @@ export function media($,send,note){
    if(!tiles.has(x.uid)){
     if(x.uid!==me.uid)peer(x.uid);
     const el=document.createElement('figure'),video=document.createElement('video'),label=document.createElement('figcaption');
+    if(x.uid!==me.uid&&!nativeRoute&&selected.output&&sinkSupported)video.setSinkId(selected.output).catch(()=>note('تعذّر استخدام السماعة المختارة.'));
     video.muted=x.uid===me.uid;video.playsInline=true;video.autoplay=true;video.srcObject=streamFor(x.uid);
     el.append(video,label);$('tiles').append(el);tiles.set(x.uid,{el,video,label});video.play().catch(()=>{});
     sizeControls(el,video,label,x.uid!==me.uid);
@@ -348,6 +440,8 @@ export function media($,send,note){
   else if(on&&!recorder)try{startRecording()}catch{note('التسجيل غير مدعوم في المتصفح الحالي');send('record',{on:false})}
  }
  function close(){
+  if(nativeRoute&&selected.output){Zad.chooseRoute('');selected.output='';if(selected.audio.startsWith('pair:'))selected.audio=''}
+ 
   generation++;record(false);clearInterval(levelTimer);me=null;peers.forEach(x=>x.pc.close());peers.clear();tiles.clear();$('tiles').replaceChildren();
   $('shareOptions').hidden=true;stopInput();unshare();clearBoard();local.getTracks().forEach(t=>t.stop());local=new MediaStream();$('local').srcObject=null;
   audio?.close();audio=null;loader=null;$('level').value=0
