@@ -9,7 +9,7 @@ function fixture(){
  const pc={signalingState:'stable',connectionState:'connected',getStats:async()=>[{type:'candidate-pair',nominated:true,state:'succeeded',currentRoundTripTime:rtt}],createOffer:async o=>{assert.ok(o.iceRestart);offers++;return {}},setLocalDescription:async()=>{},localDescription:{toJSON:()=>({})}};
  const p={pc,video:sender,queue:Promise.resolve()},peers=new Map([['b',p]]);
  const controls={saveData:{},linkStatus:{},quality:{value:'720'}};
- const run=Function('$','document','me','peers','tiles','track','display','send','navigator','localStorage',code.slice(code.indexOf(' const saver='),code.indexOf(' function peer(uid)'))+';return scanLinks')(k=>controls[k],{addEventListener(){}},{uid:'a'},peers,new Map(),()=>source,null,()=>signals++,{},{getItem(){},setItem(){}});
+ const run=Function('fault','$','document','me','peers','tiles','track','display','send','navigator','localStorage',code.slice(code.indexOf(' const saver='),code.indexOf(' function peer(uid)'))+';return scanLinks')(()=>{},k=>controls[k],{addEventListener(){}},{uid:'a'},peers,new Map(),()=>source,null,()=>signals++,{},{getItem(){},setItem(){}});
  return {p,controls,async samples(n,t){rtt=t;while(n--)await run();await p.queue;return {options,offers,signals,settings}}}
 }
 test('brief spike, lower bitrate, audio only, stable recovery',async()=>{
