@@ -96,3 +96,11 @@ body.night .meetSheet #end{color:#ffaaa4}
 #calendarNav label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#calendarDate{width:auto}
 @media(max-width:1000px){.calendarDays{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.calendarDays{grid-template-columns:1fr}.calendarDay{padding:12px}.calendarLesson{grid-template-columns:1fr auto;align-items:center;gap:8px}.calendarLesson strong{grid-row:1;grid-column:1}.calendarLesson small{grid-column:1}.calendarStatus{grid-column:2;grid-row:1}.calendarTools{grid-column:2;grid-row:2 / span 2;min-width:100px}}
+
+/* A single navigation group keeps the chat entry fully visible on narrow displays. */
+.meetNav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-block:0 14px;align-items:stretch}
+.meetNav>button,.meetNav>#platformChat{width:100%;min-width:0;max-width:100%;margin:0}
+.meetNav>button{white-space:normal;overflow-wrap:anywhere}
+#platformChat{display:flex;align-items:stretch}
+#platformChat .zc-launch{position:static!important;inset:auto!important;transform:none!important;box-shadow:none;width:100%;max-width:100%;min-width:0;height:100%;border-radius:11px!important;white-space:normal}
+@media(max-width:690px){.meetNav{grid-template-columns:repeat(2,minmax(0,1fr))}.meetNav>button,#platformChat .zc-launch{padding:10px 7px!important;font-size:14px;min-height:46px}}
