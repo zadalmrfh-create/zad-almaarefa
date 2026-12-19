@@ -1,6 +1,6 @@
-import {openSocket,directory,admin,approved,approve} from './platform.js?v=quiz16';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=record18';
 import {weeks,local,overlap} from './time.mjs';
-import {media} from './media.js?v=diag14';
+import {media} from './media.js?v=record18';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -61,8 +61,18 @@ const names={student:'طالب',teacher:'معلّم',admin:'إدارة'};
 let socket,uid,role,offset=0,rows=[],active='',past=false,users=[],self,recording=false,closeTime,reportId='',timer,ping;
 const now=()=>Date.now()+offset;
 function send(op,data={}){
- if(socket?.readyState!==1){note('الاتصال غير متاح حاليًا');return}
- socket.send(JSON.stringify({op,id:active,...data}))
+ const ws=socket;
+ if(ws?.readyState===1&&authenticated&&Date.now()-lastReply<35000){
+  try{ws.send(JSON.stringify({op,id:active,...data}));return true}catch{}
+ }
+ if(op==='join'&&joining&&active){
+  resumeRoom={id:active,uid,role};
+  joining=false;av.close();view('wait');
+  note('جارٍ استعادة الاتصال لدخول الحصة…');
+ }else if(op!=='ping'&&op!=='signal')note('جارٍ استعادة الاتصال. أعد المحاولة بعد الاتصال.');
+ if(ws&&(ws.readyState>=2||Date.now()-lastReply>=35000||authenticated))lost(ws);
+ else if(!ws&&!connecting&&!stopped){clearTimeout(retryTimer);start()}
+ return false
 }
 const faults={
  script:['خطأ في التطبيق','حدّث الصفحة أو التطبيق. لو تكرر الخطأ، بلّغ الإدارة برمز العطل.'],
@@ -83,7 +93,7 @@ const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
 try{
- historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-14','web-16','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
+ historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-14','web-16','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
  persistErrors();
  opt.checked=localStorage.getItem(shareKey)==='yes'
 }catch{}
@@ -108,7 +118,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
- const client=window.Zad?'android-0.16':'web-16';
+ const client=window.Zad?'android-0.18':'web-18';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
  historyRows=historyRows.filter(x=>x.time>Date.now()-604800000).slice(0,30);
@@ -403,7 +413,7 @@ function received({data}){
  }else if(m.type==='cancelReminders'){
   note('تم إلغاء الموعد. افتح لوحة الإدارة لتحديث تذكيرات المنصة.')
  }else if(m.type==='list'){
-  if(attempts)note('');attempts=0;rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
+  if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts)note('');attempts=0;rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
   $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('members',role==='admin');show('adminDiagnostics',role==='admin');if(role!=='admin')$('adminFeed').replaceChildren();flushErrors();render();handleFallback();
   resume();
   if(reportId&&!rows.some(r=>r.id===reportId)){show('report',false);reportId=''}
@@ -419,12 +429,12 @@ function received({data}){
 }
 window.addEventListener('beforeunload',e=>{if(recording){e.preventDefault();e.returnValue=''}});
 let retryCount=0;
-let stopped=false,connecting=false,retryTimer,attempts=0,resumeRoom=null,lastReply,joining=false;
+let authenticated=false,stopped=false,connecting=false,retryTimer,attempts=0,resumeRoom=null,lastReply,joining=false;
 function lost(ws,code){
  if(ws!==socket||stopped)return;
- socket=null;transmitting=false;if(code!==1008)fault("socket");clearInterval(timer);clearInterval(ping);
+ authenticated=false;socket=null;transmitting=false;if(code!==1008)fault("socket");clearInterval(timer);clearInterval(ping);
  try{ws.close()}catch{}
- if(active&&(self||joining||!$('wait').hidden)){
+ if(!resumeRoom&&active&&(self||joining||!$('wait').hidden)){
   resumeRoom={id:active,uid,role};
   av.close();recording=false;self=null;closeTime=0;view('wait')
  }
@@ -444,8 +454,14 @@ function resume(){
  const r=resumeRoom;if(!r)return;
  resumeRoom=null;
  if(active!==r.id||uid!==r.uid||role!==r.role||!rows.some(x=>x.id===active&&!x.ended&&x.end>now()))return exit('لم يعد الدخول للحصة متاحًا');
- joining=true;send('join',{consent:true});note('تم استعادة الاتصال. افتح الميكروفون والكاميرا عند الحاجة.')
+ joining=true;if(send('join',{consent:true}))note('تم استعادة الاتصال. افتح الميكروفون والكاميرا عند الحاجة.')
 }
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&socket&&!stopped){
+  if(socket.readyState>=2||Date.now()-lastReply>=35000)lost(socket);
+  else if(authenticated)send('ping')
+ }
+});
 window.addEventListener('online',()=>{if(!socket&&!connecting&&!stopped){clearTimeout(retryTimer);start()}});
 window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(retryTimer);clearInterval(timer);clearInterval(ping);av.close();socket?.close()});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
@@ -465,7 +481,7 @@ async function start(){
    if(Date.now()-lastReply>35000)return lost(ws);
    tick();if(!active&&!past&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()
   },1000);
-  ping=setInterval(()=>{if(ws.readyState===1){send('ping');flushErrors()}},12000)
+  ping=setInterval(()=>{if(authenticated&&ws.readyState===1){send('ping');flushErrors()}},12000)
  }catch(e){
   if(stopped)return;
   if(e instanceof TypeError)fault('socket');

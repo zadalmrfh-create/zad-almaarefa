@@ -513,11 +513,11 @@ export function media($,send,note,fault=()=>{}){
    audioFrame()
   }
   draw();
-  for(const mimeType of ['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm','video/mp4']){
+  for(const mimeType of ['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm']){
    if(!MediaRecorder.isTypeSupported(mimeType))continue;
    try{
     rec=new MediaRecorder(out,{mimeType,videoBitsPerSecond:1300000,audioBitsPerSecond:128000});
-    rec.start();break
+    rec.start(4000);break
    }catch{rec=null}
   }
   function cleanup(){
@@ -529,12 +529,35 @@ export function media($,send,note,fault=()=>{}){
   rec.onstop=()=>{
    cleanup();
    if(!chunks.length)return note('لم ينتج ملف تسجيل. راجع أذونات الجهاز.');
-   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType}));
-   link.download=name+(rec.mimeType.includes('mp4')?'.mp4':'.webm');link.textContent='تحميل التسجيل مجددًا • '+link.download;
-   const preview=document.createElement('video'),status=document.createElement('p');
-   status.textContent=heard?'راجع صوت التسجيل قبل إرساله.':'لم يُرصد صوت واضح. راجع التسجيل قبل إرساله.';
-   preview.src=link.href;preview.controls=true;preview.playsInline=true;preview.preload='metadata';preview.style.cssText='display:block;max-width:100%;width:380px';
-   $('downloads').append(link,status,preview);link.click()
+   const original=new Blob(chunks,{type:rec.mimeType});chunks.length=0;
+   const link=document.createElement('a'),preview=document.createElement('video'),status=document.createElement('p'),retry=document.createElement('button');
+   const ext=original.type.includes('mp4')?'mp4':'webm';
+   function offer(blob,kind,label){
+    if(link.href)URL.revokeObjectURL(link.href);
+    link.href=URL.createObjectURL(blob);link.download=name+'.'+kind;
+    link.textContent=label+' • '+(blob.size/1048576).toFixed(1)+' MB';
+    preview.src=link.href;
+    
+   }
+   preview.controls=true;preview.playsInline=true;preview.preload='metadata';preview.style.cssText='display:block;max-width:100%;width:380px';
+   const sound=document.createElement('p');sound.textContent=heard?'راجع الصوت قبل المشاركة.':'لم يُرصد صوت واضح. راجع الميكروفونات والتسجيل قبل إرساله.';
+   offer(original,ext,'حفظ الأصل '+ext);
+   retry.textContent='تجهيز MP4 لواتساب';
+   $('downloads').append(link,status,retry,sound,preview);
+   async function prepare(){
+    retry.hidden=true;status.textContent='جارٍ تجهيز MP4 على جهازك. اترك الصفحة مفتوحة…';
+    try{
+     const result=await portableMP4(original,n=>status.textContent='تجهيز MP4 • '+n+'%');
+     offer(result,'mp4','حفظ MP4 لواتساب');status.textContent='تم تجهيز MP4 • H.264 + AAC';
+     retry.onclick=null;link.click()
+    }catch{
+     retry.hidden=false;status.textContent='تعذّر التحويل. احفظ الأصل أو أعد المحاولة بعد التأكد من الإنترنت والمساحة.';
+     link.click()
+    }
+   }
+   retry.onclick=prepare;
+   if(original.size>384*1048576){status.textContent='تسجيل كبير. احفظ الأصل أولًا، فالتحويل يحتاج ذاكرة إضافية.';link.click()}
+   else prepare()
   };
   $('sound').hidden=false;timer=setInterval(()=>{if(recorder===rec)draw()},67);recorder=rec
  }
@@ -553,3 +576,47 @@ export function media($,send,note,fault=()=>{}){
  return {signal,sync,record,close,prepare(){close();$('local').srcObject=local;labels()},resume(){ctx();tiles.forEach(x=>x.video.play().catch(()=>{}))}}
 }
 
+
+// Download only the pinned converter. No media is sent to a server.
+async function portableMP4(original,progress){
+ const base='https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.';
+ const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),90000);
+ async function asset(ext,hash){
+  const res=await fetch(base+ext,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal,cache:'force-cache',integrity:'sha256-'+hash});
+  if(!res.ok)throw Error('converter');
+  const bytes=await res.arrayBuffer();
+  if(btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))))!==hash)throw Error('integrity');
+  return bytes
+ }
+ let js,wasm;
+ try{[js,wasm]=await Promise.all([asset('js','smarW5UlVYgd1jEGY5hplKGCrLK3/yXPEKJfejesKyE='),asset('wasm','n1eUelvVMNjwDFs/LLKjSS+qfl2CMxU0LWqGVtCmt7c=')])}finally{clearTimeout(deadline)}
+ async function convert({data:{original,wasm}}){
+  try{
+   const ff=await createFFmpegCore({wasmBinary:wasm,locateFile:p=>p});
+   ff.setProgress(({progress})=>postMessage({progress}));
+   ff.FS.mkdir('/files');
+   ff.FS.mount(ff.FS.filesystems.WORKERFS,{blobs:[{name:'input',data:original}]},'/files');
+   const native=/^video\/mp4.*avc1.*mp4a/i.test(original.type);
+   const args=native?['-c','copy']:['-c:v','libx264','-preset','ultrafast','-profile:v','baseline','-pix_fmt','yuv420p','-crf','24','-maxrate','1500k','-bufsize','3000k','-c:a','aac','-ar','48000','-ac','2','-b:a','128k'];
+   if(ff.exec('-i','/files/input','-map','0:v:0','-map','0:a:0',...args,'-movflags','+faststart','out.mp4')!==0)throw Error();
+   const bytes=ff.FS.readFile('out.mp4');
+   postMessage({bytes},[bytes.buffer])
+  }catch{postMessage({failed:true})}
+ }
+ const url=URL.createObjectURL(new Blob([js,'\n;self.onmessage=',convert.toString()],{type:'text/javascript'}));
+ let worker,timeout;
+ try{
+  worker=new Worker(url);
+  return await new Promise((resolve,reject)=>{
+   const reset=()=>{clearTimeout(timeout);timeout=setTimeout(reject,180000)};
+   reset();worker.onerror=reject;
+   worker.onmessage=({data:d})=>{
+    reset();
+    if(d.failed)return reject();
+    if(d.bytes)return resolve(new Blob([d.bytes],{type:'video/mp4'}));
+    if(Number.isFinite(d.progress))progress(Math.min(99,Math.max(0,Math.round(d.progress*100))))
+   };
+   worker.postMessage({original,wasm},[wasm])
+  })
+ }finally{clearTimeout(timeout);worker?.terminate();URL.revokeObjectURL(url)}
+}

@@ -11,7 +11,8 @@ export async function openSocket(progress=()=>{}){
   sameUser();
   const token=await u.getIdToken();
   sameUser();
-  res=await fetch(endpoint+'/ticket',{method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',cache:'no-store'});
+  const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),15000);
+  try{res=await fetch(endpoint+'/ticket',{method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',cache:'no-store',signal:controller.signal})}finally{clearTimeout(deadline)}
   sameUser();
   if(res.status===403){
    const code=(await res.json().catch(()=>null))?.code;
