@@ -6,7 +6,7 @@ export function media($,send,note){
  const streamFor=id=>id===me?.uid?local:peers.get(id)?.stream;
  const track=kind=>local.getTracks().find(t=>t.kind===kind&&t.readyState==='live')||null;
  function ctx(){if(!audio)audio=new AudioContext();audio.resume().catch(()=>{});return audio}
- let stopMix=null;
+ let stopMix=null,sharedFrame=null;
  function sizeControls(el,video,label,remote){
   const pane=document.createElement('div'),bar=document.createElement('div');
   pane.className='viewPane';bar.className='viewBar';
@@ -85,7 +85,8 @@ export function media($,send,note){
   const result=output.captureStream(15).getVideoTracks()[0];
   const timer=setInterval(draw,67);
   if(screen!==source)source.onended=unshare;
-  stopMix=()=>{clearInterval(timer);camera.srcObject=null;if(screen!==source){source.onended=null;source.stop();screen.srcObject=null}};
+  sharedFrame=output;
+  stopMix=()=>{sharedFrame=null;clearInterval(timer);camera.srcObject=null;if(screen!==source){source.onended=null;source.stop();screen.srcObject=null}};
   result.contentHint='detail';return result
  }
  function labels(){
@@ -102,7 +103,14 @@ export function media($,send,note){
    p.video?.replaceTrack(video).catch(()=>note('تعذّر تغيير مصدر الصورة'));
    p.audio?.replaceTrack(track('audio')).catch(()=>note('تعذّر تغيير مصدر الصوت'))
   }
-  if(me&&tiles.has(me.uid)){const v=tiles.get(me.uid).video;if(display?v.srcObject?.getVideoTracks()[0]!==display:v.srcObject!==local)v.srcObject=display?new MediaStream([display]):local;v.play().catch(()=>{})}
+  if(me&&tiles.has(me.uid)){
+   const v=tiles.get(me.uid).video;
+   // Keep the captured desktop out of its own preview. The board is independent.
+   const board=mode==='board'&&display;
+   if(board?v.srcObject?.getVideoTracks()[0]!==board:v.srcObject!==local)
+    v.srcObject=board?new MediaStream([board]):local;
+   v.play().catch(()=>{})
+  }
   labels()
  }
  async function toggle(kind){
@@ -247,7 +255,9 @@ export function media($,send,note){
     const main=focus===id,solo=views.length===1;
     const w=solo?1280:focus?(main?980:300):640,h=solo?720:focus?(main?720:240):360;
     const x=focus?(main?0:980):(i%2)*640,y=focus?(main?0:side++*240):Math.floor(i/2)*360;
-    const v=t.video;if(v.videoWidth&&v.readyState>=2){const s=Math.min(w/v.videoWidth,(h-34)/v.videoHeight);g.drawImage(v,x+(w-v.videoWidth*s)/2,y,v.videoWidth*s,v.videoHeight*s)}
+    const frame=id===me.uid&&mode==='screen'?sharedFrame:null;
+    const v=frame||t.video,vw=frame?frame.width:v.videoWidth,vh=frame?frame.height:v.videoHeight;
+    if(vw&&vh&&(frame||v.readyState>=2)){const scale=Math.min(w/vw,(h-34)/vh);g.drawImage(v,x+(w-vw*scale)/2,y,vw*scale,vh*scale)}
     g.font='20px sans-serif';g.fillStyle='white';g.fillText(t.label.textContent,x+14,y+h-10,w-28)
    }
    audioFrame()
