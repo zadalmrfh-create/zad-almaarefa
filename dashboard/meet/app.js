@@ -180,9 +180,14 @@ window.addEventListener('beforeunload',e=>{if(recording){e.preventDefault();e.re
 window.addEventListener('pagehide',()=>{av.close();socket?.close()});
 async function start(){
  try{
-  socket=await openSocket();socket.onmessage=received;
+  $('cards').replaceChildren();note('');$('state').textContent='جارٍ الاتصال';
+  socket=await openSocket(note);note('');socket.onmessage=received;
   socket.onopen=()=>{timer=setInterval(()=>{tick();if(!active&&!past&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()},1000);ping=setInterval(()=>send('ping'),24000)};
   socket.onclose=()=>{clearInterval(timer);clearInterval(ping);exit('انقطع الاتصال. أعد تحميل الصفحة للدخول مجددًا.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));show('new',false)}
- }catch(e){$('state').textContent='غير متصل';note(e.message)}
+ }catch(e){
+  $('state').textContent='غير متصل';note(e.message);
+  const retry=button('إعادة المحاولة',start);retry.disabled=true;
+  $('cards').replaceChildren(retry);setTimeout(()=>retry.disabled=false,5000)
+ }
 }
 start()

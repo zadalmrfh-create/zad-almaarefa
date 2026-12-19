@@ -16,7 +16,16 @@ async function identify(request,env){
  const base='https://firestore.googleapis.com/v1/projects/zad-elmarefa/databases/(default)/documents/';
  const read=async col=>{const res=await fetch(base+col+'/'+u.localId,{headers:{Authorization:'Bearer '+token}});if(res.status===404)return null;if(!res.ok)throw Error('firestore_'+col+'_'+res.status);return (await res.json()).fields||{}};
  const profile=await read('users'),role=profile?.role?.stringValue,status=profile?.status?.stringValue;
- const admin=role==='admin'||!!(await read('admins'));
+ let admin=role==='admin';
+ if(!admin){
+  try{admin=!!(await read('admins'))}
+  catch(e){
+   // Only issue the active profile role, never elevate on a failed lookup.
+   if(status!=='active'||!['student','teacher'].includes(role)||!/^firestore_admins_(429|5[0-9]{2})$/.test(e.message))throw e;
+   console.warn('MEET_PROFILE_ONLY',e.message);
+   return {uid,role,name:(profile.fullName?.stringValue||profile.name?.stringValue||u.displayName||'مشارك').slice(0,90)}
+  }
+ }
  if(!admin&&status&&status!=='active')throw Error('inactive_profile');
  if(!admin&&(!['student','teacher'].includes(role)||status!=='active'))throw Error('role_or_status_rejected');
  const user={uid:u.localId,role:admin?'admin':role,name:(profile?.fullName?.stringValue||profile?.name?.stringValue||u.displayName||(admin?'الإدارة':'مشارك')).slice(0,90)}
@@ -36,7 +45,9 @@ export default {
     const t=await hub.fetch('https://internal/ticket',{method:'POST',body:JSON.stringify(user)});
     return new Response(t.body,{headers,status:t.status})
    }catch(e){const reason=e instanceof Error?e.message:'';console.warn('MEET_AUTH_REJECT',/^(token_or_config|identity_lookup_\d{3}|invalid_or_disabled_account|firestore_(users|admins)_\d{3}|inactive_profile|role_or_status_rejected)$/.test(reason)?reason:'unexpected');const busy=/^(firestore_(users|admins)|identity_lookup)_(429|5\d\d)$/.test(reason);
-    return new Response(null,{status:busy?503:403,headers})}
+    if(!busy)return new Response(null,{status:403,headers});
+    const code=reason.startsWith('identity')?'AUTH':reason.includes('_admins_')?'ADMIN':'PROFILE';
+    return Response.json({code:code+(reason.endsWith('_429')?'_LIMIT':'_TEMP')},{status:503,headers})}
   }
   if(url.pathname==='/ws'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket')return hub.fetch(req);
   return new Response(null,{status:404,headers})

@@ -33,3 +33,25 @@ test('Meet mirrors only fresh grants and checks identity on every ticket',async 
  doc=undefined;status='pending';assert.equal(await ticket(),403);
  env.MEET_SERVICE_ACCOUNT='bad';status='active';assert.equal(await ticket(),200)
 });
+test('admin read throttling preserves only a verified active profile',async t=>{
+ let role='student',status='active',issued;
+ const env={SITE_ORIGIN:'https://example.org',FIREBASE_WEB_KEY:'demo',MEET:{idFromName:()=>0,get:()=>({fetch:async(_,o)=>{issued=JSON.parse(o.body);return Response.json({ticket:'test'})}})}};
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('identitytoolkit.'))return Response.json({users:[{localId:'abc'}]});
+  if(url.includes('/admins/'))return new Response(null,{status:429});
+  return Response.json({fields:{role:{stringValue:role},status:{stringValue:status}}})
+ });
+ const ticket=()=>worker.fetch(new Request('https://example.org/ticket',{method:'POST',headers:{Origin:env.SITE_ORIGIN,Authorization:'Bearer dummy'}}),env);
+ for(role of ['student','teacher']){assert.equal((await ticket()).status,200);assert.equal(issued.role,role)}
+ status='pending';const res=await ticket();assert.equal(res.status,503);assert.equal((await res.json()).code,'ADMIN_LIMIT')
+});
+test('ticket retries once for temporary errors and never repeats denials',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const source=readFileSync('dashboard/meet/platform.js','utf8').split('export async function openSocket')[1].split('export async function directory')[0];
+ let codes=[],calls=0;
+ const open=Function('auth','endpoint','fetch','setTimeout','WebSocket','onAuthStateChanged','return async function openSocket'+source)(
+  {authStateReady:async()=>{},currentUser:{uid:'abc',getIdToken:async()=>'dummy'}},'https://example.org',async()=>{calls++;return Response.json({code:'PROFILE_LIMIT',ticket:'ok'},{status:codes.shift()})},fn=>fn(),class{addEventListener(){}},()=>()=>{});
+ codes=[503,200];await open();assert.equal(calls,2);
+ calls=0;codes=[503,503];await assert.rejects(open(),/قاعدة بيانات/);assert.equal(calls,2);
+ for(const code of [403,429]){calls=0;codes=[code];await assert.rejects(open());assert.equal(calls,1)}
+});
