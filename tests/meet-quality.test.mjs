@@ -1,8 +1,10 @@
-import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {readFileSync,existsSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 for(const dir of ['dashboard/meet','plus8/assets','plus10/assets'])test(dir+' voice interval metrics and history',()=>{
- const text=readFileSync(dir+'/media.js','utf8');
+ const apk='Zad-Meet-Plus'+dir.split('/')[0].slice(4)+'-0.24.apk';
+ const text=dir==='dashboard/meet'||(!existsSync('dashboard/meet/'+apk)&&!existsSync(apk))?readFileSync(dir+'/media.js','utf8'):execFileSync('unzip',['-p',existsSync('dashboard/meet/'+apk)?'dashboard/meet/'+apk:apk,'assets/media.js'],{encoding:'utf8'});
  const run=Function(text.slice(text.indexOf(' function voiceStats('),text.indexOf(' function qualityPanel('))+';return voiceStats')();
  const p={},sample=(n,l,id='x')=>{run(p,[{type:'inbound-rtp',kind:'audio',id,packetsReceived:n,packetsLost:l,jitter:.012,jitterBufferDelay:n*.03,jitterBufferEmittedCount:n},{type:'remote-inbound-rtp',kind:'audio',fractionLost:.02,roundTripTime:.15}]);return p.voiceHistory.at(-1)};
  assert.equal(sample(100,1).loss,undefined);
