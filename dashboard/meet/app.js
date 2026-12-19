@@ -1,6 +1,6 @@
 import {openSocket,directory,admin,approved,approve} from './platform.js?v=meet11';
 import {weeks,local,overlap} from './time.mjs';
-import {media} from './media.js?v=meet11';
+import {media} from './media.js?v=stable1';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -61,11 +61,12 @@ const names={student:'طالب',teacher:'معلّم',admin:'إدارة'};
 let socket,uid,role,offset=0,rows=[],active='',past=false,users=[],self,recording=false,closeTime,reportId='',timer,ping;
 const now=()=>Date.now()+offset;
 function send(op,data={}){
- if(socket?.readyState!==1){note('انقطع الاتصال، أعد تحميل الصفحة');return}
+ if(socket?.readyState!==1){note('الاتصال غير متاح حاليًا');return}
  socket.send(JSON.stringify({op,id:active,...data}))
 }
 const av=media($,send,note);
 function exit(why){
+ resumeRoom=null;joining=false;
  const id=active;active='';closeTime=0;self=null;recording=false;av.close();view('lobby');note(why);
  $('messages').replaceChildren();$('people').replaceChildren();$('text').value='';$('enter').disabled=false;
  if(role==='student'&&rows.find(r=>r.id===id)?.attended&&why.includes('انته')){past=true}
@@ -112,13 +113,14 @@ function launchLesson(r){
  try{location.assign(intent)}catch{offerInstall(r.id)}
 }
 function join(r){
+ retryCount=0;
  note('');active=r.id;$('topic').textContent=$('previewName').textContent=r.title+' • '+r.teacher;
  $('enter').disabled=false;
  view('preview');show('recordHelp',role!=='student');av.prepare()
 }
-$('enter').onclick=()=>{av.resume();$('enter').disabled=true;send('join',{consent:true})};
+$('enter').onclick=()=>{av.resume();$('enter').disabled=true;joining=true;send('join',{consent:true})};
 $('cancel').onclick=()=>exit('');
-$('withdraw').onclick=$('leave').onclick=()=>send('leave');
+$('withdraw').onclick=$('leave').onclick=()=>{if(resumeRoom||socket?.readyState!==1)return exit('غادرت الحصة');send('leave')};
 $('end').onclick=()=>{if(confirm('إنهاء الحصة لكل المشاركين وتنزيل أي تسجيل جارٍ؟'))send('end')};
 $('hand').onclick=()=>send('hand',{on:!self.hand});
 $('record').onclick=()=>{av.resume();send('record',{on:!recording})};
@@ -129,6 +131,7 @@ $('home').onclick=e=>{if(active){e.preventDefault();note('غادر الحصة ق
 $('next').onclick=()=>{past=false;render()};$('past').onclick=()=>{past=true;render()};
 function message(m){const node=el('div');node.append(el('b',m.name+' • '),document.createTextNode(m.body));$('messages').append(node);$('messages').scrollTop=$('messages').scrollHeight}
 function room(m){
+ retryCount=0;joining=false;
  if(m.id!==active)return;
  view('call');self=m.members.find(x=>x.uid===uid);closeTime=m.end;
  const mine=m.rec&&(m.recorder?m.recorder===uid:role==='teacher');
@@ -272,8 +275,9 @@ function received({data}){
  }else if(m.type==='cancelReminders'){
   note('تم إلغاء الموعد. افتح لوحة الإدارة لتحديث تذكيرات المنصة.')
  }else if(m.type==='list'){
-  rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
+  if(attempts)note('');attempts=0;rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
   $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('members',role==='admin');render();handleFallback();
+  resume();
   if(reportId&&!rows.some(r=>r.id===reportId)){show('report',false);reportId=''}
  }else if(m.type==='scheduled'){
   $('save').disabled=false;show('schedule',false);note('تم حفظ المواعيد');
@@ -283,20 +287,64 @@ function received({data}){
  else if(m.type==='signal'&&m.id===active)av.signal(m);
  else if(m.type==='message')message(m.message);
  else if(m.type==='left'){exit(m.why);if(role==='student'&&m.why.includes('انته'))past=true}
- else if(m.type==='error'){note(m.message);$('save').disabled=false;$('enter').disabled=false;if(!self&&active&&!$('preview').hidden)exit(m.message)}
+ else if(m.type==='error'){if(joining&&active){joining=false;if(m.message.includes('الجلسة المفتوحة')&&retryCount++<10){const id=active,old=socket;setTimeout(()=>{if(active===id&&old===socket&&!self){joining=true;send('join',{consent:true})}},10000);note('جارٍ إغلاق الاتصال السابق…');return}return exit(m.message)}note(m.message);$('save').disabled=false;$('enter').disabled=false;if(!self&&active&&!$('preview').hidden)exit(m.message)}
 }
 window.addEventListener('beforeunload',e=>{if(recording){e.preventDefault();e.returnValue=''}});
-window.addEventListener('pagehide',()=>{av.close();socket?.close()});
-async function start(){
- try{
-  $('cards').replaceChildren();note('');$('state').textContent='جارٍ الاتصال';
-  socket=await openSocket(note);note('');socket.onmessage=received;
-  socket.onopen=()=>{timer=setInterval(()=>{tick();if(!active&&!past&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()},1000);ping=setInterval(()=>send('ping'),24000)};
-  socket.onclose=()=>{clearInterval(timer);clearInterval(ping);exit('انقطع الاتصال. أعد تحميل الصفحة للدخول مجددًا.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));show('new',false);show('members',false);show('roster',false)}
- }catch(e){
-  $('state').textContent='غير متصل';note(e.message);
-  const retry=button('إعادة المحاولة',start);retry.disabled=true;
-  $('cards').replaceChildren(retry);setTimeout(()=>retry.disabled=false,5000)
+let retryCount=0;
+let stopped=false,connecting=false,retryTimer,attempts=0,resumeRoom=null,lastReply,joining=false;
+function lost(ws,code){
+ if(ws!==socket||stopped)return;
+ socket=null;clearInterval(timer);clearInterval(ping);
+ try{ws.close()}catch{}
+ if(active&&(self||joining||!$('wait').hidden)){
+  resumeRoom={id:active,uid,role};
+  av.close();recording=false;self=null;closeTime=0;view('wait')
  }
+ joining=false;
+ if(code===1008||code===1009){resumeRoom=null;exit('انتهى الاتصال. راجع صلاحياتك.');$('state').textContent='غير متصل';return}
+ retry()
+}
+function retry(){
+ if(stopped)return;
+ clearTimeout(retryTimer);
+ $('state').textContent='جارٍ استعادة الاتصال';
+ note('انقطع الاتصال. هنحاول نرجع تلقائيًا. الميكروفون والكاميرا مقفولين عند الرجوع.');
+ if(attempts>=9){resumeRoom=null;exit('تعذّرت العودة. افتح الحصة مرة أخرى.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));return}
+ retryTimer=setTimeout(start,Math.min(20000,1000*2**attempts++))
+}
+function resume(){
+ const r=resumeRoom;if(!r)return;
+ resumeRoom=null;
+ if(active!==r.id||uid!==r.uid||role!==r.role||!rows.some(x=>x.id===active&&!x.ended&&x.end>now()))return exit('لم يعد الدخول للحصة متاحًا');
+ joining=true;send('join',{consent:true});note('تم استعادة الاتصال. افتح الميكروفون والكاميرا عند الحاجة.')
+}
+window.addEventListener('online',()=>{if(!socket&&!connecting&&!stopped){clearTimeout(retryTimer);start()}});
+window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(retryTimer);clearInterval(timer);clearInterval(ping);av.close();socket?.close()});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+async function start(){
+ if(connecting||socket||stopped)return;
+ connecting=true;
+ try{
+  $('state').textContent='جارٍ الاتصال';
+  const ws=await openSocket(note);
+  if(stopped){ws.close();return}
+  socket=ws;lastReply=Date.now();
+  ws.onmessage=e=>{if(socket===ws){lastReply=Date.now();received(e)}};
+  ws.onclose=e=>lost(ws,e.code);
+  if(ws.readyState>=2)return lost(ws);
+  timer=setInterval(()=>{
+   if(socket!==ws)return;
+   if(Date.now()-lastReply>35000)return lost(ws);
+   tick();if(!active&&!past&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()
+  },1000);
+  ping=setInterval(()=>{if(ws.readyState===1)send('ping')},12000)
+ }catch(e){
+  if(stopped)return;
+  if(/موقوف|موافقة|429|صلاحية|سجّل|اتغيّر|غير مفعّل/.test(e.message)){
+   resumeRoom=null;if(active)exit(e.message);
+   $('state').textContent='غير متصل';note(e.message);
+   $('cards').replaceChildren(button('إعادة المحاولة',start))
+  }else retry()
+ }finally{connecting=false}
 }
 start()

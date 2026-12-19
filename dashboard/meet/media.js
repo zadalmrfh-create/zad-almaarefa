@@ -100,7 +100,7 @@ export function media($,send,note){
  function update(){
   const video=display||track('video');
   for(const p of peers.values()){
-   p.video?.replaceTrack(video).catch(()=>note('تعذّر تغيير مصدر الصورة'));
+   p.video?.replaceTrack(p.level===2?null:video).catch(()=>note('تعذّر تغيير مصدر الصورة'));
    p.audio?.replaceTrack(track('audio')).catch(()=>note('تعذّر تغيير مصدر الصوت'))
   }
   if(me&&tiles.has(me.uid)){
@@ -307,13 +307,113 @@ export function media($,send,note){
   },true)
  }
  $('screen').onclick=()=>share('screen');$('board').onclick=()=>share('board');
+ const saver=$('saveData'),status=$('linkStatus');
+ let watch,captureKey='',camera,scanning=false;
+ try{saver.checked=localStorage.getItem('meet.saver')==='1'||navigator.connection?.saveData===true}catch{}
+ saver.onchange=()=>{
+  try{localStorage.setItem('meet.saver',saver.checked?'1':'0')}catch{}
+  for(const p of peers.values())limit(p);
+  capture()
+ };
+ function capture(){
+  const t=track('video');if(!t)return;
+  const levels=[...peers.values()].map(p=>p.level||0);
+  const slow=levels.length&&levels.every(x=>x>=1);
+  const economy=saver.checked||slow||document.hidden;
+  const height=Math.min(+$('quality').value||360,economy?240:720);
+  const fps=document.hidden?6:economy?10:18,key=height+'/'+fps;
+  if(t===camera&&captureKey===key)return;
+  camera=t;captureKey=key;
+  t.applyConstraints({height:{ideal:height,max:height},frameRate:{ideal:fps,max:fps}}).catch(()=>t.applyConstraints({frameRate:{ideal:fps}}).catch(()=>{}))
+ }
+ document.addEventListener('visibilitychange',()=>{if(me)capture()});
+ async function limit(p){
+  const sender=p.video,source=display||track('video');
+  if(!sender||!source||p.adjusting||p.pc.signalingState!=='stable')return;
+  const level=Math.max(p.level||0,saver.checked?1:0),off=level===2;
+  const height=source.getSettings?.().height||360;
+  const fps=level?10:display?15:18;
+  const bitrate=level?(display?320000:190000):display?1250000:height>480?1150000:520000;
+  const key=[level,bitrate,height,fps].join('/');
+  if(p.key===key&&source===p.source&&sender.track===source)return;
+  p.adjusting=true;
+  try{
+   const params=sender.getParameters();
+   if(!params.encodings?.length)return;
+   for(const e of params.encodings){
+    e.active=!off;e.maxBitrate=bitrate;e.maxFramerate=fps;
+    e.scaleResolutionDownBy=level&&!display?Math.max(1,height/240):1
+   }
+   await sender.setParameters(params);
+   if(source!==(display||track("video")))return;
+   if(sender.track!==source&&!off)await sender.replaceTrack(source);
+   p.key=key;p.source=source
+  }catch{
+   try{if(source===(display||track("video")))await sender.replaceTrack(off?null:source)}catch{}
+  }finally{p.adjusting=false}
+ }
+ function repair(id,p){
+  const pc=p.pc;
+  const bad=['failed','disconnected'].includes(pc.connectionState)||['failed','disconnected'].includes(pc.iceConnectionState);
+  if(!bad){if(pc.connectionState==='connected'){p.failAt=0;p.tries=0}return}
+  if(!p.failAt)p.failAt=Date.now();
+  if(me.uid>=id||Date.now()-p.failAt<4000||Date.now()<(p.next||0))return;
+  p.tries=(p.tries||0)+1;p.next=Date.now()+Math.min(30000,5000*p.tries);
+  p.queue=p.queue.then(async()=>{
+   if(peers.get(id)!==p)return;
+   if(pc.signalingState==='have-local-offer')await pc.setLocalDescription({type:'rollback'});
+   if(pc.signalingState!=='stable')return;
+   await pc.setLocalDescription(await pc.createOffer({iceRestart:true}));
+   if(peers.get(id)===p)send('signal',{target:id,data:pc.localDescription.toJSON()})
+  }).catch(()=>{})
+ }
+ async function sample(id,p){
+  repair(id,p);
+  let rtt=0,loss=0,kbps=Infinity,known=false;
+  const stats=await p.pc.getStats();
+  if(peers.get(id)!==p)return;
+  for(const s of stats.values()){
+   if(s.type==='candidate-pair'&&s.state==='succeeded'&&s.nominated){
+    if(s.currentRoundTripTime!=null){rtt=s.currentRoundTripTime;known=true}
+    if(s.availableOutgoingBitrate>0)kbps=s.availableOutgoingBitrate/1000
+   }
+   if(s.type==='remote-inbound-rtp'&&s.roundTripTime!=null){
+    if(p.level===2&&s.kind==='video')continue;
+    known=true;rtt=Math.max(rtt,s.roundTripTime);loss=Math.max(loss,s.fractionLost||0)
+   }
+  }
+  const bad=p.failAt||rtt>.85||loss>.14||kbps<110;
+  const next=bad?2:rtt>.32||loss>.045||kbps<380?1:0;
+  if(p.target!==next){p.target=next;p.samples=0}
+  p.samples++;
+  if(p.samples>=(next>(p.level||0)?2:4))p.level=next;
+  limit(p);
+  const label=tiles.get(id)?.label;
+  p.health=p.failAt?'↻ إعادة الاتصال':!known?'قياس…':next===2?'ضعيف':next?'متوسط':'جيد';
+  if(label){
+   label.textContent=p.health+' • '+label.dataset.person;
+   label.title=label.dataset.person+' • '+Math.round(rtt*1000)+' ms'
+  }
+ }
+ async function scanLinks(){
+  if(scanning||!me)return;
+  scanning=true;
+  try{
+   await Promise.allSettled([...peers].map(([id,p])=>sample(id,p)));
+   if(!me)return;
+   capture();
+   const all=[...peers.values()];
+   status.textContent=all.some(p=>p.level===2)?'صوت فقط للاتصال الضعيف':all.some(p=>p.level===1)?'جودة مخفّضة':saver.checked?'توفير البيانات':'جودة تلقائية'
+  }finally{scanning=false}
+ }
  function peer(uid){
   const pc=new RTCPeerConnection({iceServers}),stream=new MediaStream();
   const p={pc,stream,pending:[],queue:Promise.resolve()};
   peers.set(uid,p);
   pc.ontrack=e=>{stream.addTrack(e.track);const tile=tiles.get(uid);if(tile){tile.video.srcObject=stream;tile.video.play().catch(()=>{})}};
   pc.onicecandidate=e=>{if(e.candidate&&peers.get(uid)===p)send('signal',{target:uid,data:e.candidate.toJSON()})};
-  pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')note('تعذّر اتصال أحد المشاركين. أعد الدخول أو جرّب شبكة أخرى. قد تحتاج الشبكة لخادم TURN.')};
+  pc.onconnectionstatechange=()=>{if(peers.get(uid)===p)repair(uid,p)};
+
   if(me.uid<uid)for(const kind of ['audio','video']){
    p[kind]=pc.addTransceiver(kind,{direction:'sendrecv'}).sender;
    p[kind].replaceTrack(kind==='audio'?track('audio'):display||track('video')).catch(()=>note('تعذر تشغيل الوسائط'))
@@ -324,6 +424,7 @@ export function media($,send,note){
   const p=peers.get(from);if(!p)return;
   p.queue=p.queue.then(async()=>{
    const pc=p.pc;
+   if(peers.get(from)!==p)return;
    if(data.type){
     await pc.setRemoteDescription(data);
     if(data.type==='offer'){
@@ -333,14 +434,14 @@ export function media($,send,note){
       await tx.sender.replaceTrack(kind==='audio'?track('audio'):display||track('video'))
      }
      await pc.setLocalDescription(await pc.createAnswer());
-     send('signal',{target:from,data:pc.localDescription.toJSON()})
+     if(peers.get(from)===p)send('signal',{target:from,data:pc.localDescription.toJSON()})
     }
     for(const x of p.pending)await pc.addIceCandidate(x);p.pending=[]
    }else if(pc.remoteDescription)await pc.addIceCandidate(data);else p.pending.push(data)
   }).catch(()=>note('تعذر إكمال الاتصال بأحد المشاركين. أعد الدخول.'))
  }
  function sync(members,self){
-  me=self;clearInterval(levelTimer);$('local').srcObject=null;
+  me=self;if(!watch)watch=setInterval(scanLinks,3000);clearInterval(levelTimer);$('local').srcObject=null;
   $('mic').disabled=self.muted;$('cam').disabled=self.videoOff||!+$('quality').value;
   $('screen').hidden=$('board').hidden=self.role==='student'&&!self.share;
   if($('board').hidden)$('shareOptions').hidden=true;
@@ -360,7 +461,7 @@ export function media($,send,note){
     sizeControls(el,video,label,x.uid!==me.uid);
     el.onclick=()=>{if(!el.classList.contains('theater')&&!el.classList.contains('portraitView'))el.classList.toggle('big');video.play().catch(()=>{})}
    }
-   tiles.get(x.uid).label.textContent=x.name+(x.uid===self.uid?' • أنت':'')+(x.hand?' ✋':'')
+   const badge=tiles.get(x.uid).label;badge.dataset.person=x.name+(x.uid===self.uid?' • أنت':'')+(x.hand?' ✋':'');badge.textContent=(peers.get(x.uid)?.health?peers.get(x.uid).health+' • ':'')+badge.dataset.person
   }
   update()
  }
@@ -440,6 +541,7 @@ export function media($,send,note){
   else if(on&&!recorder)try{startRecording()}catch{note('التسجيل غير مدعوم في المتصفح الحالي');send('record',{on:false})}
  }
  function close(){
+  clearInterval(watch);watch=null;camera=null;captureKey="";
   if(nativeRoute&&selected.output){Zad.chooseRoute('');selected.output='';if(selected.audio.startsWith('pair:'))selected.audio=''}
  
   generation++;record(false);clearInterval(levelTimer);me=null;peers.forEach(x=>x.pc.close());peers.clear();tiles.clear();$('tiles').replaceChildren();
@@ -448,3 +550,4 @@ export function media($,send,note){
  }
  return {signal,sync,record,close,prepare(){close();$('local').srcObject=local;labels()},resume(){ctx();tiles.forEach(x=>x.video.play().catch(()=>{}))}}
 }
+
