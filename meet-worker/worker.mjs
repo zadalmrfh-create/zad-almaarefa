@@ -32,7 +32,7 @@ export default {
     if(/^identity_lookup_(429|5\d\d)$/.test(e.message))return Response.json({code:e.message.endsWith('429')?'AUTH_LIMIT':'AUTH_TEMP'},{status:503,headers});
     return new Response(null,{status:403,headers})}
   }
-  if(req.method==='GET'&&url.pathname==='/ws'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket')return hub.fetch(req);
+  if(req.method==='GET'&&['/ws','/calls'].includes(url.pathname)&&req.headers.get('Upgrade')?.toLowerCase()==='websocket')return hub.fetch(req);
   return new Response(null,{status:404,headers})
  }
 };
@@ -45,7 +45,7 @@ export function diagnostics(sql,rows,now=Date.now()){
  if(!Array.isArray(rows)||rows.length>10)return accepted;
  for(const x of rows){
   if(!x||!allowedErrors.has(x.code)||!Number.isSafeInteger(x.time)||x.time<now-604800000||x.time>now+60000||
-    !['web-14','android-0.14'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
+    !['web-14','android-0.14','android-0.15'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
     !Number.isInteger(x.api)||x.api<0||x.api>100)continue;
   sql.exec('INSERT OR IGNORE INTO diagnostics(time,code,client,api,phase) VALUES (?,?,?,?,?)',x.time,x.code,x.client,x.api,x.phase);
   accepted.push([x.time,x.code])
@@ -66,6 +66,8 @@ export class Academy{
    if(r)this.sql.exec('INSERT OR REPLACE INTO rooms VALUES (?,?)',r.id,JSON.stringify(r));
    else this.sql.exec('DELETE FROM rooms WHERE id=?',id)
   });
+  this.listeners=new Map();
+  this.sql.exec('CREATE TABLE IF NOT EXISTS callKeys(token TEXT PRIMARY KEY,uid TEXT,expires INTEGER)');
   this.tickets=new Map();this.hub.tick();
   this.ctx=ctx;
   this.lastTick=0;
@@ -80,7 +82,40 @@ export class Academy{
   const row=[...this.sql.exec('SELECT profile FROM members WHERE uid=?',uid)][0];
   return row?JSON.parse(row.profile):null
  }
+ issueCalls(c){
+  if(c.role!=='student'||this.lookup(c.uid)?.role!=='student')return;
+  const token=crypto.randomUUID()+crypto.randomUUID(),now=Date.now();
+  this.sql.exec('DELETE FROM callKeys WHERE expires<=?',now);
+  this.sql.exec('INSERT INTO callKeys VALUES (?,?,?)',token,c.uid,now+30*86400000);
+  this.sql.exec('DELETE FROM callKeys WHERE uid=? AND token NOT IN (SELECT token FROM callKeys WHERE uid=? ORDER BY expires DESC LIMIT 4)',c.uid,c.uid);
+  return token
+ }
+ callStream(req){
+  const token=req.headers.get('Authorization')?.slice(7)||'';
+  const row=[...this.sql.exec('SELECT uid,expires FROM callKeys WHERE token=? AND expires>?',token,Date.now())][0];
+  if(!row||this.lookup(row.uid)?.role!=='student')return new Response(null,{status:403});
+  const [client,ws]=Object.values(new WebSocketPair());ws.accept();
+  const old=this.listeners.get(token);if(old)old.ws.close(1000,'replaced');
+  const remove=()=>{if(this.listeners.get(token)?.ws===ws)this.listeners.delete(token)};
+  ws.addEventListener('close',remove);ws.addEventListener('error',remove);
+  ws.addEventListener('message',()=>ws.close(1008,'receive only'));
+  this.listeners.set(token,{...row,ws});
+  for(const r of this.hub.rooms.values())if(this.hub.peers(r).some(p=>p.live&&p.role==='teacher'))this.ring(r,token);
+  return new Response(null,{status:101,webSocket:client})
+ }
+ ring(r,only){
+  if(!r?.started||r.ended||Date.now()>=Math.min(r.end,r.started+45000))return;
+  for(const [key,s] of this.listeners){
+   if(only&&key!==only)continue;
+   if(s.expires<=Date.now()||!r.people.some(p=>p.uid===s.uid&&p.role==='student')||r.blocked.includes(s.uid)||this.hub.peers(r).some(p=>p.uid===s.uid))continue;
+   try{s.ws.send(JSON.stringify({id:r.id,seconds:Math.ceil((Math.min(r.end,r.started+45000)-Date.now())/1000)}))}catch{}
+  }
+ }
  saveMember(u){
+  if(u.role!=='student'){
+   this.sql.exec('DELETE FROM callKeys WHERE uid=?',u.uid);
+   for(const s of this.listeners.values())if(s.uid===u.uid)try{s.ws.close(1008,'disabled')}catch{}
+  }
   this.sql.exec('INSERT OR REPLACE INTO members VALUES (?,?)',u.uid,JSON.stringify(u));
   for(const [key,t] of this.tickets)if(t.user.uid===u.uid)this.tickets.delete(key);
   for(const c of [...this.hub.clients])if(c.uid===u.uid&&c.role!=='admin')c.revoke?.();
@@ -155,6 +190,7 @@ export class Academy{
    const ticket=crypto.randomUUID();this.tickets.set(ticket,{user,until:Date.now()+30000});
    return Response.json({ticket})
   }
+  if(new URL(req.url).pathname==='/calls')return this.callStream(req);
   const key=req.headers.get('Sec-WebSocket-Protocol'),t=this.tickets.get(key);this.tickets.delete(key);
   if(!t||t.until<Date.now())return new Response(null,{status:403});
   const [browser,ws]=Object.values(new WebSocketPair());ws.accept();
@@ -169,7 +205,7 @@ export class Academy{
    try{if(ws.readyState===1)ws.send(JSON.stringify(data))}catch{}};
   this.hub.tick();
   const c=this.hub.connect({uid:t.user.uid,name:t.user.name,role:t.user.role},send);
-  let reportAfter=0,at=0,n=0,last=Date.now(),closed=false;
+  let callAfter=0,reportAfter=0,at=0,n=0,last=Date.now(),closed=false;
   const cleanup=()=>{if(closed)return;closed=true;clearInterval(timer);this.hub.disconnect(c)};
   c.revoke=()=>{cleanup();ws.close(1008,'access changed')};
   const timer=setInterval(()=>{if(Date.now()-this.lastTick>=2000){this.lastTick=Date.now();this.hub.tick()}if(Date.now()-last>95000){ws.close(1001,'idle');cleanup()}},3000);
@@ -196,7 +232,15 @@ export class Academy{
       return u
      })
     }
+    if(msg.op==='enableCalls'){
+     if(Date.now()<callAfter)return;
+     callAfter=Date.now()+3000;
+     return send({type:'callToken',token:this.issueCalls(c)||''})
+    }
+    const starting=msg.op==='join'&&c.role==='teacher'&&!this.hub.rooms.get(msg.id)?.started;
     this.hub.act(c,msg);
+    if(starting&&c.live)try{this.ring(this.hub.rooms.get(c.room))}catch{}
+    if(msg.op==='end')for(const s of this.listeners.values())if(this.hub.rooms.get(msg.id)?.people.some(p=>p.uid===s.uid))try{s.ws.send(JSON.stringify({id:msg.id,seconds:0}))}catch{}
     if(msg.op==='schedule')this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now()+86400000))
    }catch(err){send({type:'error',message:/[ء-ي]/.test(err.message)?err.message:'طلب غير صالح'})}
   });
