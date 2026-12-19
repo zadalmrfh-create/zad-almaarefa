@@ -6,7 +6,7 @@ history.replaceState(null,'',location.pathname);
 const hint=document.getElementById('hint'),btn=document.getElementById('google'),back=document.getElementById('back');
 const safe=b=>btoa(String.fromCharCode(...b)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 async function setup(){
- if(window.top!==window.self||!['com.zadalmarefa.meet.compat','com.zadalmarefa.meet.ten'].includes(pkg)||!/^[-_a-zA-Z0-9]{43}$/.test(key||''))throw Error();
+ if(window.top!==window.self||!['com.zadalmarefa.meet.compat','com.zadalmarefa.meet.ten','com.zadalmarefa.meet.plus8','com.zadalmarefa.meet.plus10'].includes(pkg)||!/^[-_a-zA-Z0-9]{43}$/.test(key||''))throw Error();
  const raw=Uint8Array.from(atob(key.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0));
  const secret=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt']);
  const auth=getAuth(initializeApp(firebaseConfig,'androidLogin'));
