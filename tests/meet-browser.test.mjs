@@ -24,8 +24,8 @@ async function run(){
  click(admin,'save');
  await until(()=>pages.every(d=>btn(d,'دخول الحصة')),'schedule');
  async function enter(d){
-  btn(d,'دخول الحصة').click();click(d,'testMic');click(d,'testCam');
-  await until(()=>['testMic','testCam'].every(k=>el(d,k).textContent.startsWith('إيقاف')),'fake devices');
+  btn(d,'دخول الحصة').click();click(d,'testMic');
+  await until(()=>el(d,'testMic').textContent.startsWith('إيقاف'),'fake microphone');
   click(d,'enter')
  }
  await enter(teacher);
@@ -35,6 +35,9 @@ async function run(){
   btn(teacher,'قبول').click();await until(()=>!el(d,'call').hidden,'admitted')
  }
  await enter(admin);
+ await until(()=>pages.every(d=>[...d.querySelectorAll('#tiles audio')].length===3&&[...d.querySelectorAll('#tiles audio')].every(a=>a.srcObject.getAudioTracks().length===1&&!a.paused&&a.currentTime>0)),'audio-only playback');
+ if(pages.some(d=>[...d.querySelectorAll('#tiles video')].some(v=>v.videoWidth>0)))throw Error('camera was enabled without request');
+ for(const d of pages)click(d,'cam');
  await until(()=>pages.every(d=>[...d.querySelectorAll('#tiles video')].filter(v=>v.videoWidth&&v.srcObject.getAudioTracks().length).length===4),'4x4 media');
  if(mobile.documentElement.scrollWidth>mobile.documentElement.clientWidth+2)throw Error('mobile overflow');
  click(mobile,'hand');el(student,'text').value='تجربة';el(student,'chat').requestSubmit();

@@ -1,7 +1,7 @@
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=28';
-import {openSocket,directory,admin,approved,approve} from './platform.js?v=record18';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=31';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=attendance20';
-import {media} from './media.js?v=noise27';
+import {media} from './media.js?v=31';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -57,7 +57,7 @@ qualityMenu.onchange=async()=>{
  }
 };
 
-const when=ms=>new Date(ms).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'});
+const when=ms=>new Date(ms).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short',hour12:false});
 const names={student:'طالب',teacher:'معلّم',admin:'إدارة'};
 let socket,uid,role,offset=0,rows=[],active='',past=false,users=[],self,recording=false,closeTime,reportId='',timer,ping;
 const now=()=>Date.now()+offset;
@@ -94,7 +94,7 @@ const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
 try{
- historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-29','android-0.29','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
+ historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-31','android-0.31','web-29','android-0.29','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
  persistErrors();
  opt.checked=localStorage.getItem(shareKey)==='yes'
 }catch{}
@@ -119,7 +119,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
- const client=window.Zad?'android-0.29':'web-29';
+ const client=window.Zad?'android-0.31':'web-31';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
  historyRows=historyRows.filter(x=>x.time>Date.now()-604800000).slice(0,30);
@@ -472,8 +472,8 @@ function render(){
   card.append(el('small',when(r.start)+' • '+Math.round((r.end-r.start)/60000)+' دقيقة'),el('h2',r.title),el('div','أ. '+r.teacher));
   if(!past){
    const live=now()>=r.start-300000&&now()<r.end;
-   card.append(el('p',live?(r.count?'داخل الغرفة '+r.count+' من ٤':'الغرفة مفتوحة')+(r.started?' • منذ '+Math.floor((now()-r.started)/60000)+' دقيقة':''):'الدخول قبل الموعد بخمس دقائق'));
-   const enter=button('دخول الحصة',()=>launchLesson(r),'primary');enter.disabled=!live;tools.append(enter);
+   card.append(el('p',live?(r.count?'داخل الغرفة '+r.count+' من ٤':'الغرفة مفتوحة')+(r.started?' • منذ '+Math.floor((now()-r.started)/60000)+' دقيقة':''):'يفتح الدخول '+when(r.start-300000)+' (بتوقيت القاهرة)'));
+   const enter=button('دخول الحصة',()=>launchLesson(r),'primary');enter.disabled=!live||!authenticated;tools.append(enter);
    if(role==='admin'){
     if(live)tools.append(button('تمديد حتى ١٥ دقيقة',()=>send('extend',{id:r.id})));
     tools.append(button(live?'إنهاء':'إلغاء الموعد',()=>{if(confirm('تأكيد الإنهاء للجميع؟'))send('end',{id:r.id})},'danger'))
@@ -753,7 +753,18 @@ async function loadRoster(){
  }catch(e){note(e.message)}
 }
 $('members').onclick=loadRoster;
-$('new').onclick=async()=>{
+let instantSchedule=false;
+ function scheduleHint(){
+  $('scheduleHint').textContent=instantSchedule?'ستفتح الغرفة فور الحفظ بتوقيت القاهرة. اختر المعلم والطلاب والمدة.':$('date').value&&$('startTime').value?'وقت البداية بنظام ٢٤ ساعة • 00:00 منتصف الليل، 12:00 ظهرًا.':'00:00 منتصف الليل، 12:00 ظهرًا، 18:00 السادسة مساءً.';
+ }
+ $('scheduleCancel').onclick=()=>show('schedule',false);
+ $('schedule').addEventListener('input',scheduleHint);
+ $('new').onclick=()=>openSchedule(false);
+ $('instant').onclick=()=>openSchedule(true);
+ async function openSchedule(instant){
+  if(!authenticated||role!=='admin')return note('اتصل بحساب الإدارة أولًا.');
+  $('new').disabled=$('instant').disabled=true;
+
  try{
   users=await directory();if(!users.length)note('افتح حسابات زاد ميت للموافقة على الطلبات، أو انسخ الحسابات من لوحة الإدارة ← المستخدمون.');
   for(const id of ['teacher','first','second']){
@@ -763,18 +774,28 @@ $('new').onclick=async()=>{
     select.add(new Option('\u2068'+u.name+'\u2069 • \u2066'+account+'\u2069',u.uid))
    }
   }
-  show('schedule',$('schedule').hidden)
- }catch{note('تعذّر تحميل الحسابات النشطة')}
-};
+  instantSchedule=instant;
+  $('scheduleTitle').textContent=instant?'بدء حصة الآن':'موعد جديد';
+  for(const k of ['date','startTime','repeat']){const field=$(k);field.disabled=instant;field.closest('label').hidden=instant}
+  $('makeGroup').hidden=instant;
+  $('save').textContent=instant?'بدء الحصة الآن':'حفظ وإرسال التذكيرات';$('save').disabled=false;
+  if(!instant){$('date').value=local(now()+300000).slice(0,10);$('startTime').value=local(now()+300000).slice(11)}
+  scheduleHint();show('schedule',true);$('schedule').scrollIntoView({block:'center'})
+ }catch{note('تعذّر تحميل الحسابات النشطة')}finally{$('new').disabled=$('instant').disabled=false}
+}
+
 $('schedule').onsubmit=e=>{
  e.preventDefault();try{
-  const input=$('startTime').value.trim().replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632);
-  const match=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(input);
-  if(!match)throw Error('اكتب وقت البداية بنظام ٢٤ ساعة مثل 18:30');
-  const starts=weeks($('date').value+'T'+match[1].padStart(2,'0')+':'+match[2],+$('repeat').value);
+  let timing={instant:true};
+  if(!instantSchedule){
+   const input=$('startTime').value.trim().replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632);
+   const match=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(input);
+   if(!match)throw Error('اكتب وقت البداية بنظام ٢٤ ساعة مثل 18:30');
+   timing={starts:weeks($('date').value+'T'+match[1].padStart(2,'0')+':'+match[2],+$('repeat').value)}
+  }
   const people=['teacher','first','second'].map(k=>users.find(u=>u.uid===$(k).value)).filter(Boolean)
    .map(({uid,name,role,status})=>({uid,name,role,status}));
-  send('schedule',{starts,people,title:$('title').value,minutes:+$('duration').value});$('save').disabled=true
+  if(send('schedule',{...timing,people,title:$('title').value,minutes:+$('duration').value}))$('save').disabled=true
  }catch(e){note(e.message)}
 };
 const reminded=new Set();
@@ -799,7 +820,7 @@ function received({data}){
   note('تم إلغاء الموعد. افتح لوحة الإدارة لتحديث تذكيرات المنصة.')
  }else if(m.type==='list'){
   if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts)note('');attempts=0;groups=m.groups||[];rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
-  $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('members',role==='admin');show('adminDiagnostics',role==='admin');if(role!=='admin')$('adminFeed').replaceChildren();flushErrors();render();handleFallback();
+  $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('instant',role==='admin');show('members',role==='admin');show('adminDiagnostics',role==='admin');if(role!=='admin')$('adminFeed').replaceChildren();flushErrors();render();handleFallback();
   resume();
   if(homeworkId&&![...rows,...groups].some(r=>r.id===homeworkId)){homeworkId='';show('workDetail',false)}
   if(reportId&&![...rows,...groups].some(r=>r.id===reportId)){show('report',false);reportId=''}
@@ -808,7 +829,7 @@ function received({data}){
  }else if(m.type==='scheduled'){
   $('groupSchedule').hidden=true;past=false;selectedGroup=m.rows[0]?.groupId||'';
   $('save').disabled=false;show('schedule',false);note('تم حفظ المواعيد');
-  note('تم حفظ المواعيد. افتح لوحة الإدارة لاستلام تذكيرات المنصة.')
+  if(m.instant&&m.rows.length===1){note('');join(m.rows[0])}else note('تم حفظ المواعيد. افتح لوحة الإدارة لاستلام تذكيرات المنصة.')
  }else if(m.type==='waiting')view('wait');
  else if(m.type==='room')room(m);
  else if(m.type==='signal'&&m.id===active)av.signal(m);
@@ -821,7 +842,7 @@ let retryCount=0;
 let authenticated=false,stopped=false,connecting=false,retryTimer,attempts=0,resumeRoom=null,lastReply,joining=false;
 function lost(ws,code){
  if(ws!==socket||stopped)return;
- authenticated=false;socket=null;transmitting=false;failWork('انقطع الاتصال');if(code!==1008)fault("socket");clearInterval(timer);clearInterval(ping);
+ authenticated=false;socket=null;transmitting=false;if(!$('lobby').hidden&&uid)render();failWork('انقطع الاتصال');if(code!==1008)fault("socket");clearInterval(timer);clearInterval(ping);
  try{ws.close()}catch{}
  if(!resumeRoom&&active&&(self||joining||!$('wait').hidden)){
   resumeRoom={id:active,uid,role};

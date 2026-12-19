@@ -1,5 +1,5 @@
 import {auth} from './identity.js';
-import {GoogleAuthProvider,signInWithPopup,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
+import {GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import {endpoint} from './config.js';
 export async function openSocket(progress=()=>{}){
  if(!endpoint||!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(endpoint))throw Error('خادم زاد ميت غير مفعّل بعد. لم يتم إرسال أي بيانات.');
@@ -57,10 +57,30 @@ export const approve=(r,p,price)=>admin('approve',{id:r.id,uid:p.uid,price});
 
 const googleButton=document.getElementById('siteGoogle');
 if(googleButton){
- onAuthStateChanged(auth,u=>googleButton.hidden=!!u);
+ const $=id=>document.getElementById(id),logout=$('siteLogout'),form=$('siteEmailLogin');
+ const err=s=>$('siteLoginError').textContent=s;
+ let previous,working=false;
+ function busy(v){working=v;googleButton.disabled=v;logout.disabled=v;form.querySelector('button').disabled=v}
+ onAuthStateChanged(auth,u=>{
+  const uid=u?.uid||null,changed=previous!==undefined&&previous!==uid;previous=uid;
+  $('siteLogin').hidden=!!u;logout.hidden=!u;
+  if(!u||changed)for(const id of ['lobby','preview','wait','call'])$(id).hidden=true;
+  if(changed)location.reload()
+ });
  googleButton.onclick=async()=>{
-  googleButton.disabled=true;
-  try{await signInWithPopup(auth,new GoogleAuthProvider());location.reload()}
-  catch{googleButton.disabled=false;googleButton.textContent='إعادة محاولة الدخول باستخدام Google'}
+  if(working)return;busy(true);err('');
+  try{const p=new GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});await signInWithPopup(auth,p);location.reload()}
+  catch{err('تعذّر تسجيل الدخول بجوجل. حاول مرة أخرى.');busy(false)}
+ };
+ form.onsubmit=async e=>{
+  e.preventDefault();if(working)return;busy(true);err('');
+  try{await signInWithEmailAndPassword(auth,$('siteEmail').value.trim(),$('sitePassword').value);$('sitePassword').value='';location.reload()}
+  catch{err('تعذّر تسجيل الدخول. راجع البريد وكلمة المرور أو اتصال الإنترنت.');busy(false)}
+ };
+ logout.onclick=async()=>{
+  if(working)return;
+  if(['call','wait','preview'].some(id=>!$(id).hidden))return alert('غادر الحصة أولًا، ثم بدّل الحساب.');
+  if(!confirm('تسجيل الخروج من حساب زاد المعرفة الحالي على هذا المتصفح؟'))return;
+  busy(true);try{await signOut(auth);location.reload()}catch{alert('تعذّر تسجيل الخروج. أعد المحاولة.');busy(false)}
  }
 }

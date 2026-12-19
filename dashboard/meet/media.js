@@ -5,7 +5,30 @@ export function media($,send,note,fault=()=>{}){
  let local=new MediaStream(),display=null,mode='',audio=null,levelTimer,me=null,recorder=null,generation=0;
  const streamFor=id=>id===me?.uid?local:peers.get(id)?.stream;
  const track=kind=>local.getTracks().find(t=>t.kind===kind&&t.readyState==='live')||null;
- function ctx(){if(!audio){try{audio=new AudioContext({sampleRate:48000,latencyHint:'interactive'})}catch{audio=new AudioContext({latencyHint:'interactive'})}}audio.resume().catch(()=>{});return audio}
+ // Never depend on a remote video frame for audio playback. Keep a dedicated
+ // audio-only stream and element for each participant throughout camera changes.
+ function audioButton(){ $('playCallAudio').hidden=![...tiles.values()].some(t=>t.audioBlocked) }
+ function playAudio(tile){
+  if(!tile?.audio||!tile.audio.srcObject?.getAudioTracks().length)return;
+  tile.audio.play().then(()=>{tile.audioBlocked=false;audioButton()}).catch(()=>{
+   if(me&&tile.audio.srcObject){tile.audioBlocked=true;audioButton()}
+  })
+ }
+ function removeAudio(tile){
+  if(tile.audio){tile.audio.pause();tile.audio.srcObject=null;tile.audioBlocked=false}
+ }
+ $('playCallAudio').onclick=()=>{ctx();tiles.forEach(playAudio)};
+
+ function ctx(){
+  if(!audio){
+   try{audio=new AudioContext({sampleRate:48000,latencyHint:'interactive'})}catch{audio=new AudioContext({latencyHint:'interactive'})}
+   const ac=audio;ac.addEventListener('statechange',()=>{
+    if(ac!==audio||ac.state==='running'||!filter||!micInput||micInput.readyState!=='live')return;
+    revision++;clearFilter();if(!local.getAudioTracks().includes(micInput))local.addTrack(micInput);loading=false;update();noiseLabels()
+   })
+  }
+  audio.resume().catch(()=>{});return audio
+ }
  let mixOut=null,micNode=null,micTrack=null,systemTrack=null,systemNode=null;
  function outbound(){
   if(!mixOut)return track('audio');
@@ -188,6 +211,7 @@ export function media($,send,note,fault=()=>{}){
     });
    }catch(e){node.port.postMessage('destroy');node.port.close();throw e}
    if(rev!==revision||raw.readyState!=='live'){node.port.postMessage('destroy');node.port.close();return}
+   if(ac.state!=='running'){node.port.postMessage('destroy');node.port.close();throw Error('audio context paused')}
    const src=ac.createMediaStreamSource(new MediaStream([raw])),dest=ac.createMediaStreamDestination();
    dest.channelCount=1;
    const high=ac.createBiquadFilter();high.type='highpass';high.frequency.value=95;high.Q.value=.707;
@@ -241,7 +265,7 @@ export function media($,send,note,fault=()=>{}){
   }else{
    if(!sinkSupported)throw Error();
    const probe=new Audio();await probe.setSinkId(id);
-   await Promise.all([...tiles].filter(([uid])=>uid!==me?.uid).map(([,t])=>t.video.setSinkId(id)))
+   await Promise.all([...tiles].filter(([uid])=>uid!==me?.uid).map(([,t])=>t.audio.setSinkId(id)))
   }
   selected.output=id;
   if(selected.audio.startsWith('pair:')&&selected.audio!=='pair:'+id){selected.audio='';inputBox.audio.value=''}
@@ -292,6 +316,7 @@ export function media($,send,note,fault=()=>{}){
   refreshDevices()
  });
  async function toggle(kind){
+  if(kind==='audio')ctx();
   const prev=track(kind);if(prev){if(kind==='audio')stopInput();else{prev.stop();local.removeTrack(prev)}update();return}
   if(kind==='audio'&&me?.muted||kind==='video'&&(me?.videoOff||!+$('quality').value))return;
   const gen=generation;
@@ -536,7 +561,15 @@ export function media($,send,note,fault=()=>{}){
   peers.set(uid,p);paper.attach(uid,pc);
   pc.ontrack=e=>{
    if(e.track.kind==='audio'&&'jitterBufferTarget' in e.receiver)try{e.receiver.jitterBufferTarget=35}catch{}
-   stream.addTrack(e.track);const tile=tiles.get(uid);if(tile){tile.video.srcObject=stream;tile.video.play().catch(()=>{})}};
+   stream.addTrack(e.track);const tile=tiles.get(uid);if(!tile)return;
+   if(e.track.kind==='audio'){
+    const audioStream=tile.audio.srcObject;
+    if(!audioStream.getAudioTracks().includes(e.track))audioStream.addTrack(e.track);
+    e.track.addEventListener('unmute',()=>{if(tiles.get(uid)===tile)playAudio(tile)});
+    e.track.addEventListener('ended',()=>{audioStream.removeTrack(e.track);if(!audioStream.getAudioTracks().length){tile.audioBlocked=false;audioButton()}});
+    playAudio(tile)
+   }else{tile.video.play().catch(()=>{})}
+  };
   pc.onicecandidate=e=>{if(e.candidate&&peers.get(uid)===p)send('signal',{target:uid,data:e.candidate.toJSON()})};
   pc.onconnectionstatechange=()=>{if(peers.get(uid)===p)repair(uid,p)};
 
@@ -576,17 +609,22 @@ export function media($,send,note,fault=()=>{}){
   if(self.muted){stopSound();stopInput()}
   for(const t of local.getTracks())if(t.kind==='audio'?self.muted:self.videoOff){t.stop();local.removeTrack(t)}
   for(const [id,t] of tiles)if(!members.some(x=>x.uid===id)){
-   peers.get(id)?.pc.close();peers.delete(id);t.el.remove();tiles.delete(id)
+   peers.get(id)?.pc.close();peers.delete(id);removeAudio(t);t.el.remove();tiles.delete(id);audioButton()
   }
   for(const x of members){
    if(!tiles.has(x.uid)){
     if(x.uid!==me.uid)peer(x.uid);
     const el=document.createElement('figure'),video=document.createElement('video'),label=document.createElement('figcaption');
-    if(x.uid!==me.uid&&!nativeRoute&&selected.output&&sinkSupported)video.setSinkId(selected.output).catch(()=>note('تعذّر استخدام السماعة المختارة.'));
-    video.muted=x.uid===me.uid;video.playsInline=true;video.autoplay=true;video.srcObject=streamFor(x.uid);
-    el.append(video,label);$('tiles').append(el);tiles.set(x.uid,{el,video,label});video.play().catch(()=>{});
+    video.muted=true;video.playsInline=true;video.autoplay=true;video.srcObject=streamFor(x.uid);
+    const output=x.uid!==me.uid?document.createElement('audio'):null;
+    if(output){
+     output.autoplay=true;output.hidden=true;output.srcObject=new MediaStream(streamFor(x.uid).getAudioTracks());
+     if(!nativeRoute&&selected.output&&sinkSupported)output.setSinkId(selected.output).catch(()=>note('تعذّر استخدام السماعة المختارة.'));
+     el.append(output)
+    }
+    el.append(video,label);$('tiles').append(el);const tile={el,video,label,audio:output,audioBlocked:false};tiles.set(x.uid,tile);video.play().catch(()=>{});playAudio(tile);
     sizeControls(el,video,label,x.uid!==me.uid);
-    el.onclick=()=>{if(!el.classList.contains('theater')&&!el.classList.contains('portraitView'))el.classList.toggle('big');video.play().catch(()=>{})}
+    el.onclick=()=>{if(!el.classList.contains('theater')&&!el.classList.contains('portraitView'))el.classList.toggle('big');video.play().catch(()=>{});playAudio(tiles.get(x.uid))}
    }
    const badge=tiles.get(x.uid).label;badge.dataset.person=x.name+(x.uid===self.uid?' • أنت':'')+(x.hand?' ✋':'');badge.textContent=(peers.get(x.uid)?.health?peers.get(x.uid).health+' • ':'')+badge.dataset.person
   }
@@ -695,11 +733,11 @@ export function media($,send,note,fault=()=>{}){
   clearInterval(watch);watch=null;camera=null;captureKey="";
   if(nativeRoute&&selected.output){Zad.chooseRoute('');selected.output='';if(selected.audio.startsWith('pair:'))selected.audio=''}
  
-  generation++;record(false);clearInterval(levelTimer);me=null;peers.forEach(x=>x.pc.close());peers.clear();tiles.clear();$('tiles').replaceChildren();
+  generation++;record(false);clearInterval(levelTimer);me=null;peers.forEach(x=>x.pc.close());peers.clear();tiles.forEach(removeAudio);tiles.clear();audioButton();$('tiles').replaceChildren();
   $('shareOptions').hidden=true;stopInput();unshare();paper.close();$('systemSound').checked=false;local.getTracks().forEach(t=>t.stop());local=new MediaStream();$('local').srcObject=null;
   audio?.close();audio=null;loader=null;$('level').value=0
  }
- return {signal,sync,record,close,prepare(){close();$('local').srcObject=local;labels()},resume(){ctx();tiles.forEach(x=>x.video.play().catch(()=>{}))}}
+ return {signal,sync,record,close,prepare(){close();$('local').srcObject=local;labels()},resume(){ctx();tiles.forEach(x=>{x.video.play().catch(()=>{});playAudio(x)})}}
 }
 
 

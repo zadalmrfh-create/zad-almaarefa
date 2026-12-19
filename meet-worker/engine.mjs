@@ -199,6 +199,8 @@ export class Hub{
   }
   if(op==='schedule'){
    check(admin,'تثبيت المواعيد للإدارة فقط');
+   check(m.instant===undefined||typeof m.instant==='boolean');
+   if(m.instant){check(!c.room,'غادر الحصة الحالية أولًا');m={...m,starts:[now]}}
    if(m.groupId){
     const g=this.groups.get(m.groupId);
     check(g&&owner(g)&&!g.archived&&g.people.every(p=>this.memberActive(p)),'راجع حالة الفصل وأعضائه');
@@ -215,7 +217,7 @@ export class Hub{
    });
    feasible([...this.rooms.values(),...rows]);
    for(const r of rows){this.rooms.set(r.id,r);this.persist(r)}
-   c.send({type:'scheduled',rows});return this.lists()
+   c.send({type:'scheduled',rows,...(m.instant?{instant:true}:{})});return this.lists()
   }
   const r=this.rooms.get(m.id);check(r,'الحصة غير موجودة');
   const person=r.people.find(x=>x.uid===c.uid&&x.role===c.role);
