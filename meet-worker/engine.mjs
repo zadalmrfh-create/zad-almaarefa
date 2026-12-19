@@ -45,7 +45,9 @@ const completed=new WeakMap();
 export class Hub{
  constructor(rows=[],save=()=>{},clock=Date.now){
   this.clock=clock;this.save=save;this.clients=new Set();this.rooms=new Map();
+  this.groups=new Map();this.memberActive=()=>true;
   for(const r of rows){
+   if(r.isGroup){this.groups.set(r.id,r);continue}
    this.rooms.set(r.id,r);
    if(r.logs.some(x=>!x.out)){for(const x of r.logs)if(!x.out)x.out=Math.min(r.end,r.lastSeen||x.in);this.save(r)}
   }
@@ -65,15 +67,17 @@ export class Hub{
     let data=completed.get(r);if(!data){data=attendance(r);completed.set(r,data)}
     row.attendance=c.role==='teacher'?data:data.filter(x=>x.uid===c.uid)
    }
-   row.taskCount=r.tasks?.length||0;
-   if(row.taskCount)row.work=tasks(r,c).map(({due,students})=>{
-    let missing=0,pending=0,graded=0;
-    for(const {answer} of students)if(!answer)missing++;else if(answer.score==null)pending++;else graded++;
-    return [due,missing,pending,graded,c.role==='student'?students[0]?.answer?.score??null:null]
-   });
+   row.groupId=r.groupId;addWork(row,r,c);
    rows.push(row)
   }
-  c.send({type:'list',rows,now:this.clock(),role:c.role,uid:c.uid})
+  const groups=[];
+  for(const g of this.groups.values()){
+   if(c.role!=='admin'&&!g.people.some(x=>x.uid===c.uid&&x.role===c.role))continue;
+   const info={id:g.id,title:g.title,isGroup:true,teacher:g.teacher,archived:g.archived};
+   if(c.role!=='student')info.students=g.people.slice(1).map(x=>x.name);
+   addWork(info,g,c);groups.push(info)
+  }
+  c.send({type:'list',groups,rows,now:this.clock(),role:c.role,uid:c.uid})
  }
  lists(){for(const c of this.clients)this.list(c)}
  broadcast(r){
@@ -121,15 +125,52 @@ export class Hub{
   check(this.clients.has(c));this.tick();
   const admin=c.role==='admin',now=this.clock(),op=m.op;
   if(op==='list')return this.list(c);
+  const group=this.groups.get(m.id);
+  const owner=g=>admin||c.role==='teacher'&&g.people[0].uid===c.uid;
+  if(op==='makeGroup'){
+   check(this.groups.size<200,'بلغت المنصة حد الفصول');
+   const source=this.rooms.get(m.source);
+   if(m.source)check(source&&owner(source),'اختر حصة تخصك');
+   else check(admin);
+   const people=source?.people||m.people;
+   check(Array.isArray(people)&&people.length>=2&&people.length<=3,'اختر معلمًا وطالبًا أو طالبين');
+   const roster=people.map((x,i)=>{
+    check(valid(x.uid)&&x.role===(i?'student':'teacher')&&this.memberActive(x),'راجع الحسابات النشطة');
+    return {uid:x.uid,name:line(x.name,90),role:x.role}
+   });
+   check(new Set(roster.map(x=>x.uid)).size===roster.length,'لا تكرر نفس الطالب');
+   const title=line(m.title,80);
+   check(![...this.groups.values()].some(x=>x.teacherId===roster[0].uid&&x.title===title),'اسم الفصل مستخدم مع هذا المعلم');
+   const g={id:crypto.randomUUID(),isGroup:true,title,teacherId:roster[0].uid,teacher:roster[0].name,people:roster,tasks:[],archived:false};
+   this.groups.set(g.id,g);this.persist(g);
+   if(source&&!source.groupId){source.groupId=g.id;this.persist(source)}
+   c.send({type:'groupCreated',id:g.id});return this.lists()
+  }
+  if(op==='archiveGroup'){
+   check(group&&owner(group)&&typeof m.archive==='boolean');
+   group.archived=m.archive;this.persist(group);return this.lists()
+  }
+  if(group&&op==='homework'){
+   check(owner(group)||c.role==='student'&&group.people.slice(1).some(x=>x.uid===c.uid));
+   check(!group.archived||m.action==='list','الفصل مؤرشف');
+   homework(group,c,m,now);
+   if(m.action!=='list'){this.persist(group);this.lists()}
+   return c.send({type:'homework',id:group.id,tasks:tasks(group,c)})
+  }
   if(op==='schedule'){
-   check(admin);check(Array.isArray(m.people)&&m.people.length>=2&&m.people.length<=3);
-   const people=m.people.map((x,i)=>{check(valid(x.uid)&&x.uid!==c.uid);return {uid:x.uid,name:line(x.name,90),role:i?'student':'teacher'}});
+   if(m.groupId){
+    const g=this.groups.get(m.groupId);
+    check(g&&owner(g)&&!g.archived&&g.people.every(p=>this.memberActive(p)),'راجع حالة الفصل وأعضائه');
+    m={...m,people:g.people}
+   }else check(admin);
+   check(Array.isArray(m.people)&&m.people.length>=2&&m.people.length<=3);
+   const people=m.people.map((x,i)=>{check(valid(x.uid)&&(x.uid!==c.uid||i===0&&m.groupId));return {uid:x.uid,name:line(x.name,90),role:i?'student':'teacher'}});
    check(new Set(people.map(x=>x.uid)).size===people.length);
    const title=line(m.title,80);check(Number.isInteger(m.minutes)&&m.minutes>=1&&m.minutes<=120,'اكتب مدة من ١ إلى ١٢٠ دقيقة');
    check(Array.isArray(m.starts)&&m.starts.length>=1&&m.starts.length<=12&&this.rooms.size+m.starts.length<=300,'راجع عدد المواعيد');
    const rows=m.starts.map(start=>{
     check(Number.isSafeInteger(start)&&start>=now-early&&start<=now+180*86400000,'اختر موعدًا خلال الستة أشهر القادمة');
-    return {id:crypto.randomUUID(),start,end:start+m.minutes*minute,title,teacher:people[0].name,people,logs:[],chat:[],reviews:[],blocked:[],ended:0,started:0,recording:''}
+    return {id:crypto.randomUUID(),groupId:m.groupId||null,start,end:start+m.minutes*minute,title,teacher:people[0].name,people,logs:[],chat:[],reviews:[],blocked:[],ended:0,started:0,recording:''}
    });
    feasible([...this.rooms.values(),...rows]);
    for(const r of rows){this.rooms.set(r.id,r);this.persist(r)}
@@ -183,6 +224,7 @@ export class Hub{
    quizAction(r,c,m,now);this.persist(r);this.broadcast(r);return
   }
   if(op==='signal'){
+   if(!target?.live)return; // Drop late ICE messages after disconnect or before re-admission.
    check(target?.live&&target!==c&&JSON.stringify(m.data).length<62000);
    const d=m.data;
    check(['offer','answer'].includes(d?.type)&&typeof d.sdp==='string'||typeof d?.candidate==='string');
@@ -297,9 +339,9 @@ function homework(r,c,m,now){
  const host=c.role!=='student',list=r.tasks||[],num=m.number;
  if(m.action==='list')return;
  if(m.action==='add'){
-  check(host&&list.length<10,'الحد ١٠ واجبات للحصة وللمعلم والإدارة فقط');
+  check(host&&list.length<(r.isGroup?50:10),'بلغت حد الواجبات أو لا تملك صلاحية النشر');
   check(Number.isInteger(m.days)&&m.days>=1&&m.days<=14,'اختر من يوم إلى ١٤ يومًا');
-  const due=Math.min(now+m.days*86400000,(r.ended||r.end)+retention);
+  const due=r.isGroup?now+m.days*86400000:Math.min(now+m.days*86400000,(r.ended||r.end)+retention);
   check(due>now,'انتهت مدة الحصة المحفوظة');
   list.push({text:line(m.text,800),due,answers:[]});r.tasks=list;return
  }
@@ -345,4 +387,13 @@ function privateTasks(r,c){
 function permissions(r,c){
  const p=r.rights?.find(x=>x.uid===c.uid);
  return {chat:p?.chat??true,dm:p?.dm??true,files:p?.files??false,peers:p?.peers??false}
+}
+
+function addWork(row,r,c){
+   row.taskCount=r.tasks?.length||0;
+   if(row.taskCount)row.work=tasks(r,c).map(({due,students})=>{
+    let missing=0,pending=0,graded=0;
+    for(const {answer} of students)if(!answer)missing++;else if(answer.score==null)pending++;else graded++;
+    return [due,missing,pending,graded,c.role==='student'?students[0]?.answer?.score??null:null]
+   });
 }

@@ -24,9 +24,9 @@
 <label>تاريخ الحصة بالقاهرة<input id="date" type="date" required></label><label>وقت البداية • بنظام ٢٤ ساعة<input id="startTime" type="text" dir="ltr" placeholder="مثال 18:30" maxlength="5" required></label>
 <label>المدة بالدقائق<input id="duration" type="number" min="1" max="120" required value="60" list="lengths"><datalist id="lengths"><option value="60"><option value="75"><option value="90"></datalist></label>
 <label>عدد الأسابيع شامل الأول<input type="number" min="1" max="12" value="1" id="repeat" required></label></div>
-<p>يفتح الدخول قبل الموعد بخمس دقائق. يُحجز مقعد مستقل للإدارة.</p><button class="primary" id="save">حفظ وإرسال التذكيرات</button></form>
+<p>يفتح الدخول قبل الموعد بخمس دقائق. يُحجز مقعد مستقل للإدارة.</p><button id="makeGroup" type="button">حفظ كفصل دائم</button><button class="primary" id="save">حفظ وإرسال التذكيرات</button></form>
 <div class="row tabs"><button id="next" class="primary">القادمة والجارية</button><button id="past">السجل والتقييمات</button></div>
-<section id="taskCenter" hidden class="card"></section><div id="cards"></div>
+<details class="card" id="classes"><summary id="classHeading" style="cursor:pointer;font-weight:bold">الفصول الدائمة</summary><div id="classList"></div><form hidden id="groupSchedule" class="card"></form></details><section id="taskCenter" hidden class="card"></section><div id="cards"></div>
 <div id="report" class="card" hidden></div>
 </section>
 <section id="preview" class="card" hidden>
@@ -99,5 +99,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="app.js?v=quality24"></script></body></html>
+</main><script type="module" src="app.js?v=classes25"></script></body></html>
 
