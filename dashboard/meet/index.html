@@ -50,7 +50,7 @@
 </form>
 <div id="quizBody" aria-live="polite"></div><strong id="quizClock"></strong>
 </section>
-<div class="stage"><div><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;padding:5px"><label><input type="checkbox" style="width:auto" id="saveData"> توفير الباقة</label><label><input id="systemSound" type="checkbox"> تضمين صوت الشاشة إن سمح المتصفح</label><span id="linkStatus">جودة تلقائية</span></div><div id="tiles"></div><div id="controls" role="group" aria-label="أدوات الحصة">
+<div class="stage"><div><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;padding:5px"><label><input type="checkbox" style="width:auto" id="saveData"> توفير الباقة</label><label><input id="systemSound" type="checkbox"> تضمين صوت الشاشة إن سمح المتصفح</label><span id="linkStatus">جودة تلقائية</span></div><details id="qualityPanel" class="card" style="margin:8px 0"><summary style="cursor:pointer;font-weight:bold">جودة الاتصال والصوت</summary><small>تحديث كل ثانيتين أثناء الحصة. الشرطة تعني أن القياس غير متاح. زمن الشبكة ذهابًا وإيابًا لا يقيس تأخير صوتك بالكامل. القياسات هنا على جهازك فقط.</small><div id="qualityRows"></div></details><div id="tiles"></div><div id="controls" role="group" aria-label="أدوات الحصة">
 <button id="mic">الميكروفون</button><button id="cam">الكاميرا</button>
 <button id="screen">مشاركة الشاشة</button><button id="hand">رفع اليد</button>
 <button id="moreMeet" aria-haspopup="dialog" aria-controls="meetMenu" aria-expanded="false">المزيد من الخيارات</button>
@@ -99,5 +99,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="app.js?v=voice23"></script></body></html>
+</main><script type="module" src="app.js?v=quality24"></script></body></html>
 

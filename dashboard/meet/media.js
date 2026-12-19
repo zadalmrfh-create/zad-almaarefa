@@ -435,6 +435,55 @@ export function media($,send,note,fault=()=>{}){
    }
   }finally{p.voiceBusy=false}
  }
+ function voiceStats(peer,stats){
+  const sample={at:Date.now()};
+  for(const x of stats.values()){
+   if(x.type==='candidate-pair'&&x.state==='succeeded'&&x.nominated){
+    if(Number.isFinite(x.currentRoundTripTime))sample.rtt=x.currentRoundTripTime*1000;
+    if(x.availableOutgoingBitrate>0)sample.capacity=x.availableOutgoingBitrate/1000
+   }
+   if((x.kind||x.mediaType)!=='audio')continue;
+   if(x.type==='remote-inbound-rtp'){
+    if(Number.isFinite(x.fractionLost))sample.sentLoss=Math.max(0,x.fractionLost)*100;
+    if(Number.isFinite(x.roundTripTime))sample.rtt=x.roundTripTime*1000;
+   }
+   if(x.type!=='inbound-rtp')continue;
+   const old=peer.previousAudio;peer.previousAudio=x;
+   if(!old||x.id!==old.id)continue;
+   const received=x.packetsReceived-old.packetsReceived,lost=Math.max(0,x.packetsLost-old.packetsLost);
+   if(received>=0&&received+lost>0)sample.loss=100*lost/(received+lost);
+   if(received>0&&Number.isFinite(x.jitter))sample.jitter=x.jitter*1000;
+   const emitted=x.jitterBufferEmittedCount-old.jitterBufferEmittedCount;
+   if(emitted>0&&x.jitterBufferDelay>=old.jitterBufferDelay)sample.buffer=1000*(x.jitterBufferDelay-old.jitterBufferDelay)/emitted
+  }
+  sample.problem=peer.failAt?'الاتصال منقطع، جارٍ استعادته':sample.loss>=5?'صوت الطرف الآخر بيوصل متقطّع. جرّب شبكة أقوى.':sample.sentLoss>=5?'في فقد في صوتك عند الطرف الآخر. قلّل استخدام الإنترنت أثناء الحصة.':sample.jitter>40?'توقيت وصول الصوت متذبذب. جرّب شبكة أكثر استقرارًا.':sample.rtt>320||sample.capacity<380?'الشبكة بطيئة. جرّب توفير الباقة أو اقفل الكاميرا.':sample.buffer>100?'الصوت بيتخزن مؤقتًا قبل التشغيل. راجع استقرار الشبكة.':'';
+  const history=peer.voiceHistory??=[];
+  history.push(sample);if(history.length>30)history.shift()
+ }
+ function qualityPanel(){
+  const box=$('qualityPanel');if(!box?.open)return;
+  const list=$('qualityRows');list.replaceChildren();
+  const fmt=(n,u=' ملّي ثانية')=>Number.isFinite(n)?(u==='٪'?n.toFixed(1):Math.round(n))+u:'—';
+  const add=(parent,tag,text)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
+  if(!peers.size)add(list,'p','القياس هيبدأ لما ينضم شخص تاني.');
+  for(const [id,p] of peers){
+   const card=add(list,'article','');card.className='card';card.style.marginBlock='8px';
+   const history=p.voiceHistory||[],s=history.at(-1);
+   add(card,'strong',tiles.get(id)?.label.dataset.person||'مشارك');
+   if(!s||Date.now()-s.at>7000){add(card,'p','بانتظار قياسات حديثة…');continue}
+   add(card,'p',s.problem||(s.rtt==null&&s.loss==null?'القياسات غير كافية':'لم يظهر خلل واضح في القياسات المتاحة.'));
+   add(card,'div','زمن الذهاب والعودة • '+fmt(s.rtt));
+   add(card,'div','فقد الصوت المستقبَل • '+fmt(s.loss,'٪')+' | المرسَل • '+fmt(s.sentLoss,'٪'));
+   add(card,'div','تذبذب الوصول • '+fmt(s.jitter)+' | التخزين المؤقت • '+fmt(s.buffer));
+   add(card,'div','سرعة الرفع المتاحة تقديريًا • '+fmt(s.capacity,' كيلوبت/ث'));
+   const graph=add(card,'div','');graph.style.cssText='display:flex;gap:3px;align-items:end;direction:ltr;height:38px';graph.setAttribute('aria-hidden','true');
+   for(const h of history){
+    const bar=add(graph,'span','');bar.style.cssText='flex:1;max-width:14px;border-radius:3px;height:'+Math.max(4,Math.min(36,(h.rtt||0)/20))+'px;background:'+(h.problem?'#e88226':h.rtt==null?'#92999c':'#10947d')
+   }
+   add(card,'small','زمن الذهاب والعودة • آخر '+history.length+' قراءة، منها '+history.filter(h=>h.problem).length+' بتنبيه. الأحدث يمينًا.')
+  }
+ }
+ $('qualityPanel')?.addEventListener('toggle',qualityPanel);
  async function sample(id,p){
   repair(id,p);
   let rtt=0,loss=0,kbps=Infinity,known=false;
@@ -454,6 +503,7 @@ export function media($,send,note,fault=()=>{}){
     known=true;rtt=Math.max(rtt,s.roundTripTime);loss=Math.max(loss,s.fractionLost||0)
    }
   }
+  voiceStats(p,stats);
   const bad=p.failAt||rtt>.85||loss>.14||kbps<110;
   const next=bad?2:rtt>.32||loss>.045||kbps<380?1:0;
   if(p.target!==next){p.target=next;p.samples=0}
@@ -475,6 +525,7 @@ export function media($,send,note,fault=()=>{}){
    await Promise.allSettled([...peers].map(([id,p])=>sample(id,p)));
    if(!me)return;
    capture();
+   qualityPanel();
    const all=[...peers.values()];
    status.textContent=all.some(p=>p.level===2)?'صوت فقط للاتصال الضعيف':all.some(p=>p.level===1)?'جودة مخفّضة':saver.checked?'توفير البيانات':'جودة تلقائية'
   }finally{scanning=false}
@@ -539,7 +590,7 @@ export function media($,send,note,fault=()=>{}){
    }
    const badge=tiles.get(x.uid).label;badge.dataset.person=x.name+(x.uid===self.uid?' • أنت':'')+(x.hand?' ✋':'');badge.textContent=(peers.get(x.uid)?.health?peers.get(x.uid).health+' • ':'')+badge.dataset.person
   }
-  update()
+  update();qualityPanel()
  }
  // Record a local composite. Streams and files never enter the signalling server.
  function startRecording(){
@@ -640,6 +691,7 @@ export function media($,send,note,fault=()=>{}){
   else if(on&&!recorder)try{startRecording()}catch{fault('record');note('التسجيل غير مدعوم في المتصفح الحالي');send('record',{on:false})}
  }
  function close(){
+  $('qualityPanel').open=false;$('qualityRows').replaceChildren();
   clearInterval(watch);watch=null;camera=null;captureKey="";
   if(nativeRoute&&selected.output){Zad.chooseRoute('');selected.output='';if(selected.audio.startsWith('pair:'))selected.audio=''}
  
