@@ -5,7 +5,7 @@ export function media($,send,note){
  let local=new MediaStream(),display=null,mode='',audio=null,levelTimer,me=null,recorder=null,generation=0;
  const streamFor=id=>id===me?.uid?local:peers.get(id)?.stream;
  const track=kind=>local.getTracks().find(t=>t.kind===kind&&t.readyState==='live')||null;
- function ctx(){if(!audio)audio=new AudioContext();audio.resume().catch(()=>{});return audio}
+ function ctx(){if(!audio){try{audio=new AudioContext({sampleRate:48000})}catch{audio=new AudioContext()}}audio.resume().catch(()=>{});return audio}
  let stopMix=null,sharedFrame=null;
  function sizeControls(el,video,label,remote){
   const pane=document.createElement('div'),bar=document.createElement('div');
@@ -113,17 +113,71 @@ export function media($,send,note){
   }
   labels()
  }
+ let enhanced=localStorage.getItem('zadNoise')!=='off',micInput=null,filter=null,loader=null,revision=0;
+ const buttons=[$('testNoise'),$('noise')];
+ function noiseLabels(){
+  for(const b of buttons){
+   b.textContent='إلغاء الضوضاء • '+(!enhanced?'متوقف':filter?'محسّن':micInput?'أساسي':'تلقائي');
+   b.setAttribute('aria-pressed',String(enhanced))
+  }
+ }
+ function clearFilter(){
+  if(!filter)return;
+  const {src,node,clean}=filter;filter=null;
+  src.disconnect();node.disconnect();node.port.postMessage('destroy');node.port.close();
+  local.removeTrack(clean);clean.stop()
+ }
+ function stopInput(){
+  revision++;clearFilter();
+  if(micInput){micInput.onended=null;micInput.stop();local.removeTrack(micInput);micInput=null}
+  clearInterval(levelTimer);noiseLabels()
+ }
+ async function refreshNoise(){
+  const raw=micInput,rev=++revision;
+  clearFilter();
+  if(!raw){noiseLabels();return}
+  if(!local.getTracks().includes(raw))local.addTrack(raw);
+  update();noiseLabels();
+  try{await raw.applyConstraints({echoCancellation:true,noiseSuppression:enhanced,autoGainControl:true})}catch{}
+  if(!enhanced||rev!==revision)return;
+  try{
+   const ac=ctx();
+   if(!ac.audioWorklet||ac.sampleRate!==48000)throw Error();
+   if(!loader)loader=Promise.all([ac.audioWorklet.addModule(new URL('./noise-worklet.js',import.meta.url)),
+    fetch(new URL('./rnnoise.wasm',import.meta.url)).then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})]);
+   const [,wasmBinary]=await loader;
+   if(rev!==revision||raw.readyState!=='live')return;
+   const node=new AudioWorkletNode(ac,'@sapphi-red/web-noise-suppressor/rnnoise',{channelCount:1,channelCountMode:'explicit',outputChannelCount:[1],processorOptions:{maxChannels:1,wasmBinary}});
+   try{
+    await new Promise((ok,fail)=>{
+     const id=setTimeout(fail,4000);
+     node.port.onmessage=e=>{clearTimeout(id);e.data==='ready'?ok():fail()};
+     node.onprocessorerror=fail
+    });
+   }catch(e){node.port.postMessage('destroy');node.port.close();throw e}
+   if(rev!==revision||raw.readyState!=='live'){node.port.postMessage('destroy');node.port.close();return}
+   const src=ac.createMediaStreamSource(new MediaStream([raw])),dest=ac.createMediaStreamDestination();
+   dest.channelCount=1;src.connect(node);node.connect(dest);
+   const clean=dest.stream.getAudioTracks()[0];
+   filter={node,src,clean,dest};
+   node.onprocessorerror=()=>{if(filter?.node===node){clearFilter();local.addTrack(raw);update();noiseLabels();note('تم الرجوع لعزل الضوضاء الأساسي.')}};
+   local.removeTrack(raw);local.addTrack(clean);update();noiseLabels()
+  }catch{if(rev===revision)noiseLabels()}
+ }
+ for(const b of buttons)b.onclick=()=>{enhanced=!enhanced;localStorage.setItem('zadNoise',enhanced?'on':'off');refreshNoise()};
+ noiseLabels();
  async function toggle(kind){
   if(kind==='audio'&&me?.muted||kind==='video'&&(me?.videoOff||!+$('quality').value))return;
-  const prev=track(kind);if(prev){prev.stop();local.removeTrack(prev);update();return}
+  const prev=track(kind);if(prev){if(kind==='audio')stopInput();else{prev.stop();local.removeTrack(prev)}update();return}
   const gen=generation;
   try{
    const h=+$('quality').value;
-   const stream=await navigator.mediaDevices.getUserMedia(kind==='audio'?{audio:{echoCancellation:true,noiseSuppression:true}}:{video:{height:{ideal:h,max:h},frameRate:{ideal:18,max:24}}});
+   const stream=await navigator.mediaDevices.getUserMedia(kind==='audio'?{audio:{echoCancellation:true,noiseSuppression:enhanced,autoGainControl:true}}:{video:{height:{ideal:h,max:h},frameRate:{ideal:18,max:24}}});
    const t=stream.getTracks()[0];
    if(gen!==generation||track(kind)||(kind==='audio'?me?.muted:me?.videoOff)){t.stop();return}
    local.addTrack(t);t.onended=update;
    if(kind==='audio'){
+    micInput=t;t.onended=()=>{if(micInput===t){stopInput();update()}};refreshNoise();
     const ac=ctx(),an=ac.createAnalyser(),buf=new Uint8Array(256);ac.createMediaStreamSource(stream).connect(an);
     clearInterval(levelTimer);levelTimer=setInterval(()=>{an.getByteTimeDomainData(buf);$('level').value=Math.max(...buf)-128},140)
    }
@@ -200,6 +254,7 @@ export function media($,send,note){
   $('screen').hidden=$('board').hidden=self.role==='student'&&!self.share;
   if($('board').hidden)$('shareOptions').hidden=true;
   if($('board').hidden&&display)unshare();
+  if(self.muted)stopInput();
   for(const t of local.getTracks())if(t.kind==='audio'?self.muted:self.videoOff){t.stop();local.removeTrack(t)}
   for(const [id,t] of tiles)if(!members.some(x=>x.uid===id)){
    peers.get(id)?.pc.close();peers.delete(id);t.el.remove();tiles.delete(id)
@@ -294,8 +349,8 @@ export function media($,send,note){
  }
  function close(){
   generation++;record(false);clearInterval(levelTimer);me=null;peers.forEach(x=>x.pc.close());peers.clear();tiles.clear();$('tiles').replaceChildren();
-  $('shareOptions').hidden=true;unshare();clearBoard();local.getTracks().forEach(t=>t.stop());local=new MediaStream();$('local').srcObject=null;
-  audio?.close();audio=null;$('level').value=0
+  $('shareOptions').hidden=true;stopInput();unshare();clearBoard();local.getTracks().forEach(t=>t.stop());local=new MediaStream();$('local').srcObject=null;
+  audio?.close();audio=null;loader=null;$('level').value=0
  }
  return {signal,sync,record,close,prepare(){close();$('local').srcObject=local;labels()},resume(){ctx();tiles.forEach(x=>x.video.play().catch(()=>{}))}}
 }
