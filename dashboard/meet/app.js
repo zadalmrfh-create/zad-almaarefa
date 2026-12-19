@@ -1,7 +1,7 @@
-import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=28';
+import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=33';
 import {openSocket,directory,admin,approved,approve} from './platform.js?v=32';
-import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=attendance20';
-import {media} from './media.js?v=32';
+import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=33';
+import {media} from './media.js?v=33';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -59,6 +59,9 @@ qualityMenu.onchange=async()=>{
 
 const when=ms=>new Date(ms).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short',hour12:false});
 const names={student:'طالب',teacher:'معلّم',admin:'إدارة'};
+ const deviceKey=(()=>{try{if(window.top!==window.self)return crypto.randomUUID();let key=sessionStorage.getItem('zad.meet.device');if(!key){key=crypto.randomUUID();sessionStorage.setItem('zad.meet.device',key)}return key}catch{return crypto.randomUUID()}})();
+ const joinOptions=()=>({consent:true,multiDevice:role==='teacher',deviceKey});
+
 let socket,uid,role,offset=0,rows=[],active='',past=false,users=[],self,recording=false,closeTime,reportId='',timer,ping;
 const now=()=>Date.now()+offset;
 function send(op,data={}){
@@ -94,7 +97,7 @@ const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
 try{
- historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-32','android-0.32','web-31','android-0.31','web-29','android-0.29','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
+ historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-29','android-0.29','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
  persistErrors();
  opt.checked=localStorage.getItem(shareKey)==='yes'
 }catch{}
@@ -119,7 +122,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
- const client=window.Zad?'android-0.32':'web-32';
+ const client=window.Zad?'android-0.33':'web-33';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
  historyRows=historyRows.filter(x=>x.time>Date.now()-604800000).slice(0,30);
@@ -202,9 +205,9 @@ function join(r){
  retryCount=0;
  note('');active=r.id;$('topic').textContent=$('previewName').textContent=r.title+' • '+r.teacher;
  $('enter').disabled=false;
- view('preview');show('recordHelp',role!=='student');av.prepare()
+ view('preview');show('recordHelp',role!=='student');show('multiHelp',role==='teacher');av.prepare()
 }
-$('enter').onclick=()=>{av.resume();$('enter').disabled=true;joining=true;send('join',{consent:true})};
+$('enter').onclick=()=>{av.resume();$('enter').disabled=true;joining=true;send('join',joinOptions())};
 $('cancel').onclick=()=>exit('');
 $('withdraw').onclick=$('leave').onclick=()=>{if(resumeRoom||socket?.readyState!==1)return exit('غادرت الحصة');send('leave')};
 $('end').onclick=()=>{if(confirm('إنهاء الحصة لكل المشاركين وتنزيل أي تسجيل جارٍ؟'))send('end')};
@@ -316,8 +319,8 @@ function drawQuiz(m){
 function room(m){
  retryCount=0;joining=false;
  if(m.id!==active)return;
- view('call');self=m.members.find(x=>x.uid===uid);closeTime=m.end;$('chat').hidden=role==='student'&&!self.permissions?.chat;
- const mine=m.rec&&(m.recorder?m.recorder===uid:role==='teacher');
+ view('call');self=m.members.find(x=>x.uid===(m.selfId||uid));if(!self)return;closeTime=m.end;$('chat').hidden=role==='student'&&!self.permissions?.chat;
+ const mine=m.rec&&(m.recorder?m.recorder===self.uid:role==='teacher');
  if(!mine)av.record(false);
  av.sync(m.members,self);recording=mine;
  if(mine)av.record(true);
@@ -336,7 +339,7 @@ function room(m){
  }
  for(const x of m.blocked)people.append(button('رفع المنع عن '+x.name,()=>send('restore',{target:x.uid})));
  for(const x of m.members){
-  const row=el('div',x.name+' • '+names[x.role]+(x.hand?' ✋':''));
+  const row=el('div',x.name+' • '+names[x.role]+(x.role==='teacher'&&m.members.filter(y=>(y.accountUid||y.uid)===(x.accountUid||x.uid)).length>1?' • جهاز '+x.device:'')+(x.hand?' ✋':''));
   if(role!=='student'&&x.role==='student'){
    for(const [key,label] of [['chat','العام']]){
     const on=!!x.permissions?.[key];
@@ -472,7 +475,7 @@ function render(){
   card.append(el('small',when(r.start)+' • '+Math.round((r.end-r.start)/60000)+' دقيقة'),el('h2',r.title),el('div','أ. '+r.teacher));
   if(!past){
    const live=now()>=r.start-300000&&now()<r.end;
-   card.append(el('p',live?(r.count?'داخل الغرفة '+r.count+' من ٤':'الغرفة مفتوحة')+(r.started?' • منذ '+Math.floor((now()-r.started)/60000)+' دقيقة':''):'يفتح الدخول '+when(r.start-300000)+' (بتوقيت القاهرة)'));
+   card.append(el('p',live?(r.count?'داخل الغرفة '+r.count+' جهاز':'الغرفة مفتوحة')+(r.started?' • منذ '+Math.floor((now()-r.started)/60000)+' دقيقة':''):'يفتح الدخول '+when(r.start-300000)+' (بتوقيت القاهرة)'));
    const enter=button('دخول الحصة',()=>launchLesson(r),'primary');enter.disabled=!live||!authenticated;tools.append(enter);
    if(role==='admin'){
     if(live)tools.append(button('تمديد حتى ١٥ دقيقة',()=>send('extend',{id:r.id})));
@@ -494,7 +497,7 @@ function render(){
  }
 }
 let homeworkId='';
- let calendarDay='';
+ let calendarDay='',calendarPick='';
  const calendarFormat=new Intl.DateTimeFormat('ar-EG',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'});
  function calendarLabel(day){return calendarFormat.format(new Date(day+'T12:00:00Z'))}
  function tab(name){
@@ -568,27 +571,29 @@ function drawLibrary(){
    card.append(tools);box.append(card)
   }
  }
- if(!count)box.append(el('p',search||scope||kind?'لا توجد روابط مطابقة.':'لا توجد تسجيلات أو مواد منشورة بعد.','card'))
+ if(!count){const empty=el('div','','card libraryEmpty');empty.append(el('strong',search||scope||kind?'لا توجد روابط مطابقة':'المكتبة فارغة حاليًا'));empty.append(el('p',search||scope||kind?'جرّب تغيير البحث أو الفلتر.':role==='student'?'ستظهر هنا التسجيلات ومواد المراجعة عندما ينشرها المعلم.':'اضغط إضافة رابط لنشر تسجيل حصة أو ملف مراجعة للطلاب المحددين.'));box.append(empty)}
 }
  function currentCalendar(){
   if(!calendarDay)calendarDay=cairoDay(now());
   return weekSchedule(rows,calendarDay)
  }
  function chooseCalendar(day){
-  try{weekSchedule([],day);calendarDay=day;drawCalendar()}catch{note('راجع تاريخ التقويم')}
+  try{weekSchedule([],day);calendarDay=day;calendarPick='';drawCalendar()}catch{note('راجع تاريخ التقويم')}
  }
  $('calendarToday').onclick=()=>chooseCalendar(cairoDay(now()));
  $('calendarDate').onchange=()=>chooseCalendar($('calendarDate').value);
  $('calendarPrev').onclick=()=>chooseCalendar(shiftDay(currentCalendar().days[0],-7));
  $('calendarNext').onclick=()=>chooseCalendar(shiftDay(currentCalendar().days[0],7));
  async function exportCalendar(lessons){
-  const current=lessons.filter(x=>lessonStatus(x,now())!=='ended');
+  const current=lessons.filter(x=>!x.calendarHidden&&lessonStatus(x,now())!=='ended');
   if(!current.length)return note('لا توجد مواعيد قادمة للحفظ.');
   const blob=new Blob([calendarFile(current,now())],{type:'text/calendar;charset=utf-8'});
   if(window.Zad)return saveAttachment(blob,'ics');
   const a=el('a'),url=URL.createObjectURL(blob);a.href=url;a.download='Zad-Meet-'+cairoDay(now())+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
  }
- $('calendarExport').onclick=()=>exportCalendar(currentCalendar().rows);
+ $('calendarExport').onclick=()=>exportCalendar(currentCalendar().rows.filter(r=>!r.calendarHidden));
+ $('calendarFilter').onchange=drawCalendar;
+ $('calendarAll').onclick=()=>{calendarPick='';drawCalendar()};
  function addCalendar(r){
   if(lessonStatus(r,now())==='ended')return note('انتهى موعد الحصة.');
   if(window.Zad?.calendar){
@@ -598,36 +603,59 @@ function drawLibrary(){
  }
  function drawCalendar(){
   const {days,rows:weekRows,byDay}=currentCalendar(),stamp=now(),today=cairoDay(stamp);
+  if(calendarPick&&!days.includes(calendarPick))calendarPick='';
   $('calendarDate').value=calendarDay;
   $('calendarRange').textContent=calendarLabel(days[0])+' — '+calendarLabel(days[6]);
-  const upcoming=weekRows.filter(r=>lessonStatus(r,stamp)!=='ended').length;
-  $('calendarSummary').textContent=weekRows.length+' حصة في هذا الأسبوع • '+upcoming+' متبقية';
+  const filter=$('calendarFilter'),hiddenOption=filter.querySelector('option[value="hidden"]');
+  hiddenOption.hidden=role!=='admin';if(role!=='admin'&&filter.value==='hidden')filter.value='all';
+  const mode=filter.value,visible=r=>mode==='hidden'?role==='admin'&&r.calendarHidden:!r.calendarHidden&&(mode==='all'||(mode==='ended')===(lessonStatus(r,stamp)==='ended'));
+  const upcoming=weekRows.filter(r=>!r.calendarHidden&&lessonStatus(r,stamp)!=='ended').length;
+  const completed=weekRows.filter(r=>!r.calendarHidden&&lessonStatus(r,stamp)==='ended').length;
+  const hidden=weekRows.filter(r=>r.calendarHidden).length;
+  $('calendarSummary').textContent=upcoming+' قادمة وجارية • '+completed+' منتهية'+(role==='admin'&&hidden?' • '+hidden+' محذوفة':'');
   $('calendarExport').disabled=!upcoming;
+  const chips=$('calendarStrip');chips.replaceChildren();
+  $('calendarAll').className=calendarPick?'':'primary';$('calendarAll').setAttribute('aria-pressed',String(!calendarPick));
+  for(let i=0;i<days.length;i++){
+   const day=days[i],d=button(calendarLabel(day),()=>{calendarPick=calendarPick===day?'':day;drawCalendar()},day===calendarPick?'primary calendarChip':'calendarChip');
+   d.append(el('small',byDay[i].filter(visible).length+' حصة'+(day===today?' • اليوم':'')));d.setAttribute('aria-pressed',String(day===calendarPick));chips.append(d)
+  }
   const box=$('calendarDays');box.replaceChildren();
   for(let i=0;i<days.length;i++){
-   const day=days[i],section=el('section','','calendarDay'),heading=el('h3',calendarLabel(day));
+   const day=days[i];if(calendarPick&&day!==calendarPick)continue;
+   const list=byDay[i].filter(visible),section=el('section','','calendarDay'),heading=el('h3',calendarLabel(day));
    if(day===today){heading.append(el('small',' • اليوم'));section.classList.add('calendarToday')}
-   section.append(heading);
-   if(!byDay[i].length)section.append(el('p','لا توجد حصص','calendarEmpty'));
-   for(const r of byDay[i]){
-    const state=lessonStatus(r,stamp),card=el('article','','calendarLesson');
-    const start=cairoDay(r.start)<day?'من اليوم السابق':local(r.start).slice(11),end=cairoDay(r.end-1)>day?'حتى اليوم التالي':local(r.end).slice(11);
-    card.append(el('small',start+' — '+end),el('strong',r.title),el('small','أ. '+r.teacher));
-    const status=el('span',state==='ended'?(r.started?'منتهية':'أُغلقت'):'open'===state?'متاحة للدخول':'مجدولة','calendarStatus '+state);
-    card.append(status);
-    if(state!=='ended'){
-     const tools=el('div','','calendarTools');
+   heading.append(el('span',list.length+' حصة','calendarDayCount'));section.append(heading);
+   const cards=el('div','','calendarLessons');
+   if(!list.length)cards.append(el('p',mode==='hidden'?'لا توجد مواعيد محذوفة':'لا توجد حصص','calendarEmpty'));
+   for(const r of list){
+    const state=lessonStatus(r,stamp),card=el('article','','calendarLesson '+(r.calendarHidden?'calendarRemoved':state));
+    const actualEnd=r.ended&&r.ended>r.start?Math.min(r.end,r.ended):r.end;
+    const start=cairoDay(r.start)<day?'من اليوم السابق':local(r.start).slice(11),end=cairoDay(actualEnd-1)>day?'حتى اليوم التالي':local(actualEnd).slice(11);
+    const top=el('div','','calendarLessonTop'),status=el('span',r.calendarHidden?'محذوفة من التقويم':state==='ended'?(r.started?'منتهية':'أُغلقت'):state==='open'?'متاحة للدخول':'مجدولة','calendarStatus '+state);
+    top.append(el('small',start+' — '+end),status);
+    card.append(top,el('strong',r.title),el('small','أ. '+r.teacher));
+    const tools=el('div','','calendarTools');
+    if(!r.calendarHidden&&state!=='ended'){
      if(state==='open'){
       const enter=button('دخول',()=>{const fresh=rows.find(x=>x.id===r.id);if(!authenticated||!fresh||lessonStatus(fresh,now())!=='open')return note('الحصة غير متاحة الآن.');launchLesson(fresh)},'primary');
       enter.disabled=!authenticated;tools.append(enter)
      }
-     tools.append(button(window.Zad?.calendar?'إضافة للتقويم':'حفظ الموعد',()=>addCalendar(r)));card.append(tools)
+     tools.append(button(window.Zad?.calendar?'إضافة للتقويم':'حفظ الموعد',()=>addCalendar(r)))
     }
-    section.append(card)
+    if(role==='admin'){
+     if(r.calendarHidden)tools.append(button('استعادة العرض',()=>{if(authenticated&&confirm('استعادة الموعد في التقويم؟ سيظل سجل الحصة مغلقًا.'))send('calendarRestore',{id:r.id})}));
+     else if(state==='ended'||!r.started&&!r.count){
+      const del=button('حذف من التقويم',()=>{if(authenticated&&confirm(state==='ended'?'حذف الموعد من التقويم؟ سيبقى سجل الحضور والتقييمات والواجبات محفوظًا، ويمكن استعادة عرضه.':'إلغاء الموعد وحذفه من التقويم؟ سيتم حفظه في السجل وإلغاء تذكيراته.'))send('calendarDelete',{id:r.id})},'calendarDelete');
+      del.disabled=!authenticated;tools.append(del)
+     }
+    }
+    if(tools.childElementCount)card.append(tools);cards.append(card)
    }
-   box.append(section)
+   section.append(cards);box.append(section)
   }
  }
+
 function loadTasks(id,num=0){
  workTab(true);taskFocus=num;
  homeworkId=id;send('homework',{id,action:'list'})
@@ -835,7 +863,7 @@ function received({data}){
  else if(m.type==='signal'&&m.id===active)av.signal(m);
  else if(m.type==='message')message(m.message);
  else if(m.type==='left'){exit(m.why);if(role==='student'&&m.why.includes('انته'))past=true}
- else if(m.type==='error'){if(joining&&active){joining=false;if(m.message.includes('الجلسة المفتوحة')&&retryCount++<10){const id=active,old=socket;setTimeout(()=>{if(active===id&&old===socket&&!self){joining=true;send('join',{consent:true})}},10000);note('جارٍ إغلاق الاتصال السابق…');return}return exit(m.message)}note(m.message);$('save').disabled=false;$('enter').disabled=false;if(!self&&active&&!$('preview').hidden)exit(m.message)}
+ else if(m.type==='error'){if(joining&&active){joining=false;if(m.message.includes('الجلسة المفتوحة')&&retryCount++<10){const id=active,old=socket;setTimeout(()=>{if(active===id&&old===socket&&!self){joining=true;send('join',joinOptions())}},10000);note('جارٍ إغلاق الاتصال السابق…');return}return exit(m.message)}note(m.message);$('save').disabled=false;$('enter').disabled=false;if(!self&&active&&!$('preview').hidden)exit(m.message)}
 }
 window.addEventListener('beforeunload',e=>{if(recording){e.preventDefault();e.returnValue=''}});
 let retryCount=0;
@@ -864,7 +892,7 @@ function resume(){
  const r=resumeRoom;if(!r)return;
  resumeRoom=null;
  if(active!==r.id||uid!==r.uid||role!==r.role||!rows.some(x=>x.id===active&&!x.ended&&x.end>now()))return exit('لم يعد الدخول للحصة متاحًا');
- joining=true;if(send('join',{consent:true}))note('تم استعادة الاتصال. افتح الميكروفون والكاميرا عند الحاجة.')
+ joining=true;if(send('join',joinOptions()))note('تم استعادة الاتصال. افتح الميكروفون والكاميرا عند الحاجة.')
 }
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&socket&&!stopped){

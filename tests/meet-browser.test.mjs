@@ -47,6 +47,18 @@ async function run(){
  for(const d of pages)click(d,'cam');
  await until(()=>pages.every(d=>[...d.querySelectorAll('#tiles video')].filter(v=>v.videoWidth&&v.srcObject.getAudioTracks().length).length===4),'4x4 media');
  if(mobile.documentElement.scrollWidth>mobile.documentElement.clientWidth+2)throw Error('mobile overflow');
+ // Same authenticated teacher, another browsing session. The additional seat does
+ // not evict the first, and its speakers are initially muted to avoid echo.
+ const companionFrame=document.createElement('iframe');companionFrame.width='390';companionFrame.height='750';companionFrame.src='index.html?i=4';document.body.append(companionFrame);
+ await until(()=>companionFrame.contentDocument?.getElementById('state')?.textContent.startsWith('متصل'),'teacher second sign-in');
+ const companion=companionFrame.contentDocument;
+ btn(companion,'دخول الحصة').click();click(companion,'enter');
+ await until(()=>!el(companion,'call').hidden&&pages.every(d=>d.querySelectorAll('#tiles video').length===5)&&companion.querySelectorAll('#tiles video').length===5,'teacher two devices');
+ if(el(companion,'deviceSound').getAttribute('aria-pressed')!=='true'||[...companion.querySelectorAll('#tiles audio')].some(a=>!a.muted))throw Error('second device audio not muted');
+ if(!el(teacher,'people').textContent.includes('جهاز 2'))throw Error('second teacher device label missing');
+ click(companion,'leave');await until(()=>pages.every(d=>d.querySelectorAll('#tiles video').length===4)&&el(companion,'call').hidden,'teacher second device leaves only');
+ companionFrame.remove();
+
  click(mobile,'hand');el(student,'text').value='تجربة';el(student,'chat').requestSubmit();
  await until(()=>el(admin,'messages').textContent.includes('تجربة')&&el(teacher,'people').textContent.includes('✋'),'group activity');
  click(admin,'mic');
@@ -78,10 +90,21 @@ async function run(){
  await until(()=>el(student,'cards').textContent.includes('تم التقييم'),'evaluation saved');
  click(admin,'past');btn(admin,'سجل الحصة').click();
  await until(()=>el(admin,'report').querySelectorAll('button.primary:not(:disabled)').length===2,'two approvals');
+ // Remove only from the calendar; the lesson remains in the attendance/history.
+ click(admin,'calendarTab');click(student,'calendarTab');
+ await until(()=>el(admin,'calendarDays').querySelectorAll('.calendarLesson').length>0,'calendar shows completed lesson');
+ if(el(admin,'calendarDays').querySelectorAll('.calendarDay').length!==7||el(admin,'calendarStrip').children.length!==7)throw Error('weekly agenda layout');
+ el(admin,'calendarStrip').querySelector('button').click();if(el(admin,'calendarDays').querySelectorAll('.calendarDay').length!==1)throw Error('day selection');
+ click(admin,'calendarAll');admin.defaultView.confirm=()=>true;btn(admin,'حذف من التقويم').click();
+ await until(()=>!el(admin,'calendarDays').querySelector('.calendarLesson')&&!el(student,'calendarDays').querySelector('.calendarLesson'),'hide calendar for both roles');
+ el(admin,'calendarFilter').value='hidden';el(admin,'calendarFilter').dispatchEvent(new admin.defaultView.Event('change'));
+ await until(()=>!!btn(admin,'استعادة العرض'),'deleted filter');
+ btn(admin,'استعادة العرض').click();await until(()=>!el(admin,'calendarDays').querySelector('.calendarLesson')&&el(student,'calendarDays').querySelector('.calendarLesson'),'restore calendar');
+
 }
 test('Zad Meet • four Chromium participants, A/V, waiting, chat, board, recording, feedback and review',{skip:!binary,timeout:85000},async()=>{
  const root=mkdtempSync(join(tmpdir(),'zad-meet-')),key=randomUUID(),clients=[],hub=new Hub();
- const users=['admin','teacher','student','student'].map((role,i)=>({uid:'u'+i,role,name:'مشارك '+i}));
+ const users=['admin','teacher','student','student'].map((role,i)=>({uid:'u'+i,role,name:'مشارك '+i}));users.push({...users[1]});
  let done,fail;const result=new Promise((resolve,reject)=>{done=resolve;fail=reject});
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'),i=Number(url.searchParams.get('i')),path=url.pathname;
@@ -98,9 +121,9 @@ test('Zad Meet • four Chromium participants, A/V, waiting, chat, board, record
   }
   if(f==='result'){const err=url.searchParams.get('error');if(err)fail(Error(err));else done();return res.end()}
   res.setHeader('Content-Type',(f.endsWith('html')?'text/html':f.endsWith('css')?'text/css':'text/javascript')+';charset=utf-8');
-  if(f==='run.html')return res.end('<style>body{margin:0;display:grid;grid-template-columns:49% 49%}iframe{border:0;transform:scale(.4);transform-origin:top left;margin-bottom:-440px}</style><body data-when="'+local(Date.now())+'">'+users.map((u,j)=>'<iframe width="'+(j===3?390:1050)+'" height="750" src="index.html?i='+j+'"></iframe>').join('')+'<script>window.onload=()=>('+run.toString()+')().then(()=>fetch("result"),e=>fetch("result?error="+encodeURIComponent(e.message)))</script>');
+  if(f==='run.html')return res.end('<style>body{margin:0;display:grid;grid-template-columns:49% 49%}iframe{border:0;transform:scale(.4);transform-origin:top left;margin-bottom:-440px}</style><body data-when="'+local(Date.now())+'">'+users.slice(0,4).map((u,j)=>'<iframe width="'+(j===3?390:1050)+'" height="750" src="index.html?i='+j+'"></iframe>').join('')+'<script>window.onload=()=>('+run.toString()+')().then(()=>fetch("result"),e=>fetch("result?error="+encodeURIComponent(e.message)))</script>');
   if(f==='config.js')return res.end('export const iceServers=[];');
-  if(f==='platform.js')return res.end('export const admin=async()=>[],directory=async()=>'+JSON.stringify(users)+',cancelReminders=async()=>{},approved=async()=>false,approve=async()=>{},remind=async()=>{},openSocket=async()=>{const s=new EventSource("events"+location.search);let q=Promise.resolve();s.send=m=>q=q.then(()=>fetch("act"+location.search,{method:"POST",body:m}));return s}');
+  if(f==='platform.js')return res.end('export const admin=async()=>[],directory=async()=>'+JSON.stringify(users.slice(0,4))+',cancelReminders=async()=>{},approved=async()=>false,approve=async()=>{},remind=async()=>{},openSocket=async()=>{const s=new EventSource("events"+location.search);let q=Promise.resolve();s.send=m=>q=q.then(()=>fetch("act"+location.search,{method:"POST",body:m}));return s}');
   if(!['app.js','time.mjs','calendar.mjs','index.html','board.js','media.js','meet.css'].includes(f))return res.end();
   return res.end(readFileSync('dashboard/meet/'+f))
  });

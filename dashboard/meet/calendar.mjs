@@ -14,8 +14,9 @@ export function weekDays(day){
 }
 export function weekSchedule(rows,day){
  const days=weekDays(day);
- const relevant=rows.filter(r=>Number.isFinite(r.start)&&Number.isFinite(r.end)&&r.start<r.end&&cairoDay(r.start)<=days[6]&&cairoDay(r.end-1)>=days[0]).sort((a,b)=>a.start-b.start);
- return {days,rows:relevant,byDay:days.map(date=>relevant.filter(r=>cairoDay(r.start)<=date&&cairoDay(r.end-1)>=date))}
+ const calendarEnd=r=>r.ended?Math.max(r.start+1,Math.min(r.end,r.ended)):r.end;
+ const relevant=rows.filter(r=>Number.isFinite(r.start)&&Number.isFinite(r.end)&&r.start<r.end&&cairoDay(r.start)<=days[6]&&cairoDay(calendarEnd(r)-1)>=days[0]).sort((a,b)=>a.start-b.start);
+ return {days,rows:relevant,byDay:days.map(date=>relevant.filter(r=>cairoDay(r.start)<=date&&cairoDay(calendarEnd(r)-1)>=date))}
 }
 export function lessonStatus(r,now){
  if(r.ended||r.end<=now)return 'ended';
@@ -36,7 +37,7 @@ export function calendarFile(rows,now=Date.now()){
  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Zad Al-Maarefa//Zad Meet//AR','CALSCALE:GREGORIAN','METHOD:PUBLISH'];
  const used=new Set();
  for(const r of rows){
-  if(!/^[a-zA-Z0-9_-]{1,128}$/.test(r.id)||used.has(r.id)||!Number.isFinite(r.start)||!Number.isFinite(r.end)||r.start>=r.end||lessonStatus(r,now)==='ended')continue;
+  if(r.calendarHidden||!/^[a-zA-Z0-9_-]{1,128}$/.test(r.id)||used.has(r.id)||!Number.isFinite(r.start)||!Number.isFinite(r.end)||r.start>=r.end||lessonStatus(r,now)==='ended')continue;
   used.add(r.id);
   lines.push('BEGIN:VEVENT','UID:'+r.id+'@zad-meet','DTSTAMP:'+dateTime(now),'DTSTART:'+dateTime(r.start),'DTEND:'+dateTime(r.end),'SUMMARY:'+escapeText('زاد ميت • '+r.title),'DESCRIPTION:'+escapeText('حصة عبر زاد ميت. افتح زاد ميت من حسابك عند الموعد.'),'LOCATION:Zad Meet','URL:https://zadalmrfh-create.github.io/zad-almaarefa/dashboard/meet/','BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:Zad Meet lesson','END:VALARM','END:VEVENT')
  }

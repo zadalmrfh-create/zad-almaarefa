@@ -14,9 +14,7 @@ export function weeks(value,n){
  })
 }
 export function overlap(r,uid){
- let ms=0;
- for(const a of r.logs.filter(x=>x.uid===uid))for(const b of r.logs.filter(x=>x.role==='teacher'))ms+=Math.max(0,Math.min(a.out,b.out)-Math.max(a.in,b.in));
- return ms
+ return attendance(r).find(x=>x.uid===uid)?.shared||0
 }
 
 

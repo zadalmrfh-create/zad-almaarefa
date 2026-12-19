@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=instant32"><link rel="icon" href="meet26.png"></head>
+<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=devices33"><link rel="icon" href="meet26.png"></head>
 <body>
 <header><div class="brand"><img src="meet26.png" alt=""> <div>زاد ميت<small>زاد المعرفة · الفصول المباشرة</small></div></div><nav><span id="state" role="status">جارٍ الاتصال</span><button id="theme">تبديل المظهر</button><button id="siteLogout" hidden>تبديل الحساب</button><a id="home" href="../../index.html">لوحتي</a></nav></header>
 <main>
@@ -32,17 +32,17 @@
  <div class="row"><div><h2>تقويم الحصص</h2><small>بتوقيت القاهرة • من السبت إلى الجمعة</small></div><button id="calendarToday">هذا الأسبوع</button></div>
  <div class="tools" id="calendarNav"><button id="calendarPrev">الأسبوع السابق</button><label>اختيار تاريخ <input id="calendarDate" type="date"></label><button id="calendarNext">الأسبوع التالي</button></div>
  <div class="row"><p id="calendarRange" role="status"></p><button id="calendarExport" class="primary">حفظ مواعيد الأسبوع (.ics)</button></div>
- <p id="calendarSummary"></p><small>ملف التقويم للمواعيد القادمة فقط، مع تذكير قبل ١٥ دقيقة. عند تغيير الموعد من الإدارة، راجع زاد ميت وأعد استيراد الموعد.</small>
+ <p id="calendarSummary" class="calendarSummary"></p><div class="calendarControls"><button id="calendarAll" class="primary" type="button">الأسبوع كاملًا</button><label>عرض<select id="calendarFilter"><option value="all">كل المواعيد</option><option value="upcoming">القادمة والجارية</option><option value="ended">المنتهية والمغلقة</option><option value="hidden" hidden>المحذوفة</option></select></label></div><div id="calendarStrip" class="calendarStrip"></div><small>ملف التقويم للمواعيد القادمة فقط، مع تذكير قبل ١٥ دقيقة. عند تغيير الموعد من الإدارة، راجع زاد ميت وأعد استيراد الموعد.</small>
  </div><div id="calendarDays" class="calendarDays"></div></section><section id="workPane" hidden><section id="taskCenter" class="card"></section><div id="workDetail" class="card" hidden></div></section>
 <section id="libraryPane" hidden>
 <div class="card"><div class="row"><h2>التسجيلات والمواد التعليمية</h2></div>
-<p class="muted">مواد الفصول الدائمة تبقى في الفصل. روابط الحصص متاحة خلال ٣٠ يومًا من انتهائها. تُفتح الملفات من مصدرها الخارجي.</p>
+<p class="muted">هنا يجد الطالب روابط تسجيلات حصصه وملفات المراجعة التي يضيفها المعلم أو الإدارة. تُفتح الروابط من مصدرها الخارجي. تبقى مواد الفصل الدائم، وروابط الحصص لمدة ٣٠ يومًا من انتهائها.</p>
 <div class="libraryFilters"><label>بحث<input id="librarySearch" type="search" placeholder="اسم التسجيل أو المادة أو الحصة"></label><label>النوع<select id="libraryKind"><option value="">الكل</option><option value="recording">التسجيلات</option><option value="material">المواد التعليمية</option></select></label><label>الفصل أو الحصة<select id="libraryScope"><option value="">الكل</option></select></label></div>
 <button id="libraryAdd" type="button" class="primary" hidden>+ إضافة رابط</button>
 <form id="libraryForm" hidden class="card"><h3 id="libraryFormTitle">إضافة رابط</h3><label>النشر في<select id="libraryTarget" required></select></label><label>النوع<select id="libraryType"><option value="material">مادة تعليمية</option><option value="recording">تسجيل حصة</option></select></label><label>العنوان<input id="libraryTitle" maxlength="100" required></label><label>الرابط<input id="libraryURL" type="url" maxlength="1024" placeholder="https://" required></label><p id="libraryHint"></p><div class="tools"><button class="primary">حفظ الرابط</button><button id="libraryCancel" type="button">إلغاء</button></div></form>
 </div><div id="libraryCards" aria-live="polite"></div></section>
 </section>
-<section id="preview" class="card" hidden>
+<section id="preview" class="card" hidden><p id="multiHelp" hidden>يمكن للمعلم دخول الحصة بجهازين بنفس الحساب. لتجنب الصدى، استخدم الميكروفون والسماعة في جهاز واحد.</p>
 <h2 id="previewName"></h2><video id="local" autoplay muted playsinline></video><meter id="level" aria-label="مستوى الميكروفون" min="0" max="80"></meter>
 <p>اختبر الصوت والكاميرا. الميكروفون والكاميرا مقفولين لحد ما تشغّلهم. تقدر تدخل للاستماع فقط.</p>
 <div class="tools"><button id="preDevices" type="button">إعدادات الأجهزة</button><button id="testMic">تشغيل الميكروفون</button><button type="button" id="testNoise">إلغاء الضوضاء</button><button type="button" id="testNoiseFast">الصوت السريع</button><small id="testNoiseState" role="status"></small><button id="testCam">تشغيل الكاميرا</button><select aria-label="جودة الإرسال" id="quality"><option value="360">توفير · 360p</option><option value="720">واضح · 720p</option><option value="0">صوت فقط</option></select></div>
@@ -50,7 +50,7 @@
 <p id="recordHelp" hidden>اضغط «بدء التسجيل». بعد الإيقاف انتظر تجهيز MP4 قبل الإغلاق. قد يحتاج تنزيل أداة التحويل إلى ٣٢ ميجابايت. التسجيل يظل على جهازك. سيُحفظ صوت المشاركين والصورة على جهازك عند الإيقاف أو انتهاء الحصة. اترك الصفحة مفتوحة ووفّر مساحة كافية. يُسجّل صوت المشاركة عند السماح به.</p><p><strong>تنبيه التسجيل</strong> • بالضغط على زر الدخول تسمح للمعلّم أو الإدارة بتسجيل صوتك وصورتك والشاشة المشتركة أثناء الحصة. يظهر مؤشر عند بدء التسجيل. يمكنك إغلاق الكاميرا والميكروفون أو الرجوع قبل الدخول.</p>
 <div class="tools"><button id="enter" class="primary">دخول والسماح بالتسجيل</button><button id="cancel">رجوع</button></div></section>
 <section id="wait" hidden class="card"><h2>أنت في غرفة الانتظار</h2><p>الصوت والصورة مش بيتبعتوا قبل قبولك.</p><button id="withdraw">مغادرة</button></section>
-<section id="call" hidden><button id="playCallAudio" class="gold" hidden type="button">تشغيل صوت المشاركين</button>
+<section id="call" hidden><button id="playCallAudio" class="gold" hidden type="button">تشغيل صوت المشاركين</button><button id="deviceSound" hidden type="button">كتم سماعات هذا الجهاز</button>
 <div class="row"><h2 id="topic"></h2><div><strong id="rec" role="alert" style="background:#ac1828;color:white;padding:5px 10px;border-radius:10px" hidden>● جارٍ التسجيل</strong> <small id="sound" hidden></small> <b id="clock"></b></div></div>
 <div id="handsLive" role="status" style="font-weight:bold;padding:4px"></div>
 <section id="liveQuiz" class="card" hidden style="margin:8px 0;overflow-wrap:anywhere">
@@ -108,5 +108,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="app.js?v=instant32"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
+</main><script type="module" src="app.js?v=devices33"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
 

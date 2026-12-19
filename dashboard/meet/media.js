@@ -7,7 +7,17 @@ export function media($,send,note,fault=()=>{}){
  const track=kind=>local.getTracks().find(t=>t.kind===kind&&t.readyState==='live')||null;
  // Never depend on a remote video frame for audio playback. Keep a dedicated
  // audio-only stream and element for each participant throughout camera changes.
- function audioButton(){ $('playCallAudio').hidden=![...tiles.values()].some(t=>t.audioBlocked) }
+ let deviceMuted=false;
+ function audioButton(){ $('playCallAudio').hidden=![...tiles.values()].some(t=>t.audioBlocked&&!t.audio?.muted) }
+ function deviceSound(){
+  $('deviceSound').hidden=me?.role!=='teacher';
+  $('deviceSound').textContent=deviceMuted?'تشغيل سماعات هذا الجهاز':'كتم سماعات هذا الجهاز';
+  $('deviceSound').setAttribute('aria-pressed',String(deviceMuted));
+  for(const t of tiles.values())if(t.audio){t.audio.muted=!!t.sameAccount||deviceMuted;if(!t.audio.muted)playAudio(t)}
+  audioButton()
+ }
+ $('deviceSound').onclick=()=>{deviceMuted=!deviceMuted;deviceSound()};
+
  function playAudio(tile){
   if(!tile?.audio||!tile.audio.srcObject?.getAudioTracks().length)return;
   tile.audio.play().then(()=>{tile.audioBlocked=false;audioButton()}).catch(()=>{
@@ -600,7 +610,7 @@ export function media($,send,note,fault=()=>{}){
   }).catch(()=>note('تعذر إكمال الاتصال بأحد المشاركين. أعد الدخول.'))
  }
  function sync(members,self){
-  me=self;paper.sync(members,self);if(!watch)watch=setInterval(scanLinks,2000);clearInterval(levelTimer);$('local').srcObject=null;
+  if(!me)deviceMuted=self.role==='teacher'&&self.device===2;me=self;paper.sync(members,self);if(!watch)watch=setInterval(scanLinks,2000);clearInterval(levelTimer);$('local').srcObject=null;
   $('mic').disabled=self.muted;$('cam').disabled=self.videoOff||!+$('quality').value;
   $('screen').hidden=$('board').hidden=self.role==='student'&&!self.share;
   if($('board').hidden)$('shareOptions').hidden=true;
@@ -616,20 +626,21 @@ export function media($,send,note,fault=()=>{}){
     if(x.uid!==me.uid)peer(x.uid);
     const el=document.createElement('figure'),video=document.createElement('video'),label=document.createElement('figcaption');
     video.muted=true;video.playsInline=true;video.autoplay=true;video.srcObject=streamFor(x.uid);
+    const sameAccount=x.uid!==me.uid&&(x.accountUid||x.uid)===(self.accountUid||self.uid);
     const output=x.uid!==me.uid?document.createElement('audio'):null;
     if(output){
-     output.autoplay=true;output.playsInline=true;output.hidden=true;
+     output.autoplay=true;output.playsInline=true;output.hidden=true;output.muted=sameAccount||deviceMuted;
      const received=streamFor(x.uid).getAudioTracks();if(received.length)output.srcObject=new MediaStream(received);
      if(!nativeRoute&&selected.output&&sinkSupported)output.setSinkId(selected.output).catch(()=>note('تعذّر استخدام السماعة المختارة.'));
      el.append(output)
     }
-    el.append(video,label);$('tiles').append(el);const tile={el,video,label,audio:output,audioBlocked:false};tiles.set(x.uid,tile);video.play().catch(()=>{});playAudio(tile);
+    el.append(video,label);$('tiles').append(el);const tile={el,video,label,audio:output,sameAccount,audioBlocked:false};tiles.set(x.uid,tile);video.play().catch(()=>{});playAudio(tile);
     sizeControls(el,video,label,x.uid!==me.uid);
     el.onclick=()=>{if(!el.classList.contains('theater')&&!el.classList.contains('portraitView'))el.classList.toggle('big');video.play().catch(()=>{});playAudio(tiles.get(x.uid))}
    }
-   const badge=tiles.get(x.uid).label;badge.dataset.person=x.name+(x.uid===self.uid?' • أنت':'')+(x.hand?' ✋':'');badge.textContent=(peers.get(x.uid)?.health?peers.get(x.uid).health+' • ':'')+badge.dataset.person
+   const badge=tiles.get(x.uid).label;badge.dataset.person=x.name+(x.uid===self.uid?' • أنت':x.role==='teacher'&&members.filter(y=>(y.accountUid||y.uid)===(x.accountUid||x.uid)).length>1?' • جهاز '+x.device:'')+(x.hand?' ✋':'');badge.textContent=(peers.get(x.uid)?.health?peers.get(x.uid).health+' • ':'')+badge.dataset.person
   }
-  update();qualityPanel()
+  deviceSound();update();qualityPanel()
  }
  // Record a local composite. Streams and files never enter the signalling server.
  function startRecording(){
@@ -734,7 +745,7 @@ export function media($,send,note,fault=()=>{}){
   clearInterval(watch);watch=null;camera=null;captureKey="";
   if(nativeRoute&&selected.output){Zad.chooseRoute('');selected.output='';if(selected.audio.startsWith('pair:'))selected.audio=''}
  
-  generation++;record(false);clearInterval(levelTimer);me=null;peers.forEach(x=>x.pc.close());peers.clear();tiles.forEach(removeAudio);tiles.clear();audioButton();$('tiles').replaceChildren();
+  generation++;record(false);clearInterval(levelTimer);me=null;deviceMuted=false;$('deviceSound').hidden=true;peers.forEach(x=>x.pc.close());peers.clear();tiles.forEach(removeAudio);tiles.clear();audioButton();$('tiles').replaceChildren();
   $('shareOptions').hidden=true;stopInput();unshare();paper.close();$('systemSound').checked=false;local.getTracks().forEach(t=>t.stop());local=new MediaStream();$('local').srcObject=null;
   audio?.close();audio=null;loader=null;$('level').value=0
  }

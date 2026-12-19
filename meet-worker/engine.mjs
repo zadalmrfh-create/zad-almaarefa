@@ -98,7 +98,7 @@ export class Hub{
     let data=completed.get(r);if(!data){data=attendance(r);completed.set(r,data)}
     row.attendance=c.role==='teacher'?data:data.filter(x=>x.uid===c.uid)
    }
-   row.groupId=r.groupId;row.resources=libraryLinks(r);addWork(row,r,c);
+   row.calendarHidden=!!r.calendarHidden;row.groupId=r.groupId;row.resources=libraryLinks(r);addWork(row,r,c);
    if(r.groupId){if(!byGroup.has(r.groupId))byGroup.set(r.groupId,[]);byGroup.get(r.groupId).push(r)}
    rows.push(row)
   }
@@ -114,14 +114,14 @@ export class Hub{
  lists(){for(const c of this.clients)this.list(c)}
  broadcast(r){
   const clients=this.peers(r),live=clients.filter(x=>x.live);
-  const info=x=>({permissions:permissions(r,x),uid:x.uid,name:x.name,role:x.role,hand:x.hand,handAt:x.handAt||0,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
-  for(const x of clients)x.send(x.live?{type:'room',id:r.id,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.uid||'',chat:r.chat}:{type:'waiting',id:r.id});
+  const info=x=>({permissions:permissions(r,x),uid:x.peerId||x.uid,accountUid:x.uid,device:x.device||1,name:x.name,role:x.role,hand:x.hand,handAt:x.handAt||0,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
+  for(const x of clients)x.send(x.live?{type:'room',id:r.id,selfId:x.peerId||x.uid,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.peerId||live.find(y=>y.recording)?.uid||'',chat:r.chat}:{type:'waiting',id:r.id});
  }
  stopRec(r){for(const c of this.peers(r))c.recording=false}
  admit(c,r){
   check(r.logs.length<400,'بلغت الحصة حد إعادة الاتصال');
   if(!c.consent)this.stopRec(r);
-  c.live=true;c.log={uid:c.uid,name:c.name,role:c.role,in:this.clock(),out:0};r.logs.push(c.log);
+  c.live=true;c.log={uid:c.uid,peerId:c.peerId||c.uid,name:c.name,role:c.role,device:c.device||1,in:this.clock(),out:0};r.logs.push(c.log);
   if(c.role==='teacher'&&!r.started)r.started=this.clock();
   this.persist(r)
  }
@@ -222,6 +222,17 @@ export class Hub{
   const r=this.rooms.get(m.id);check(r,'الحصة غير موجودة');
   const person=r.people.find(x=>x.uid===c.uid&&x.role===c.role);
   check(admin||person);
+  if(op==='calendarDelete'||op==='calendarRestore'){
+   check(admin&&!c.room,'حذف المواعيد واستعادتها للإدارة خارج الحصة فقط');
+   if(op==='calendarRestore'){
+    check(r.calendarHidden&&r.ended,'الموعد غير محذوف');r.calendarHidden=false;this.persist(r);return this.lists()
+   }
+   check(!r.calendarHidden,'الموعد محذوف بالفعل');
+   check(r.ended||!r.started&&!this.peers(r).length,'أنه الحصة الجارية أولًا');
+   r.calendarHidden=true;
+   if(!r.ended){c.send({type:'cancelReminders',id:r.id,people:r.people});return this.finish(r,'ألغت الإدارة الموعد')}
+   this.persist(r);return this.lists()
+  }
   if(op==='homework'){
    check(!c.room,'افتح قسم الواجبات بعد مغادرة الحصة');
    if(m.file){check(this.fileFor);m={...m,file:this.fileFor(r,c,m.file)}}
@@ -240,7 +251,7 @@ export class Hub{
    r.recording=url.href;this.persist(r);return this.lists()
   }
   check(!r.ended&&now<r.end,'انتهت الحصة');
-  if(op==='end'&&admin){if(now<r.start-900000)c.send({type:'cancelReminders',id:r.id,people:r.people});return this.finish(r,'أنهت الإدارة الحصة')}
+  if(op==='end'&&admin){if(!r.started&&now<r.start)c.send({type:'cancelReminders',id:r.id,people:r.people});return this.finish(r,'أنهت الإدارة الحصة')}
   if(op==='extend'){
    check(admin&&now>=r.start-early&&r.end-r.start<120*minute,'الحد الأقصى بعد التمديد ساعتان');
    const end=Math.min(r.end+15*minute,r.start+120*minute);feasible([...this.rooms.values()].map(v=>v===r?{...r,end}:v));r.end=end;this.persist(r);this.broadcast(r);return this.lists()
@@ -248,9 +259,19 @@ export class Hub{
   check(now>=r.start-early,'الدخول متاح قبل الموعد بخمس دقائق');
   if(op==='join'){
    check(r.logs.length<400,'بلغت الحصة حد إعادة الاتصال');
-   check(!c.room&&(admin||!this.clientsHasUid(c.uid)),'أغلق الجلسة المفتوحة أولًا');
+   check(!c.room,'أغلق الجلسة المفتوحة أولًا');
+   const same=[...this.clients].filter(x=>x.room&&x.uid===c.uid);
+   const deviceKey=typeof m.deviceKey==='string'&&/^[a-zA-Z0-9_-]{16,128}$/.test(m.deviceKey)?m.deviceKey:null;
+   if(!admin&&same.length){
+    check(c.role==='teacher'&&m.multiDevice===true&&deviceKey&&same.length===1&&same[0].room===r.id&&same[0].deviceKey!==deviceKey,'أغلق الجلسة المفتوحة أولًا');
+   }
+   const inRoom=same.filter(x=>x.room===r.id);
+   const second=c.role==='teacher'&&inRoom.some(x=>x.peerId===c.uid||!x.peerId);
+   // Only the additional teacher seat uses a distinct signalling identity.
+   c.peerId=second?'device-'+crypto.randomUUID():c.uid;
+   c.device=second?2:1;c.deviceKey=deviceKey;
    check(!r.blocked.includes(c.uid),'بانتظار رفع المنع من المعلّم أو الإدارة');
-   check(this.peers(r).length<4&&(!admin||!this.peers(r).some(x=>x.role==='admin')),'المقعد مشغول');
+   check(this.peers(r).length<5&&(!admin||!this.peers(r).some(x=>x.role==='admin')),'المقعد مشغول');
    Object.assign(c,{room:r.id,live:false,hand:false,muted:false,videoOff:false,share:false,recording:false,consent:m.consent===true});
    if(c.role!=='student')this.admit(c,r);
    this.broadcast(r);return this.lists()
@@ -258,16 +279,16 @@ export class Hub{
   check(c.room===r.id);
   if(op==='leave'){this.remove(c,r,'غادرت الحصة');this.persist(r);this.broadcast(r);return this.lists()}
   check(c.live);
-  const host=c.role!=='student',target=this.peers(r).find(x=>x.uid===m.target);
+  const host=c.role!=='student',target=this.peers(r).find(x=>(x.peerId||x.uid)===m.target);
   if(['quizStart','quizAnswer','quizEnd'].includes(op)){
    quizAction(r,c,m,now);this.persist(r);this.broadcast(r);return
   }
   if(op==='signal'){
-   if(!target?.live&&r.logs.some(entry=>entry.uid===m.target&&entry.out))return; // Ignore late signals only for former participants.
+   if(!target?.live&&r.logs.some(entry=>(entry.peerId||entry.uid)===m.target&&entry.out))return; // Ignore late signals only for former participants.
    check(target?.live&&target!==c&&JSON.stringify(m.data).length<62000);
    const d=m.data;
    check(['offer','answer'].includes(d?.type)&&typeof d.sdp==='string'||typeof d?.candidate==='string');
-   return target.send({type:'signal',from:c.uid,id:r.id,data:d})
+   return target.send({type:'signal',from:c.peerId||c.uid,id:r.id,data:d})
   }
   if(op==='end'){check(host);return this.finish(r,'انتهت الحصة')}
   if(op==='permit'){
