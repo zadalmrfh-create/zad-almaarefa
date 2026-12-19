@@ -6,6 +6,40 @@ export function media($,send,note){
  const streamFor=id=>id===me?.uid?local:peers.get(id)?.stream;
  const track=kind=>local.getTracks().find(t=>t.kind===kind&&t.readyState==='live')||null;
  function ctx(){if(!audio)audio=new AudioContext();audio.resume().catch(()=>{});return audio}
+ let stopMix=null;
+ function mixedScreen(source){
+  const output=document.createElement('canvas'),g=output.getContext('2d',{alpha:false});
+  const makeVideo=()=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.autoplay=true;return v};
+  const camera=makeVideo(),screen=source instanceof HTMLCanvasElement?source:makeVideo();
+  if(screen!==source){screen.srcObject=new MediaStream([source]);screen.play().catch(()=>{})}
+  let lastCamera=null;
+  function draw(){
+   const cfg=source.getSettings?.()||{};
+   const w=screen.videoWidth||screen.width||cfg.width||1280,h=screen.videoHeight||screen.height||cfg.height||720;
+   const scale=Math.min(1,1920/Math.max(w,h));
+   const W=2*Math.ceil(w*scale/2),H=2*Math.ceil(h*scale/2);
+   if(output.width!==W||output.height!==H){output.width=W;output.height=H}
+   if(screen!==source&&screen.readyState<2)return;
+   g.drawImage(screen,0,0,W,H);
+   const cam=track('video');
+   if(cam!==lastCamera){
+    lastCamera=cam;camera.srcObject=cam?new MediaStream([cam]):null;
+    if(cam)camera.play().catch(()=>{})
+   }
+   if(!cam||cam.muted||!cam.enabled||camera.readyState<2||!camera.videoWidth)return;
+   const width=Math.round(Math.min(W*.31,H*.36)),height=Math.round(width*.75);
+   const x=W-width-12,y=H-height-12;
+   const s=Math.max(width/camera.videoWidth,height/camera.videoHeight);
+   g.fillStyle='#fff';g.fillRect(x-3,y-3,width+6,height+6);
+   g.drawImage(camera,(camera.videoWidth-width/s)/2,(camera.videoHeight-height/s)/2,width/s,height/s,x,y,width,height)
+  }
+  draw();
+  const result=output.captureStream(15).getVideoTracks()[0];
+  const timer=setInterval(draw,67);
+  if(screen!==source)source.onended=unshare;
+  stopMix=()=>{clearInterval(timer);camera.srcObject=null;if(screen!==source){source.onended=null;source.stop();screen.srcObject=null}};
+  result.contentHint='detail';return result
+ }
  function labels(){
   for(const [id,kind,name] of [['mic','audio','الميكروفون'],['cam','video','الكاميرا']]){
    const on=!!track(kind)?.enabled;
@@ -41,6 +75,7 @@ export function media($,send,note){
   }catch{note('تعذر تشغيل الجهاز. راجع أذونات المتصفح أو ادخل للاستماع فقط.')}
  }
  function unshare(){
+  stopMix?.();stopMix=null;
   const t=display;display=null;mode='';if(t){t.onended=null;t.stop()}update()
  }
  async function share(which){
@@ -53,7 +88,7 @@ export function media($,send,note){
    const stream=which==='board'?$('paper').captureStream(15):await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
    const t=stream.getVideoTracks()[0];
    if(gen!==generation||!me||me.role==='student'&&!me.share){t.stop();return}
-   unshare();mode=which;display=t;t.onended=unshare;update()
+   unshare();mode=which;try{display=which==='screen'?mixedScreen(t):t}catch(e){t.stop();mode='';throw e}display.onended=unshare;update()
   }catch(e){
    if(which==='screen')$('shareOptions').hidden=false;
    note(e.name==='NotAllowedError'?'اتلغت المشاركة أو الإذن مرفوض.':'تعذر تشغيل المشاركة في المتصفح ده.')

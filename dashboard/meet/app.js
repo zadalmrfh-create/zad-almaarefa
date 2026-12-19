@@ -1,6 +1,6 @@
 import {openSocket,directory,remind,approved,approve,cancelReminders} from './platform.js';
 import {weeks,local,overlap} from './time.mjs';
-import {media} from './media.js';
+import {media} from './media.js?v=meet04';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -32,7 +32,7 @@ function offerInstall(id){
  d.style.cssText='width:min(92vw,410px);padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 20px 90px #0004';
  const actions=el('div','','tools');
  const link=el('a','تحميل أو تحديث زاد ميت','link');
- link.href=new URL('./Zad-Meet-0.3.apk',import.meta.url).href;link.download='Zad-Meet-0.3.apk';
+ link.href=new URL('./Zad-Meet-0.4.apk',import.meta.url).href;link.download='Zad-Meet-0.4.apk';
  link.style.cssText='background:var(--accent);color:white;border-radius:12px;padding:10px 16px;text-decoration:none';
  const retry=button('فتح التطبيق',()=>{d.close();launchLesson(r)});
  const browser=button('الدخول من المتصفح',()=>{
@@ -63,15 +63,14 @@ function launchLesson(r){
 }
 function join(r){
  note('');active=r.id;$('topic').textContent=$('previewName').textContent=r.title+' • '+r.teacher;
- $('consent').checked=false;$('enter').disabled=false;
+ $('enter').disabled=false;
  view('preview');show('recordHelp',role!=='student');av.prepare()
 }
-$('enter').onclick=()=>{av.resume();$('enter').disabled=true;send('join',{consent:$('consent').checked})};
+$('enter').onclick=()=>{av.resume();$('enter').disabled=true;send('join',{consent:true})};
 $('cancel').onclick=()=>exit('');
 $('withdraw').onclick=$('leave').onclick=()=>send('leave');
 $('end').onclick=()=>{if(confirm('إنهاء الحصة لكل المشاركين وتنزيل أي تسجيل جارٍ؟'))send('end')};
 $('hand').onclick=()=>send('hand',{on:!self.hand});
-$('permission').onclick=()=>send('consent',{on:!self.consent});
 $('record').onclick=()=>{av.resume();send('record',{on:!recording})};
 $('chat').onsubmit=e=>{e.preventDefault();send('chat',{text:$('text').value});$('text').value=''};
 $('theme').onclick=()=>{document.body.classList.toggle('night');localStorage.zadMeetTheme=document.body.className};
@@ -89,9 +88,9 @@ function room(m){
  const who=m.members.find(x=>x.uid===m.recorder);
  $('rec').textContent='● جارٍ التسجيل على جهاز '+(names[who?.role]||'المعلّم');
  show('rec',m.rec);show('record',role!=='student');show('end',role!=='student');
- $('record').disabled=(m.rec&&!mine)||m.members.some(x=>!x.consent);
- $('record').textContent=mine?'إيقاف التسجيل':m.rec?'التسجيل على جهاز آخر':'بدء التسجيل';
- $('permission').textContent=self.consent?'سحب موافقة التسجيل':'أوافق على التسجيل';
+ const legacy=m.members.some(x=>x.consent===false);
+ $('record').disabled=!mine&&(m.rec||legacy);
+ $('record').textContent=mine?'إيقاف التسجيل':m.rec?'التسجيل على جهاز آخر':legacy?'مشارك بنسخة قديمة يحتاج لتحديثها أو السماح بالتسجيل':'بدء التسجيل';
  $('hand').textContent=self.hand?'إنزال اليد':'رفع اليد';
  const people=$('people');people.replaceChildren();
  for(const x of m.waiting){
@@ -100,7 +99,7 @@ function room(m){
  }
  for(const x of m.blocked)people.append(button('رفع المنع عن '+x.name,()=>send('restore',{target:x.uid})));
  for(const x of m.members){
-  const row=el('div',x.name+' • '+names[x.role]+(x.hand?' ✋':'')+(x.consent?' • موافق على التسجيل':' • بدون موافقة'));
+  const row=el('div',x.name+' • '+names[x.role]+(x.hand?' ✋':''));
   if(role!=='student'&&x.role==='student'){
    row.append(el('br'));
    for(const [op,key,on,off] of [['mute','muted','كتم','السماح بالصوت'],['camera','videoOff','إيقاف الكاميرا','السماح بالكاميرا'],['share','share','السماح بالمشاركة','منع المشاركة']])row.append(button(x[key]?off:on,()=>send(op,{target:x.uid,on:!x[key]})));

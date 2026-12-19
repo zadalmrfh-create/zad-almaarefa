@@ -23,14 +23,14 @@
 <p>اختبر الصوت والكاميرا. الميكروفون والكاميرا مقفولين لحد ما تشغّلهم. تقدر تدخل للاستماع فقط.</p>
 <div class="tools"><button id="testMic">تشغيل الميكروفون</button><button id="testCam">تشغيل الكاميرا</button><select aria-label="جودة الإرسال" id="quality"><option value="360">توفير · 360p</option><option value="720">واضح · 720p</option><option value="0">صوت فقط</option></select></div>
 <p>الشات جماعي. الإدارة تقدر تنضم باسمها وتراجع المحادثة وأوقات الحضور والتقييمات لمدة ٣٠ يوم. الاتصال المباشر قد يكشف عنوان الشبكة للمشاركين.</p>
-<p id="recordHelp" hidden>بعد موافقة الجميع، اضغط «بدء التسجيل». سيُحفظ صوت المشاركين والصورة على جهازك عند الإيقاف أو انتهاء الحصة. اترك الصفحة مفتوحة ووفّر مساحة كافية. صوت الجهاز أثناء مشاركة الشاشة غير مسجّل.</p><label class="check"><input type="checkbox" id="consent"> أوافق على تسجيل صوتي وصورتي والشرح على جهاز المعلّم أو الإدارة ومشاركته مع طلاب الحصة. أقدر أسحب موافقتي أثناء الحصة.</label>
-<div class="tools"><button id="enter" class="primary">دخول</button><button id="cancel">رجوع</button></div></section>
+<p id="recordHelp" hidden>اضغط «بدء التسجيل». سيُحفظ صوت المشاركين والصورة على جهازك عند الإيقاف أو انتهاء الحصة. اترك الصفحة مفتوحة ووفّر مساحة كافية. صوت الجهاز أثناء مشاركة الشاشة غير مسجّل.</p><p><strong>تنبيه التسجيل</strong> • بالضغط على زر الدخول تسمح للمعلّم أو الإدارة بتسجيل صوتك وصورتك والشاشة المشتركة أثناء الحصة. يظهر مؤشر عند بدء التسجيل. يمكنك إغلاق الكاميرا والميكروفون أو الرجوع قبل الدخول.</p>
+<div class="tools"><button id="enter" class="primary">دخول والسماح بالتسجيل</button><button id="cancel">رجوع</button></div></section>
 <section id="wait" hidden class="card"><h2>أنت في غرفة الانتظار</h2><p>الصوت والصورة مش بيتبعتوا قبل قبولك.</p><button id="withdraw">مغادرة</button></section>
 <section id="call" hidden>
-<div class="row"><h2 id="topic"></h2><div><strong id="rec" hidden>● جارٍ التسجيل</strong> <small id="sound" hidden></small> <b id="clock"></b></div></div>
+<div class="row"><h2 id="topic"></h2><div><strong id="rec" role="alert" style="background:#ac1828;color:white;padding:5px 10px;border-radius:10px" hidden>● جارٍ التسجيل</strong> <small id="sound" hidden></small> <b id="clock"></b></div></div>
 <div class="stage"><div><div id="tiles"></div><div class="tools" id="controls">
-<button id="mic">الميكروفون</button><button id="cam">الكاميرا</button><button id="hand">رفع اليد</button><button id="screen">مشاركة الشاشة</button><button id="board">السبورة</button>
-<button id="record" class="gold">بدء التسجيل</button><button id="permission"></button>
+<button id="mic">الميكروفون</button><button id="cam">الكاميرا</button><button id="hand">رفع اليد</button><button title="شغّل الكاميرا لتظهر في زاوية الشاشة المشتركة" id="screen">مشاركة الشاشة</button><button id="board">السبورة</button>
+<button id="record" class="gold">بدء التسجيل</button>
 <button id="leave">مغادرة</button><button id="end" class="danger">إنهاء للجميع</button></div>
 <div id="shareOptions" class="card" hidden>بث الشاشة بالكامل غير متاح حاليًا. اختار ملف لعرضه على السبورة مباشرة.
 <div class="tools"><button id="pickImage">صورة أو لقطة شاشة</button><button id="pickPdf">ملف PDF</button><button id="dismiss">إغلاق</button></div></div>
@@ -39,4 +39,4 @@
 <canvas id="paper" width="1280" height="900"></canvas></div></div>
 <aside class="card"><h3>المشاركون</h3><div id="people"></div><h3>المحادثة الجماعية</h3><small>محفوظة للإدارة لمدة ٣٠ يوم</small><div id="messages" role="log"></div><form id="chat"><input id="text" aria-label="رسالة للجميع" required maxlength="500" placeholder="اكتب للجميع"><button class="primary">إرسال</button></form></aside></div></section>
 <section id="downloads"></section>
-</main><script type="module" src="app.js?v=meet03"></script></body></html>
+</main><script type="module" src="app.js?v=meet04"></script></body></html>

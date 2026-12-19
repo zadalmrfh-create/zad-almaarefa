@@ -24,7 +24,7 @@ async function run(){
  click(admin,'save');
  await until(()=>pages.every(d=>btn(d,'دخول الحصة')),'schedule');
  async function enter(d){
-  btn(d,'دخول الحصة').click();click(d,'consent');click(d,'testMic');click(d,'testCam');
+  btn(d,'دخول الحصة').click();click(d,'testMic');click(d,'testCam');
   await until(()=>['testMic','testCam'].every(k=>el(d,k).textContent.startsWith('إيقاف')),'fake devices');
   click(d,'enter')
  }
@@ -55,10 +55,10 @@ async function run(){
  await audible(admin);
  click(teacher,'board');click(teacher,'record');
  await until(()=>!el(admin,'rec').hidden,'start recording');
- await delay(1700);click(student,'permission');
- await until(()=>el(teacher,'downloads').querySelector('a')&&el(teacher,'rec').hidden,'withdraw consent');
+ await delay(1700);click(teacher,'record');
+ await until(()=>el(teacher,'downloads').querySelector('a')&&el(teacher,'rec').hidden,'stop teacher recording');
  await audible(teacher);
- click(student,'permission');await until(()=>!el(teacher,'people').textContent.includes('بدون موافقة'),'renew consent');click(teacher,'record');
+ click(teacher,'record');
  await until(()=>!el(admin,'rec').hidden,'restart recording');
  await delay(1800);teacher.defaultView.confirm=()=>true;click(teacher,'end');
  await until(()=>el(teacher,'downloads').querySelectorAll('a').length===2,'automatic recording');
