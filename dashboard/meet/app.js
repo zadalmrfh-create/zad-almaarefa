@@ -1,7 +1,7 @@
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=28';
-import {openSocket,directory,admin,approved,approve} from './platform.js?v=31';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=32';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=attendance20';
-import {media} from './media.js?v=31';
+import {media} from './media.js?v=32';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -94,7 +94,7 @@ const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
 try{
- historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-31','android-0.31','web-29','android-0.29','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
+ historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-32','android-0.32','web-31','android-0.31','web-29','android-0.29','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
  persistErrors();
  opt.checked=localStorage.getItem(shareKey)==='yes'
 }catch{}
@@ -119,7 +119,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
- const client=window.Zad?'android-0.31':'web-31';
+ const client=window.Zad?'android-0.32':'web-32';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
  historyRows=historyRows.filter(x=>x.time>Date.now()-604800000).slice(0,30);

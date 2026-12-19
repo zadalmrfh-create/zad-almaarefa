@@ -12,7 +12,7 @@ import {local} from '../dashboard/meet/time.mjs';
 const binary=['/usr/bin/google-chrome','/usr/lib/chromium/chromium','/tmp/chrome-headless-shell-linux64/chrome-headless-shell'].find(existsSync);
 async function run(){
  const delay=t=>new Promise(r=>setTimeout(r,t));
- const until=async(f,label)=>{for(let i=0;i<220;i++){if(f())return;await delay(100)}throw Error(label+' '+pages.map(d=>[el(d,'notice')?.innerText,[...d.querySelectorAll('#tiles video')].map(v=>v.videoWidth+'/'+v.paused+'/'+v.srcObject?.getTracks().length).join(',')]).join(';'))};
+ const until=async(f,label)=>{for(let i=0;i<220;i++){if(f())return;await delay(100)}throw Error(label+' '+pages.map(d=>[el(d,'notice')?.innerText,[...d.querySelectorAll('#tiles video')].map(v=>v.videoWidth+'/'+v.paused+'/'+v.srcObject?.getTracks().length).join(',')+' audio:'+Array.from(d.querySelectorAll('#tiles audio'),a=>[a.readyState,a.paused,a.currentTime,a.srcObject?.getTracks().length].join('/')).join(',')]).join(';'))};
  const pages=Array.from(document.querySelectorAll('iframe'),x=>x.contentDocument);
  const [admin,teacher,student,mobile]=pages;
  const el=(d,k)=>d.getElementById(k);
@@ -35,8 +35,15 @@ async function run(){
   btn(teacher,'قبول').click();await until(()=>!el(d,'call').hidden,'admitted')
  }
  await enter(admin);
- await until(()=>pages.every(d=>[...d.querySelectorAll('#tiles audio')].length===3&&[...d.querySelectorAll('#tiles audio')].every(a=>a.srcObject.getAudioTracks().length===1&&!a.paused&&a.currentTime>0)),'audio-only playback');
+ await until(()=>pages.every(d=>[...d.querySelectorAll('#tiles audio')].length===3&&[...d.querySelectorAll('#tiles audio')].every(a=>a.srcObject?.getAudioTracks().length===1&&!a.paused)),'audio-only playback');
  if(pages.some(d=>[...d.querySelectorAll('#tiles video')].some(v=>v.videoWidth>0)))throw Error('camera was enabled without request');
+ const audioContext=new AudioContext(),audioNodes=[];
+ try{
+  const remote=el(student,'tiles').querySelector('audio');
+  const source=audioContext.createMediaStreamSource(remote.srcObject),an=audioContext.createAnalyser();source.connect(an);audioNodes.push(source,an);
+  const samples=new Float32Array(an.fftSize);
+  await until(()=>{an.getFloatTimeDomainData(samples);return samples.some(x=>Math.abs(x)>.001)},'audio signal with camera off');
+ }finally{audioNodes.forEach(n=>n.disconnect());await audioContext.close()}
  for(const d of pages)click(d,'cam');
  await until(()=>pages.every(d=>[...d.querySelectorAll('#tiles video')].filter(v=>v.videoWidth&&v.srcObject.getAudioTracks().length).length===4),'4x4 media');
  if(mobile.documentElement.scrollWidth>mobile.documentElement.clientWidth+2)throw Error('mobile overflow');

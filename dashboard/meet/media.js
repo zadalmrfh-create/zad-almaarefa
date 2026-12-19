@@ -563,10 +563,10 @@ export function media($,send,note,fault=()=>{}){
    if(e.track.kind==='audio'&&'jitterBufferTarget' in e.receiver)try{e.receiver.jitterBufferTarget=35}catch{}
    stream.addTrack(e.track);const tile=tiles.get(uid);if(!tile)return;
    if(e.track.kind==='audio'){
-    const audioStream=tile.audio.srcObject;
-    if(!audioStream.getAudioTracks().includes(e.track))audioStream.addTrack(e.track);
+    const audioStream=new MediaStream([e.track]);
+    tile.audio.srcObject=audioStream;
     e.track.addEventListener('unmute',()=>{if(tiles.get(uid)===tile)playAudio(tile)});
-    e.track.addEventListener('ended',()=>{audioStream.removeTrack(e.track);if(!audioStream.getAudioTracks().length){tile.audioBlocked=false;audioButton()}});
+    e.track.addEventListener('ended',()=>{if(tile.audio.srcObject===audioStream){removeAudio(tile);audioButton()}});
     playAudio(tile)
    }else{tile.video.play().catch(()=>{})}
   };
@@ -618,7 +618,8 @@ export function media($,send,note,fault=()=>{}){
     video.muted=true;video.playsInline=true;video.autoplay=true;video.srcObject=streamFor(x.uid);
     const output=x.uid!==me.uid?document.createElement('audio'):null;
     if(output){
-     output.autoplay=true;output.hidden=true;output.srcObject=new MediaStream(streamFor(x.uid).getAudioTracks());
+     output.autoplay=true;output.playsInline=true;output.hidden=true;
+     const received=streamFor(x.uid).getAudioTracks();if(received.length)output.srcObject=new MediaStream(received);
      if(!nativeRoute&&selected.output&&sinkSupported)output.setSinkId(selected.output).catch(()=>note('تعذّر استخدام السماعة المختارة.'));
      el.append(output)
     }
