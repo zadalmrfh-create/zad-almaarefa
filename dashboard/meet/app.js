@@ -1,5 +1,5 @@
 import {openSocket,directory,admin,approved,approve} from './platform.js?v=record18';
-import {weeks,local,overlap} from './time.mjs';
+import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=attendance20';
 import {media} from './media.js?v=board19';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
@@ -321,14 +321,41 @@ function render(){
    }));
    if(r.recording){const a=el('a','مشاهدة التسجيل','link');a.href=r.recording;a.target='_blank';a.rel='noopener noreferrer';tools.append(a)}
   }
+  if(role!=='admin'&&r.ended&&r.attendance?.length)tools.append(button(role==='student'?'حضوري':'تقرير الحضور',()=>report(r)));
   if(role==='admin')tools.append(button('سجل الحصة',()=>report(r)));
   card.append(tools);box.append(card)
  }
 }
+function attendanceView(r,box){
+ const data=role==='admin'?attendance(r):r.attendance;
+ if(!data?.length)return;
+ const duration=n=>n==null?'—':Math.floor(n/60000)+' د و'+Math.floor(n/1000%60)+' ث';
+ const title=role==='student'?'حضوري':'ملخص الحضور';
+ box.append(el('h3',title),el('p','مدة وجود المعلّم '+duration(data[0].total)+' • النسبة من وقت وجوده داخل الحصة.'));
+ const output=[['الحصة','المعلم','تاريخ الحصة بتوقيت القاهرة','الطالب','أول دخول','آخر خروج','الرجوع','وقت الطالب بالثواني','وقت المعلم بالثواني','الوقت المشترك بالثواني','النسبة المئوية','التأخير بالثواني','الحالة']];
+ for(const x of data){
+  const state=!x.total?'لم يحضر المعلّم':!x.present?'غائب':!x.shared?'لم يتزامن مع المعلّم':'حاضر';
+  const item=el('div','','card');
+  item.append(el('strong',x.name+' • '+state+(x.percent==null?'':' • '+x.percent+'٪')));
+  if(x.present)item.append(el('p','أول دخول '+when(x.first)+' • آخر خروج '+when(x.last)),el('p','إجمالي الوجود '+duration(x.present)+' • مع المعلّم '+duration(x.shared)),el('p','التأخير '+duration(x.late)+' • مرات الرجوع '+x.returns));
+  box.append(item);
+  output.push([r.title,r.teacher,local(r.start),x.name,x.first?local(x.first):'',x.last?local(x.last):'',x.returns,x.present/1000,x.total/1000,x.shared/1000,x.percent??'',x.late==null?'':x.late/1000,state])
+ }
+ box.append(el('small','التأخير من الموعد أو دخول المعلّم، أيهما أحدث، حتى أول لقاء. الرجوع يشمل الخروج والعودة لأي سبب.'));
+ if(role!=='student')box.append(button('تنزيل الحضور CSV',()=>{
+  const a=el('a'),url=URL.createObjectURL(new Blob([attendanceCSV(output)],{type:'text/csv;charset=utf-8'}));
+  a.href=url;a.download='Zad-attendance-'+r.id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+ }))
+}
 function report(r){
+ if(role!=='admin'){
+  const box=$('report');reportId=r.id;box.replaceChildren(button('إغلاق',()=>{show('report',false);reportId=''}),el('h2',r.title+' • '+when(r.start)));
+  attendanceView(r,box);show('report',true);box.scrollIntoView();return
+ }
  const box=$('report');reportId=r.id;box.replaceChildren(button('إغلاق',()=>{show('report',false);reportId=''}),el('h2',r.title+' • '+when(r.start)),el('h3','الدخول والخروج'));
  for(const l of r.logs)box.append(el('div',l.name+' • '+when(l.in)+' ← '+(l.out?when(l.out):'متصل')));
  if(r.ended){
+  attendanceView(r,box);
   box.append(el('h3','مراجعة الحضور'),el('p','تستلم لوحة إدارة المنصة الحضور عند فتحها. الاعتماد يسجّل سعر الطالب كغير مدفوع ويحتسب أجر المعلّم لهذا الطالب. الرصيد المقدم يظل كما هو. تأكد من عدم تسجيل الحصة يدويًا.'));
   for(const p of r.people.slice(1)){
    const ms=overlap(r,p.uid),row=el('div',p.name+' • مع المعلّم '+Math.floor(ms/60000)+' د و'+Math.floor(ms/1000%60)+' ث ');

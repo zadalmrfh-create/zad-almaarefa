@@ -18,3 +18,42 @@ export function overlap(r,uid){
  for(const a of r.logs.filter(x=>x.uid===uid))for(const b of r.logs.filter(x=>x.role==='teacher'))ms+=Math.max(0,Math.min(a.out,b.out)-Math.max(a.in,b.in));
  return ms
 }
+
+
+export function attendanceCSV(rows){
+ return '\uFEFF'+rows.map(row=>row.map(v=>{
+  const s=String(v).replace(/[\r\n\t]/g,' ');
+  return '"'+(/^\s*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"'
+ }).join(',')).join('\r\n')
+}
+// Use admitted intervals only. Merge duplicates before intersecting with the teacher.
+export function attendance(r){
+ const end=Math.min(r.ended,r.end);
+ function spans(uid){
+  const result=[];
+  for(const x of r.logs.filter(l=>l.uid===uid).sort((a,b)=>a.in-b.in)){
+   const a=Math.max(x.in,r.start-300000),b=Math.min(end,x.out||end);
+   if(!(a<b))continue;
+   const last=result.at(-1);
+   if(last&&a<=last[1])last[1]=Math.max(last[1],b);else result.push([a,b])
+  }
+  return result
+ }
+ const sum=a=>a.reduce((n,[x,y])=>n+y-x,0);
+ const teacher=spans(r.people[0].uid),total=sum(teacher);
+ return r.people.slice(1).map(p=>{
+  const times=spans(p.uid);
+  let shared=0,late=0,i=0;
+  for(const [a,b] of times){
+   while(i<teacher.length&&teacher[i][1]<=a)i++;
+   for(let j=i;j<teacher.length&&teacher[j][0]<b;j++){
+    const [x,y]=teacher[j],start=Math.max(a,x),stop=Math.min(b,y);
+    if(!shared)late=Math.max(0,start-Math.max(r.start,teacher[0][0]));
+    shared+=stop-start
+   }
+  }
+  return {uid:p.uid,name:p.name,first:times[0]?.[0]??null,last:times.at(-1)?.[1]??null,
+   returns:Math.max(0,times.length-1),present:sum(times),shared,total,late:shared?late:null,
+   percent:total?Math.floor(100*shared/total):null}
+ })
+}

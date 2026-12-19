@@ -41,6 +41,7 @@ function quizAction(r,c,m,now){
  q.answers.push({uid:c.uid,choice:m.choice})
 }
 
+const completed=new WeakMap();
 export class Hub{
  constructor(rows=[],save=()=>{},clock=Date.now){
   this.clock=clock;this.save=save;this.clients=new Set();this.rooms=new Map();
@@ -60,6 +61,10 @@ export class Hub{
    const {id,title,start,end,ended,teacher,recording,started}=r;
    const row={id,title,start,end,ended,teacher,recording,started,count:this.peers(r).filter(x=>x.live).length,rated:r.reviews.some(x=>x.uid===c.uid),attended:r.logs.some(x=>x.uid===c.uid)};
    if(c.role==='admin')Object.assign(row,{people:r.people,logs:r.logs,reviews:r.reviews});
+   if(ended&&ended>=start-early&&c.role!=='admin'){
+    let data=completed.get(r);if(!data){data=attendance(r);completed.set(r,data)}
+    row.attendance=c.role==='teacher'?data:data.filter(x=>x.uid===c.uid)
+   }
    rows.push(row)
   }
   c.send({type:'list',rows,now:this.clock(),role:c.role,uid:c.uid})
@@ -89,7 +94,12 @@ export class Hub{
  }
  finish(r,why){
   r.ended=Math.min(this.clock(),r.end);
-  for(const x of this.peers(r))this.remove(x,r,why);
+  const data=attendance(r);
+  for(const x of this.peers(r)){
+   const own=x.role==='student'?data.filter(v=>v.uid===x.uid):data;
+   const summary=own.map(v=>(x.role==='student'?'حضورك':v.name)+' • '+(v.total?(v.shared?Math.floor(v.shared/60000)+' د و'+Math.floor(v.shared/1000%60)+' ث مع المعلّم ('+v.percent+'٪)':v.present?'بدون وقت مشترك':'غائب'):'لم يحضر المعلّم')).join(' | ');
+   this.remove(x,r,why+(summary?' — '+summary:''))
+  }
   this.persist(r);this.lists()
  }
  tick(){
@@ -189,3 +199,35 @@ export class Hub{
  clientsHasUid(uid){return [...this.clients].some(c=>c.room&&c.uid===uid)}
 }
 
+
+// Use admitted intervals only. Merge duplicates before intersecting with the teacher.
+export function attendance(r){
+ const end=Math.min(r.ended,r.end);
+ function spans(uid){
+  const result=[];
+  for(const x of r.logs.filter(l=>l.uid===uid).sort((a,b)=>a.in-b.in)){
+   const a=Math.max(x.in,r.start-300000),b=Math.min(end,x.out||end);
+   if(!(a<b))continue;
+   const last=result.at(-1);
+   if(last&&a<=last[1])last[1]=Math.max(last[1],b);else result.push([a,b])
+  }
+  return result
+ }
+ const sum=a=>a.reduce((n,[x,y])=>n+y-x,0);
+ const teacher=spans(r.people[0].uid),total=sum(teacher);
+ return r.people.slice(1).map(p=>{
+  const times=spans(p.uid);
+  let shared=0,late=0,i=0;
+  for(const [a,b] of times){
+   while(i<teacher.length&&teacher[i][1]<=a)i++;
+   for(let j=i;j<teacher.length&&teacher[j][0]<b;j++){
+    const [x,y]=teacher[j],start=Math.max(a,x),stop=Math.min(b,y);
+    if(!shared)late=Math.max(0,start-Math.max(r.start,teacher[0][0]));
+    shared+=stop-start
+   }
+  }
+  return {uid:p.uid,name:p.name,first:times[0]?.[0]??null,last:times.at(-1)?.[1]??null,
+   returns:Math.max(0,times.length-1),present:sum(times),shared,total,late:shared?late:null,
+   percent:total?Math.floor(100*shared/total):null}
+ })
+}
