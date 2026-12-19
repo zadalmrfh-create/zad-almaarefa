@@ -7,6 +7,7 @@ export async function openSocket(){
  await auth.authStateReady();
  const u=auth.currentUser;if(!u)throw Error('سجّل دخولك في زاد المعرفة أولًا');
  const res=await fetch(endpoint+'/ticket',{method:'POST',headers:{Authorization:'Bearer '+await u.getIdToken()},redirect:'error',cache:'no-store'});
+ if(res.status===503||res.status===429)throw Error('خدمة التحقق مشغولة أو وصلت لحد الاستخدام. حاول لاحقًا.');
  if(!res.ok)throw Error('تعذر إثبات صلاحية حسابك. تأكد من تفعيله وتسجيل الدخول.');
  const {ticket}=await res.json(),ws=new WebSocket(endpoint.replace('https:','wss:')+'/ws',ticket);
  const off=onAuthStateChanged(auth,x=>{if(x?.uid!==u.uid)ws.close()});ws.addEventListener('close',off,{once:true});return ws

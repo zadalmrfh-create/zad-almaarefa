@@ -1,3 +1,4 @@
+import {access} from './access.mjs';
 import {Hub} from './engine.mjs';
 async function identify(request,env){
  const token=request.headers.get('Authorization')?.match(/^Bearer ([^ ]+)$/)?.[1];
@@ -6,13 +7,21 @@ async function identify(request,env){
  if(!r.ok)throw Error('identity_lookup_'+r.status);
  const u=(await r.json()).users?.[0];
  if(!u||u.disabled||!/^[-\w]{1,128}$/.test(u.localId))throw Error('invalid_or_disabled_account');
+ const uid=u.localId;
+ if(u.emailVerified===true&&u.email===(env.ADMIN_EMAIL||'maleksameh121@gmail.com'))
+  return {uid,role:'admin',name:(u.displayName||'الإدارة').slice(0,90)};
+ const saved=await access(env,uid);
+ if(saved)return saved;
+ const checked=Date.now();
  const base='https://firestore.googleapis.com/v1/projects/zad-elmarefa/databases/(default)/documents/';
  const read=async col=>{const res=await fetch(base+col+'/'+u.localId,{headers:{Authorization:'Bearer '+token}});if(res.status===404)return null;if(!res.ok)throw Error('firestore_'+col+'_'+res.status);return (await res.json()).fields||{}};
  const profile=await read('users'),role=profile?.role?.stringValue,status=profile?.status?.stringValue;
- const admin=!!(await read('admins'))||role==='admin'||(u.emailVerified&&u.email===(env.ADMIN_EMAIL||'maleksameh121@gmail.com'));
+ const admin=role==='admin'||!!(await read('admins'));
  if(!admin&&status&&status!=='active')throw Error('inactive_profile');
  if(!admin&&(!['student','teacher'].includes(role)||status!=='active'))throw Error('role_or_status_rejected');
- return {uid:u.localId,role:admin?'admin':role,name:(profile?.fullName?.stringValue||profile?.name?.stringValue||u.displayName||(admin?'الإدارة':'مشارك')).slice(0,90)}
+ const user={uid:u.localId,role:admin?'admin':role,name:(profile?.fullName?.stringValue||profile?.name?.stringValue||u.displayName||(admin?'الإدارة':'مشارك')).slice(0,90)}
+ if(!admin)await access(env,uid,{...user,checked});
+ return user
 }
 export default {
  async fetch(req,env){
@@ -26,7 +35,8 @@ export default {
     const user=await identify(req,env);
     const t=await hub.fetch('https://internal/ticket',{method:'POST',body:JSON.stringify(user)});
     return new Response(t.body,{headers,status:t.status})
-   }catch(e){const reason=e instanceof Error?e.message:'';console.warn('MEET_AUTH_REJECT',/^(token_or_config|identity_lookup_\d{3}|invalid_or_disabled_account|firestore_(users|admins)_\d{3}|inactive_profile|role_or_status_rejected)$/.test(reason)?reason:'unexpected');return new Response(null,{status:403,headers})}
+   }catch(e){const reason=e instanceof Error?e.message:'';console.warn('MEET_AUTH_REJECT',/^(token_or_config|identity_lookup_\d{3}|invalid_or_disabled_account|firestore_(users|admins)_\d{3}|inactive_profile|role_or_status_rejected)$/.test(reason)?reason:'unexpected');const busy=/^(firestore_(users|admins)|identity_lookup)_(429|5\d\d)$/.test(reason);
+    return new Response(null,{status:busy?503:403,headers})}
   }
   if(url.pathname==='/ws'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket')return hub.fetch(req);
   return new Response(null,{status:404,headers})
