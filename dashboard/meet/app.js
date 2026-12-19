@@ -5,7 +5,56 @@ const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
 function note(s){$('notice').textContent=s;show('notice',!!s)}
-function view(id){for(const v of ['lobby','preview','wait','call'])show(v,v===id)}
+function view(id){if(id!=='call')closeSheets();for(const v of ['lobby','preview','wait','call'])show(v,v===id)}
+// Keep the original media controls and their permission checks.
+const dock=$('controls'),more=$('moreMeet'),menu=$('meetMenu'),prefs=$('meetSettings');
+function dockLabels(){
+ for(const b of dock.children){
+  const label=b.textContent;
+  b.title=label;b.setAttribute('aria-label',label);
+ }
+ $('hand').setAttribute('aria-pressed',String($('hand').textContent.includes('إنزال')));
+ $('screen').setAttribute('aria-pressed',String($('screen').textContent!=='مشاركة الشاشة'));
+}
+new MutationObserver(dockLabels).observe(dock,{childList:true,subtree:true,characterData:true});
+dockLabels();
+more.onclick=()=>{more.setAttribute('aria-expanded','true');menu.showModal()};
+menu.onclose=()=>more.setAttribute('aria-expanded','false');
+for(const sheet of [menu,prefs]){
+ sheet.addEventListener('click',e=>{
+  if(e.target.closest('[data-close]'))sheet.close();
+  if(e.target!==sheet)return;
+  const r=sheet.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)sheet.close()
+ });
+}
+menu.addEventListener('click',e=>{if(e.target.closest('button'))menu.close()},true);
+function closeSheets(){
+ if(prefs.open){prefs.close();return true}
+ if(menu.open){menu.close();return true}
+ return false
+}
+window.zadDismissSheet=closeSheets;
+$('goChat').onclick=()=>{$('text').scrollIntoView({block:'center'});$('text').focus()};
+$('goPeople').onclick=()=>$('people').scrollIntoView({block:'center'});
+$('board').addEventListener('click',()=>{if($('pad').hidden)setTimeout(()=>{if(!$('pad').hidden)$('pad').scrollIntoView({block:'start'})},100)});
+const qualityMenu=$('callQuality');
+for(const opt of $('quality').options)qualityMenu.add(opt.cloneNode(true));
+function updateThemeButton(){
+ const dark=document.body.classList.contains('night');
+ $('meetTheme').textContent=dark?'الوضع الداكن • مفعّل':'الوضع الداكن • متوقف';
+ $('meetTheme').setAttribute('aria-pressed',String(dark))
+}
+$('meetPrefs').onclick=()=>{qualityMenu.value=$('quality').value;updateThemeButton();prefs.showModal()};
+$('meetTheme').onclick=()=>{$('theme').click();updateThemeButton()};
+qualityMenu.onchange=async()=>{
+ $('quality').value=qualityMenu.value;qualityMenu.disabled=true;
+ try{await $('quality').onchange()}finally{
+  $('cam').disabled=!!self?.videoOff||!+qualityMenu.value;
+  qualityMenu.disabled=false
+ }
+};
+
 const when=ms=>new Date(ms).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short'});
 const names={student:'طالب',teacher:'معلّم',admin:'إدارة'};
 let socket,uid,role,offset=0,rows=[],active='',past=false,users=[],self,recording=false,closeTime,reportId='',timer,ping;
@@ -32,7 +81,7 @@ function offerInstall(id){
  d.style.cssText='width:min(92vw,410px);padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 20px 90px #0004';
  const actions=el('div','','tools');
  const link=el('a','تحميل أو تحديث زاد ميت','link');
- link.href=new URL('./Zad-Meet-0.8.apk',import.meta.url).href;link.download='Zad-Meet-0.8.apk';
+ link.href=new URL('./Zad-Meet-0.9.apk',import.meta.url).href;link.download='Zad-Meet-0.9.apk';
  link.style.cssText='background:var(--accent);color:white;border-radius:12px;padding:10px 16px;text-decoration:none';
  const retry=button('فتح التطبيق',()=>{d.close();launchLesson(r)});
  const browser=button('الدخول من المتصفح',()=>{

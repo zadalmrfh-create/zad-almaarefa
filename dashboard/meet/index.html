@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=meet06"></head>
+<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=meet09"></head>
 <body>
 <header><div class="brand"><img src="../../images/logo.png" alt=""> <div>زاد ميت<small>زاد المعرفة · الفصول المباشرة</small></div></div><nav><span id="state" role="status">جارٍ الاتصال</span><button id="theme">تبديل المظهر</button><a id="home" href="../../index.html">لوحتي</a></nav></header>
 <main>
@@ -28,10 +28,29 @@
 <section id="wait" hidden class="card"><h2>أنت في غرفة الانتظار</h2><p>الصوت والصورة مش بيتبعتوا قبل قبولك.</p><button id="withdraw">مغادرة</button></section>
 <section id="call" hidden>
 <div class="row"><h2 id="topic"></h2><div><strong id="rec" role="alert" style="background:#ac1828;color:white;padding:5px 10px;border-radius:10px" hidden>● جارٍ التسجيل</strong> <small id="sound" hidden></small> <b id="clock"></b></div></div>
-<div class="stage"><div><div id="tiles"></div><div class="tools" id="controls">
-<button id="mic">الميكروفون</button><button type="button" id="noise">إلغاء الضوضاء</button><button id="cam">الكاميرا</button><button id="hand">رفع اليد</button><button title="شغّل الكاميرا لتظهر مع الشاشة المشتركة" id="screen">مشاركة الشاشة</button><button id="board">السبورة</button>
-<button id="record" class="gold">بدء التسجيل</button>
-<button id="leave">مغادرة</button><button id="end" class="danger">إنهاء للجميع</button></div>
+<div class="stage"><div><div id="tiles"></div><div id="controls" role="group" aria-label="أدوات الحصة">
+<button id="mic">الميكروفون</button><button id="cam">الكاميرا</button>
+<button id="screen">مشاركة الشاشة</button><button id="hand">رفع اليد</button>
+<button id="moreMeet" aria-haspopup="dialog" aria-controls="meetMenu" aria-expanded="false">المزيد من الخيارات</button>
+<button id="leave">مغادرة الحصة</button>
+</div>
+<dialog id="meetMenu" class="meetSheet" aria-label="المزيد من الخيارات">
+<div class="sheetTitle">خيارات الحصة<button data-close aria-label="إغلاق">×</button></div>
+<button id="record" hidden>بدء التسجيل</button><button id="board">السبورة</button>
+<button id="goChat">المحادثة الجماعية</button><button id="goPeople">المشاركون</button>
+<button id="meetPrefs" aria-haspopup="dialog">الإعدادات</button>
+<button id="end" hidden>إنهاء للجميع</button>
+</dialog>
+<dialog id="meetSettings" class="meetSheet" aria-labelledby="prefsTitle">
+<div class="sheetTitle"><span id="prefsTitle">إعدادات الحصة</span><button data-close aria-label="إغلاق">×</button></div>
+<label class="settingTitle">الصوت</label>
+<button type="button" id="noise">إلغاء الضوضاء</button>
+<label class="settingTitle" for="callQuality">جودة الكاميرا</label>
+<select id="callQuality"></select>
+
+<label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
+<button class="doneMeet" data-close>تم</button>
+</dialog>
 <div id="shareOptions" class="card" hidden>بث الشاشة بالكامل غير متاح حاليًا. اختار ملف لعرضه على السبورة مباشرة.
 <div class="tools"><button id="pickImage">صورة أو لقطة شاشة</button><button id="pickPdf">ملف PDF</button><button id="dismiss">إغلاق</button></div></div>
 <div id="pad" hidden class="card">
@@ -39,4 +58,4 @@
 <canvas id="paper" width="1280" height="900"></canvas></div></div>
 <aside class="card"><h3>المشاركون</h3><div id="people"></div><h3>المحادثة الجماعية</h3><small>محفوظة للإدارة لمدة ٣٠ يوم</small><div id="messages" role="log"></div><form id="chat"><input id="text" aria-label="رسالة للجميع" required maxlength="500" placeholder="اكتب للجميع"><button class="primary">إرسال</button></form></aside></div></section>
 <section id="downloads"></section>
-</main><script type="module" src="app.js?v=meet08"></script></body></html>
+</main><script type="module" src="app.js?v=meet09"></script></body></html>
