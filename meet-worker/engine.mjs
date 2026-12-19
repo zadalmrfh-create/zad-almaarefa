@@ -65,7 +65,7 @@ export class Hub{
     let data=completed.get(r);if(!data){data=attendance(r);completed.set(r,data)}
     row.attendance=c.role==='teacher'?data:data.filter(x=>x.uid===c.uid)
    }
-   rows.push(row)
+   row.taskCount=r.tasks?.length||0;rows.push(row)
   }
   c.send({type:'list',rows,now:this.clock(),role:c.role,uid:c.uid})
  }
@@ -73,7 +73,7 @@ export class Hub{
  broadcast(r){
   const clients=this.peers(r),live=clients.filter(x=>x.live);
   const info=x=>({uid:x.uid,name:x.name,role:x.role,hand:x.hand,handAt:x.handAt||0,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
-  for(const x of clients)x.send(x.live?{type:'room',id:r.id,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.uid||'',chat:r.chat}:{type:'waiting',id:r.id});
+  for(const x of clients)x.send(x.live?{type:'room',id:r.id,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.uid||'',chat:[...r.chat,{name:'الواجبات • خاص',body:instructions(x)}]}:{type:'waiting',id:r.id});
  }
  stopRec(r){for(const c of this.peers(r))c.recording=false}
  admit(c,r){
@@ -132,6 +132,17 @@ export class Hub{
   const r=this.rooms.get(m.id);check(r,'الحصة غير موجودة');
   const person=r.people.find(x=>x.uid===c.uid&&x.role===c.role);
   check(admin||person);
+  const privateCommand=op==='chat'&&typeof m.text==='string'&&m.text.trim().startsWith('/');
+  if(op==='homework'||privateCommand){
+   if(privateCommand)check(c.room===r.id&&c.live);
+   const request=privateCommand?command(m.text.trim()):m;
+   homework(r,c,request,now);
+   if(request.action!=='list'){this.persist(r);this.lists()}
+   if(privateCommand)privateTasks(r,c);
+   else c.send({type:'homework',id:r.id,tasks:tasks(r,c)});
+   if(request.action!=='list')for(const x of this.peers(r))if(x.live&&x!==c&&(request.action==='add'||request.action==='submit'&&x.role!=='student'||request.action==='grade'&&r.people[request.student]?.uid===x.uid))x.send({type:'message',message:{name:'الواجبات',body:'تحديث جديد • اكتب /واجباتي للمراجعة'}});
+   return
+  }
   if(op==='history'){check(admin);return c.send({type:'history',id:r.id,chat:r.chat})}
   if(op==='review'){
    check(c.role==='student'&&r.ended&&r.logs.some(x=>x.uid===c.uid)&&!r.reviews.some(x=>x.uid===c.uid));
@@ -230,4 +241,57 @@ export function attendance(r){
    returns:Math.max(0,times.length-1),present:sum(times),shared,total,late:shared?late:null,
    percent:total?Math.floor(100*shared/total):null}
  })
+}
+
+function tasks(r,c){
+ const host=c.role!=='student';
+ return (r.tasks||[]).map(({text,due,answers},i)=>({number:i+1,text,due,students:r.people.slice(1).map((p,j)=>({number:j+1,name:p.name,answer:answers[j]||null})).filter(x=>host||r.people[x.number].uid===c.uid)}))
+}
+function homework(r,c,m,now){
+ const host=c.role!=='student',list=r.tasks||[],num=m.number;
+ if(m.action==='list')return;
+ if(m.action==='add'){
+  check(host&&list.length<10,'الحد ١٠ واجبات للحصة وللمعلم والإدارة فقط');
+  check(Number.isInteger(m.days)&&m.days>=1&&m.days<=14,'اختر من يوم إلى ١٤ يومًا');
+  const due=Math.min(now+m.days*86400000,(r.ended||r.end)+retention);
+  check(due>now,'انتهت مدة الحصة المحفوظة');
+  list.push({text:line(m.text,800),due,answers:[]});r.tasks=list;return
+ }
+ check(Number.isInteger(num)&&num>0&&num<=list.length,'راجع رقم الواجب');
+ const task=list[num-1];
+ if(m.action==='submit'){
+  const i=r.people.findIndex(p=>p.uid===c.uid)-1;
+  check(!host&&i>=0&&now<=task.due,'التسليم للطالب خلال المهلة فقط');
+  check(task.answers[i]?.score==null,'تم تصحيح الواجب');
+  task.answers[i]={text:line(m.text,2000),at:now};return
+ }
+ check(host&&m.action==='grade'&&Number.isInteger(m.student)&&m.student>0,'التصحيح للمعلم والإدارة');
+ const a=task.answers[m.student-1];
+ check(a&&Number.isInteger(m.score)&&m.score>=0&&m.score<=100,'راجع التسليم والدرجة من ١٠٠');
+ check(!m.at||m.at===a.at,'تغيّرت الإجابة، افتح الواجب مجددًا');
+ const feedback=m.text?line(m.text,500):'';
+ Object.assign(a,{score:m.score,feedback})
+}
+function instructions(c){
+ return c.role==='student'?'/واجباتي لعرض التكليفات • /حل 1 إجابتك لتسليم الواجب الأول':'/واجب 7 نص التكليف لنشر واجب لمدة ٧ أيام • /واجباتي لعرض الحلول • /درجة 1 2 90 ملاحظات لتصحيح الواجب الأول للطالب الثاني'
+}
+function command(text){
+ const [key,...a]=text.slice(1).trim().split(/\s+/);
+ const num=()=>Number((a.shift()||'NaN').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)));
+ if(key==='واجباتي')return {action:'list'};
+ if(key==='واجب')return {action:'add',days:num(),text:a.join(' ')};
+ if(key==='حل')return {action:'submit',number:num(),text:a.join(' ')};
+ if(key==='درجة')return {action:'grade',number:num(),student:num(),score:num(),text:a.join(' ')};
+ throw Error('أمر غير معروف. اكتب /واجباتي')
+}
+function privateTasks(r,c){
+ const say=body=>c.send({type:'message',message:{name:'الواجبات • خاص',body}});
+ say(instructions(c));
+ for(const t of tasks(r,c)){
+  say('واجب '+t.number+' • '+t.text+' • الموعد '+new Date(t.due).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'}));
+  for(const p of t.students){
+   const a=p.answer;
+   say(p.number+' • '+p.name+' • '+(!a?'لم يسلّم':a.text+' • '+(a.score==null?'بانتظار التصحيح':a.score+'/100 '+a.feedback)))
+  }
+ }
 }

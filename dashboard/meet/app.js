@@ -323,8 +323,50 @@ function render(){
   }
   if(role!=='admin'&&r.ended&&r.attendance?.length)tools.append(button(role==='student'?'حضوري':'تقرير الحضور',()=>report(r)));
   if(role==='admin')tools.append(button('سجل الحصة',()=>report(r)));
-  card.append(tools);box.append(card)
+  tools.append(button('الواجبات ('+(r.taskCount||0)+')',()=>loadTasks(r.id)));card.append(tools);box.append(card)
  }
+}
+let homeworkId='';
+function loadTasks(id){
+ homeworkId=id;send('homework',{id,action:'list'})
+}
+function drawTasks(m){
+ const r=rows.find(x=>x.id===m.id);if(!r||m.id!==homeworkId)return;
+ const box=$('report');reportId=r.id;
+ box.replaceChildren(button('إغلاق',()=>{homeworkId=reportId='';show('report',false)}),el('h2','واجبات • '+r.title),el('small','المواعيد بتوقيت القاهرة. تتاح الواجبات حتى حذف سجل الحصة بعد ٣٠ يومًا من انتهائها.'));
+ function form(parent,label,max,action,extra,initial=''){
+  const f=el('form'),input=el('textarea'),submit=el('button',label,'primary');
+  input.value=initial;input.maxLength=max;input.placeholder=action.action==='grade'?'ملاحظات التصحيح':'اكتب النص أو الصق رابط الملف';input.required=action.action!=='grade';input.style.cssText='width:100%;min-height:90px;margin:10px 0';
+  f.append(input);let n;
+  if(extra){
+   n=el('input');n.type='number';n.min=extra[1];n.max=extra[2];n.value=extra[3];n.required=true;
+   const l=el('label',extra[0]);l.append(n);f.append(l)
+  }
+  submit.type='submit';f.append(submit);parent.append(f);
+  f.onsubmit=e=>{
+   e.preventDefault();
+   if(!input.value.trim()&&input.required)return;
+   if(send('homework',{id:r.id,...action,text:input.value.trim(),...(n?{[extra[4]]:Number(n.value)}:{})})){
+    submit.disabled=true;setTimeout(()=>submit.disabled=false,1800)
+   }
+  }
+ }
+ if(role!=='student'&&m.tasks.length<10)form(box,'نشر واجب',800,{action:'add'},['مهلة التسليم بالأيام',1,14,7,'days']);
+ if(!m.tasks.length)box.append(el('p','لا توجد واجبات بعد.'));
+ for(const t of m.tasks){
+  const card=el('article','','card');box.append(card);card.style.overflowWrap='anywhere';
+  card.append(el('h3','واجب '+t.number+' • '+t.text),el('small','آخر تسليم '+when(t.due)));
+  for(const p of t.students){
+   const a=p.answer;
+   card.append(el('h4',p.name+' • '+(!a?'لم يسلّم':a.score==null?'بانتظار التصحيح':a.score+'/100')));
+   if(a)card.append(el('p',a.text),el('small',when(a.at)),el('p',a.feedback||''));
+   if(role==='student'&&a?.score==null){
+    if(now()>t.due)card.append(el('p','انتهت المهلة'));
+    else form(card,a?'تعديل الإجابة':'تسليم الحل',2000,{action:'submit',number:t.number},null,a?.text)
+   }else if(role!=='student'&&a)form(card,'حفظ التصحيح',500,{action:'grade',number:t.number,student:p.number,at:a.at},['الدرجة من ١٠٠',0,100,a.score??'','score'],a.feedback)
+  }
+ }
+ show('report',true);box.scrollIntoView()
 }
 function attendanceView(r,box){
  const data=role==='admin'?attendance(r):r.attendance;
@@ -348,6 +390,7 @@ function attendanceView(r,box){
  }))
 }
 function report(r){
+ homeworkId="";
  if(role!=='admin'){
   const box=$('report');reportId=r.id;box.replaceChildren(button('إغلاق',()=>{show('report',false);reportId=''}),el('h2',r.title+' • '+when(r.start)));
   attendanceView(r,box);show('report',true);box.scrollIntoView();return
@@ -435,6 +478,7 @@ function received({data}){
   for(const x of historyRows)if(m.accepted.some(([t,c])=>t===x.time&&c===x.code))x.sent=true;
   persistErrors();return
  }
+ if(m.type==='homework')return drawTasks(m);
  if(m.type==='history'){
   if(m.id===reportId)for(const x of m.chat)$('report').append(el('div',when(x.at)+' • '+x.name+' — '+x.body));
  }else if(m.type==='cancelReminders'){
