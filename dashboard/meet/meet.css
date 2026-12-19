@@ -104,3 +104,14 @@ body.night .meetSheet #end{color:#ffaaa4}
 #platformChat{display:flex;align-items:stretch}
 #platformChat .zc-launch{position:static!important;inset:auto!important;transform:none!important;box-shadow:none;width:100%;max-width:100%;min-width:0;height:100%;border-radius:11px!important;white-space:normal}
 @media(max-width:690px){.meetNav{grid-template-columns:repeat(2,minmax(0,1fr))}.meetNav>button,#platformChat .zc-launch{padding:10px 7px!important;font-size:14px;min-height:46px}}
+
+/* Recording and educational material library */
+@media(min-width:691px){.meetNav{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.libraryFilters{display:grid;grid-template-columns:2fr 1fr 1fr;align-items:end;gap:12px;margin-block:14px}
+.libraryFilters label,.libraryFilters input,.libraryFilters select,#libraryForm input,#libraryForm select{min-width:0;width:100%;box-sizing:border-box}
+.libraryEntry{overflow-wrap:anywhere}
+.libraryEntry h3{margin:6px 0}
+.libraryEntry .tools{margin-top:12px}
+.libraryEntry .link{display:inline-block;padding:10px 14px;border-radius:12px;background:var(--accent);color:white;text-decoration:none}
+#libraryForm{margin-top:14px}
+@media(max-width:690px){.libraryFilters{grid-template-columns:1fr 1fr}.libraryFilters>label:first-child{grid-column:1/-1}.meetNav>#platformChat{grid-column:1/-1}}

@@ -41,6 +41,37 @@ function quizAction(r,c,m,now){
  q.answers.push({uid:c.uid,choice:m.choice})
 }
 
+// Links belong to the existing room or permanent group. No change to its roster or ACL.
+function libraryLinks(r){
+ const entries=Array.isArray(r.resources)?r.resources:[];
+ return r.recording?[...entries,{id:'legacy',kind:'recording',title:'تسجيل الحصة',url:r.recording,at:r.ended||r.start}]:entries
+}
+function libraryURL(value,kind){
+ let u;try{u=new URL(line(value,1024))}catch{throw Error('أدخل رابط HTTPS صالحًا')}
+ check(u.protocol==='https:'&&!u.username&&!u.password&&!u.port,'أدخل رابط HTTPS آمنًا');
+ if(kind==='recording')check(['drive.google.com','mega.nz'].includes(u.hostname),'استخدم رابط MEGA أو Google Drive للتسجيل');
+ return u.href
+}
+function libraryAction(r,m,now){
+ check(!r.archived,'الفصل مؤرشف');
+ const entries=r.resources||[],old=libraryLinks(r).find(x=>x.id===m.item);
+ if(m.action==='remove'){
+  check(old,'الرابط غير موجود');
+  if(old.id==='legacy')r.recording='';else r.resources=entries.filter(x=>x.id!==old.id);
+  return
+ }
+ check(m.action==='add'||m.action==='edit');
+ check(m.action==='add'?entries.length<30:!!old,'راجع الروابط وحدها الأقصى ٣٠ رابطًا');
+ check(['material','recording'].includes(m.kind));
+ if(m.kind==='recording'){
+  check(!r.isGroup&&r.ended&&r.logs.some(x=>x.role==='teacher'),'التسجيلات للحصص المنتهية التي حضرها المعلم فقط')
+ }
+ check(old?.id!=='legacy'||m.kind==='recording');
+ const item={id:old?.id==='legacy'||!old?crypto.randomUUID():old.id,kind:m.kind,title:line(m.title,100),url:libraryURL(m.url,m.kind),at:old?.at||now};
+ if(old?.id==='legacy'){check(entries.length<30,'بلغت الحصة حد الروابط');r.recording=''}
+ r.resources=old&&old.id!=='legacy'?entries.map(x=>x.id===old.id?item:x):[...entries,item]
+}
+
 const completed=new WeakMap();
 export class Hub{
  constructor(rows=[],save=()=>{},clock=Date.now){
@@ -67,7 +98,7 @@ export class Hub{
     let data=completed.get(r);if(!data){data=attendance(r);completed.set(r,data)}
     row.attendance=c.role==='teacher'?data:data.filter(x=>x.uid===c.uid)
    }
-   row.groupId=r.groupId;addWork(row,r,c);
+   row.groupId=r.groupId;row.resources=libraryLinks(r);addWork(row,r,c);
    if(r.groupId){if(!byGroup.has(r.groupId))byGroup.set(r.groupId,[]);byGroup.get(r.groupId).push(r)}
    rows.push(row)
   }
@@ -76,7 +107,7 @@ export class Hub{
    if(c.role!=='admin'&&!g.people.some(x=>x.uid===c.uid&&x.role===c.role))continue;
    const info={id:g.id,title:g.title,isGroup:true,teacher:g.teacher,archived:g.archived};
    if(c.role!=='student')info.students=g.people.slice(1).map(x=>x.name);
-   addWork(info,g,c);info.progress=classProgress(g,byGroup.get(g.id)||[],c,this.clock());groups.push(info)
+   info.resources=libraryLinks(g);addWork(info,g,c);info.progress=classProgress(g,byGroup.get(g.id)||[],c,this.clock());groups.push(info)
   }
   c.send({type:'list',groups,rows,now:this.clock(),role:c.role,uid:c.uid})
  }
@@ -151,6 +182,11 @@ export class Hub{
   if(op==='archiveGroup'){
    check(group&&admin&&typeof m.archive==='boolean');
    group.archived=m.archive;this.persist(group);return this.lists()
+  }
+  if(op==='library'){
+   const scope=group||this.rooms.get(m.id);
+   check(!c.room&&scope&&owner(scope),'إدارة المكتبة للمعلم المسؤول أو الإدارة خارج الحصة');
+   libraryAction(scope,m,now);this.persist(scope);return this.lists()
   }
   if(group&&op==='homework'){
    check(!c.room,'افتح قسم الواجبات بعد مغادرة الحصة');

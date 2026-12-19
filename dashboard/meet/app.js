@@ -459,6 +459,7 @@ function groupPanel(){
 }
 function render(){
  if(!$('calendarPane').hidden)drawCalendar();
+ if(!$('libraryPane').hidden)drawLibrary();
  groupPanel();
  taskCenter();
  $('next').className=past?'':'primary';$('past').className=past?'primary':'';
@@ -481,10 +482,8 @@ function render(){
    if(role==='student'&&r.attended)tools.append(r.rated?el('small','تم التقييم'):button('تقييم الحصة والمعلّم',()=>{
     const score=Number(prompt('قيّم الحصة والمعلّم من ١ إلى ٥. تقييمك يظهر للإدارة باسمك.'));if(score)send('review',{id:r.id,score,note:prompt('تعليق اختياري')||''})
    },'gold'));
-   if(role!=='student'&&r.started)tools.append(button('إضافة رابط التسجيل',()=>{
-    const url=prompt('ارفع التسجيل بموافقة المشاركين ثم ضع رابط MEGA أو Google Drive المخصص للمجموعة',r.recording);if(url)send('resource',{id:r.id,url})
-   }));
-   if(r.recording){const a=el('a','مشاهدة التسجيل','link');a.href=r.recording;a.target='_blank';a.rel='noopener noreferrer';tools.append(a)}
+   if(role!=='student'&&r.started)tools.append(button('إضافة رابط التسجيل',()=>{tab('library');libraryForm(r);$('libraryType').value='recording';libraryHint()}));
+   if(r.recording||(r.resources||[]).length)tools.append(button('التسجيلات والمواد',()=>{tab('library');$('libraryScope').value=r.id;drawLibrary()}));
   }
   if(role!=='admin'&&r.ended&&r.attendance?.length)tools.append(button(role==='student'?'حضوري':'تقرير الحضور',()=>report(r)));
   if(role==='admin')tools.append(button('سجل الحصة',()=>report(r)));
@@ -499,14 +498,78 @@ let homeworkId='';
  const calendarFormat=new Intl.DateTimeFormat('ar-EG',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'});
  function calendarLabel(day){return calendarFormat.format(new Date(day+'T12:00:00Z'))}
  function tab(name){
-  for(const [pane,control,key] of [['lessonPane','lessonTab','lesson'],['workPane','workTab','work'],['calendarPane','calendarTab','calendar']]){
+  for(const [pane,control,key] of [['lessonPane','lessonTab','lesson'],['workPane','workTab','work'],['calendarPane','calendarTab','calendar'],['libraryPane','libraryTab','library']]){
    show(pane,key===name);$(control).className=key===name?'primary':'';$(control).setAttribute('aria-pressed',String(key===name))
   }
   if(name!=='work'){homeworkId='';show('workDetail',false)}
-  if(name==='work')taskCenter();if(name==='calendar')drawCalendar()
+  if(name!=='library')libraryClose();
+  if(name==='work')taskCenter();if(name==='calendar')drawCalendar();if(name==='library')drawLibrary()
  }
  function workTab(open){tab(open?'work':'lesson')}
  $('workTab').onclick=()=>tab('work');$('lessonTab').onclick=()=>tab('lesson');$('calendarTab').onclick=()=>tab('calendar');
+ $('libraryTab').onclick=()=>tab('library');
+let libraryEdit='',libraryEditScope='';
+const libraryScopes=()=>[...groups,...rows].sort((a,b)=>(b.isGroup?1:0)-(a.isGroup?1:0)||(b.start||0)-(a.start||0));
+const libraryLabel=r=>(r.isGroup?'فصل • ':when(r.start)+' • ')+r.title;
+const libraryCanEdit=r=>role!=='student'&&!r.archived;
+function libraryOptions(node,scopes,all=false){
+ const value=node.value;node.replaceChildren();
+ if(all){const o=el('option','الكل');o.value='';node.append(o)}
+ for(const r of scopes){const o=el('option',libraryLabel(r));o.value=r.id;node.append(o)}
+ if([...node.options].some(o=>o.value===value))node.value=value
+}
+function libraryHint(){
+ const r=libraryScopes().find(x=>x.id===$('libraryTarget').value);
+ const rec=$('libraryType').querySelector('option[value="recording"]');
+ rec.disabled=!r||r.isGroup||!r.ended||!r.started;
+ if(rec.disabled&&$('libraryType').value==='recording')$('libraryType').value='material';
+ $('libraryHint').textContent=$('libraryType').value==='recording'?'استخدم Google Drive أو MEGA، وشارك التسجيل مع المشاركين المصرح لهم فقط وبعد موافقتهم.':'أضف رابط ملف أو فيديو أو صفحة تعليمية (HTTPS). اضبط صلاحيات الوصول على مصدر الرابط.';
+}
+function libraryForm(r,item){
+ if(!authenticated||role==='student')return note('تأكد من الاتصال بحسابك.');
+ const targets=libraryScopes().filter(libraryCanEdit);if(!targets.length)return;
+ libraryEdit=item?.id||'';libraryEditScope=item?r.id:'';
+ libraryOptions($('libraryTarget'),targets);$('libraryTarget').value=r?.id||targets[0].id;
+ $('libraryTarget').disabled=!!item;$('libraryType').value=item?.kind||'material';
+ $('libraryTitle').value=item?.title||'';$('libraryURL').value=item?.url||'';
+ $('libraryFormTitle').textContent=item?'تعديل الرابط':'إضافة رابط';
+ libraryHint();show('libraryForm',true);$('libraryTitle').focus()
+}
+function libraryClose(){libraryEdit='';libraryEditScope='';show('libraryForm',false)}
+$('libraryAdd').onclick=()=>libraryForm(libraryScopes().find(x=>x.id===$('libraryScope').value&&libraryCanEdit(x)));
+$('libraryCancel').onclick=libraryClose;
+$('libraryTarget').onchange=$('libraryType').onchange=libraryHint;
+$('libraryForm').onsubmit=e=>{
+ e.preventDefault();if(!authenticated)return note('الاتصال غير متاح حاليًا.');
+ const id=$('libraryTarget').value;if(libraryEditScope&&id!==libraryEditScope)return;
+ const kind=$('libraryType').value,title=$('libraryTitle').value.trim(),url=$('libraryURL').value.trim();
+ if(!title)return note('اكتب عنوان الرابط.');
+ try{const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||u.port||kind==='recording'&&!['drive.google.com','mega.nz'].includes(u.hostname))throw Error()}catch{return note('راجع الرابط. يجب أن يبدأ بـ HTTPS، والتسجيلات من Google Drive أو MEGA.')}
+ if(kind==='recording'&&!confirm('هل تأكدت من موافقة المشاركين ومن صلاحيات مشاهدة التسجيل؟'))return;
+ if(send('library',{id,action:libraryEdit?'edit':'add',item:libraryEdit,kind,title,url}))libraryClose()
+};
+for(const id of ['librarySearch','libraryKind','libraryScope'])$(id).addEventListener(id==='librarySearch'?'input':'change',drawLibrary);
+function drawLibrary(){
+ const scopes=libraryScopes();libraryOptions($('libraryScope'),scopes,true);
+ show('libraryAdd',role!=='student'&&scopes.some(libraryCanEdit));
+ if(!$('libraryForm').hidden&&!scopes.some(x=>x.id===$('libraryTarget').value&&libraryCanEdit(x)))libraryClose();
+ const search=$('librarySearch').value.trim().toLocaleLowerCase('ar'),kind=$('libraryKind').value,scope=$('libraryScope').value,box=$('libraryCards');box.replaceChildren();
+ let count=0;
+ for(const r of scopes){
+  if(scope&&scope!==r.id)continue;
+  const items=r.resources||(r.recording?[{id:'legacy',kind:'recording',title:'تسجيل الحصة',url:r.recording,at:r.ended}]:[]);
+  for(const item of [...items].sort((a,b)=>b.at-a.at)){
+   if(kind&&kind!==item.kind||search&&!(r.title+' '+item.title+' '+r.teacher).toLocaleLowerCase('ar').includes(search))continue;
+   let u;try{u=new URL(item.url);if(u.protocol!=='https:'||u.username||u.password)continue}catch{continue}
+   count++;const card=el('article','','card libraryEntry'),tools=el('div','','tools'),a=el('a',item.kind==='recording'?'مشاهدة التسجيل':'فتح المادة','link');
+   a.href=u.href;if(!window.Zad)a.target='_blank';a.rel='noopener noreferrer';tools.append(a);
+   card.append(el('small',item.kind==='recording'?'تسجيل':'مادة تعليمية'),el('h3',item.title),el('p',libraryLabel(r)),el('small','أ. '+r.teacher+' • '+u.hostname));
+   if(libraryCanEdit(r)){tools.append(button('تعديل',()=>libraryForm(r,item)),button('حذف الرابط',()=>{if(authenticated&&confirm('حذف الرابط من المكتبة؟ لن يُحذف الملف الأصلي.'))send('library',{id:r.id,action:'remove',item:item.id})},'danger'))}
+   card.append(tools);box.append(card)
+  }
+ }
+ if(!count)box.append(el('p',search||scope||kind?'لا توجد روابط مطابقة.':'لا توجد تسجيلات أو مواد منشورة بعد.','card'))
+}
  function currentCalendar(){
   if(!calendarDay)calendarDay=cairoDay(now());
   return weekSchedule(rows,calendarDay)

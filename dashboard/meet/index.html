@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=chat29"><link rel="icon" href="meet26.png"></head>
+<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=library30"><link rel="icon" href="meet26.png"></head>
 <body>
 <header><div class="brand"><img src="meet26.png" alt=""> <div>زاد ميت<small>زاد المعرفة · الفصول المباشرة</small></div></div><nav><span id="state" role="status">جارٍ الاتصال</span><button id="theme">تبديل المظهر</button><a id="home" href="../../index.html">لوحتي</a></nav></header>
 <main>
 <button id="siteGoogle" hidden>تسجيل الدخول باستخدام Google</button><p id="notice" role="alert" hidden></p>
-<section id="lobby"><div class="meetNav"><button id="lessonTab" class="primary">الحصص والفصول</button><button id="calendarTab">تقويم الحصص</button><button id="workTab">الواجبات</button><span id="platformChat"></span></div><section id="lessonPane"><div class="row"><div><small>بتوقيت القاهرة</small><h1>حصصي المباشرة</h1></div><button id="new" class="gold" hidden>＋ جدولة حصة</button></div>
+<section id="lobby"><div class="meetNav"><button id="lessonTab" class="primary">الحصص والفصول</button><button id="calendarTab">تقويم الحصص</button><button id="workTab">الواجبات</button><button id="libraryTab">مكتبة الحصص</button><span id="platformChat"></span></div><section id="lessonPane"><div class="row"><div><small>بتوقيت القاهرة</small><h1>حصصي المباشرة</h1></div><button id="new" class="gold" hidden>＋ جدولة حصة</button></div>
 <button id="members" hidden>حسابات زاد ميت</button>
 <details class="card" id="diagBox"><summary style="cursor:pointer;font-weight:bold">تشخيص الاتصال وسجل الأعطال</summary>
 <p>آخر ٣٠ عطلًا على الجهاز خلال أسبوع. الفحص لا يشغّل الكاميرا أو الميكروفون.</p>
@@ -34,6 +34,13 @@
  <div class="row"><p id="calendarRange" role="status"></p><button id="calendarExport" class="primary">حفظ مواعيد الأسبوع (.ics)</button></div>
  <p id="calendarSummary"></p><small>ملف التقويم للمواعيد القادمة فقط، مع تذكير قبل ١٥ دقيقة. عند تغيير الموعد من الإدارة، راجع زاد ميت وأعد استيراد الموعد.</small>
  </div><div id="calendarDays" class="calendarDays"></div></section><section id="workPane" hidden><section id="taskCenter" class="card"></section><div id="workDetail" class="card" hidden></div></section>
+<section id="libraryPane" hidden>
+<div class="card"><div class="row"><h2>التسجيلات والمواد التعليمية</h2></div>
+<p class="muted">مواد الفصول الدائمة تبقى في الفصل. روابط الحصص متاحة خلال ٣٠ يومًا من انتهائها. تُفتح الملفات من مصدرها الخارجي.</p>
+<div class="libraryFilters"><label>بحث<input id="librarySearch" type="search" placeholder="اسم التسجيل أو المادة أو الحصة"></label><label>النوع<select id="libraryKind"><option value="">الكل</option><option value="recording">التسجيلات</option><option value="material">المواد التعليمية</option></select></label><label>الفصل أو الحصة<select id="libraryScope"><option value="">الكل</option></select></label></div>
+<button id="libraryAdd" type="button" class="primary" hidden>+ إضافة رابط</button>
+<form id="libraryForm" hidden class="card"><h3 id="libraryFormTitle">إضافة رابط</h3><label>النشر في<select id="libraryTarget" required></select></label><label>النوع<select id="libraryType"><option value="material">مادة تعليمية</option><option value="recording">تسجيل حصة</option></select></label><label>العنوان<input id="libraryTitle" maxlength="100" required></label><label>الرابط<input id="libraryURL" type="url" maxlength="1024" placeholder="https://" required></label><p id="libraryHint"></p><div class="tools"><button class="primary">حفظ الرابط</button><button id="libraryCancel" type="button">إلغاء</button></div></form>
+</div><div id="libraryCards" aria-live="polite"></div></section>
 </section>
 <section id="preview" class="card" hidden>
 <h2 id="previewName"></h2><video id="local" autoplay muted playsinline></video><meter id="level" aria-label="مستوى الميكروفون" min="0" max="80"></meter>
@@ -101,5 +108,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="app.js?v=chat29"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
+</main><script type="module" src="app.js?v=library30"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
 
