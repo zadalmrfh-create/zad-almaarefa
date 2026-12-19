@@ -65,7 +65,13 @@ export class Hub{
     let data=completed.get(r);if(!data){data=attendance(r);completed.set(r,data)}
     row.attendance=c.role==='teacher'?data:data.filter(x=>x.uid===c.uid)
    }
-   row.taskCount=r.tasks?.length||0;rows.push(row)
+   row.taskCount=r.tasks?.length||0;
+   if(row.taskCount)row.work=tasks(r,c).map(({due,students})=>{
+    let missing=0,pending=0,graded=0;
+    for(const {answer} of students)if(!answer)missing++;else if(answer.score==null)pending++;else graded++;
+    return [due,missing,pending,graded,c.role==='student'?students[0]?.answer?.score??null:null]
+   });
+   rows.push(row)
   }
   c.send({type:'list',rows,now:this.clock(),role:c.role,uid:c.uid})
  }

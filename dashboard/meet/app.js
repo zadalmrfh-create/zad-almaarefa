@@ -93,7 +93,7 @@ const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
 try{
- historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
+ historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
  persistErrors();
  opt.checked=localStorage.getItem(shareKey)==='yes'
 }catch{}
@@ -118,7 +118,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
- const client=window.Zad?'android-0.19':'web-19';
+ const client=window.Zad?'android-0.21':'web-21';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
  historyRows=historyRows.filter(x=>x.time>Date.now()-604800000).slice(0,30);
@@ -296,7 +296,40 @@ function room(m){
  if(role==='admin')people.append(button('تمديد حتى ١٥ دقيقة',()=>send('extend')));
  $('messages').replaceChildren();m.chat.forEach(message);tick()
 }
+let taskFocus=0,taskFilter='all',taskLimit=12;
+function taskCenter(){
+ const box=$('taskCenter'),student=role==='student',stamp=now(),items=[];
+ for(const r of rows)for(const [i,[due,missing,pending,graded,score]] of (r.work||[]).entries()){
+  const open=missing>0&&due>=stamp,urgent=open&&due-stamp<=86400000;
+  items.push({r,num:i+1,due,missing,pending,graded,score,open,urgent,late:missing>0&&!open})
+ }
+ box.hidden=!items.length;box.replaceChildren();if(!items.length)return;
+ const count=k=>items.filter(x=>x[k]).length;
+ const total=k=>items.reduce((v,x)=>v+x[k],0);
+ const heading=el('h2','مركز الواجبات'),filters=el('div','','tools'),feed=el('div');
+ box.append(heading,el('p',student?'مطلوب منك '+total('missing')+' بما فيها الفائتة • بانتظار التصحيح '+total('pending')+' • تم التصحيح '+total('graded'):'تسليمات تحتاج تصحيح '+total('pending')+' • لم تُسلّم '+total('missing')+' • تم تصحيحها '+total('graded')));
+ if(count('urgent'))box.append(el('strong','⏰ آخر ٢٤ ساعة لتسليم '+count('urgent')+' من الواجبات المتبقية'));
+ box.append(filters,feed);
+ for(const [key,label] of [['all','الكل'],['open','لم يُسلّم'],['urgent','خلال ٢٤ ساعة'],['pending','بانتظار التصحيح'],['graded','تم التصحيح'],['late','فات الموعد']]){
+  const b=button(label,()=>{taskFilter=key;taskLimit=12;taskCenter()},taskFilter===key?'primary':'');
+  b.setAttribute('aria-pressed',String(key===taskFilter));filters.append(b)
+ }
+ const rank=x=>student?(x.open?0:x.pending?1:x.late?2:3):(x.pending?0:x.open?1:x.late?2:3);
+ const list=items.filter(x=>taskFilter==='all'||x[taskFilter]).sort((a,b)=>rank(a)-rank(b)||a.due-b.due);
+ if(!list.length)feed.append(el('p','لا توجد واجبات في هذا القسم.'));
+ for(const x of list.slice(0,taskLimit)){
+  const line=el('article');line.style.cssText='border-top:1px solid #81939755;padding:12px 0;overflow-wrap:anywhere';
+  const state=student?(x.graded?'درجتك '+x.score+'/100':x.pending?'بانتظار التصحيح':x.late?'فات موعد التسليم':'مطلوب منك'):'بانتظار التصحيح '+x.pending+' • تم التصحيح '+x.graded+' • لم يسلّم '+x.missing;
+  line.append(el('strong',x.r.title+' • واجب '+x.num+' • '+x.r.teacher),el('div',state),
+   el('p',(x.urgent?'⏰ باقي '+Math.ceil((x.due-stamp)/60000)+' دقيقة • ':'')+'آخر تسليم '+when(x.due)),
+   button(student?'فتح الواجب':'مراجعة التسليمات',()=>loadTasks(x.r.id,x.num)));
+  feed.append(line)
+ }
+ if(list.length>taskLimit)feed.append(button('عرض المزيد',()=>{taskLimit+=12;taskCenter()}))
+}
+setInterval(()=>{if(!document.hidden&&!$('lobby').hidden&&rows.length)taskCenter()},60000);
 function render(){
+ taskCenter();
  $('next').className=past?'':'primary';$('past').className=past?'primary':'';
  const box=$('cards');box.replaceChildren();
  const list=rows.filter(r=>!!r.ended===past).sort((a,b)=>(a.start-b.start)*(past?-1:1));
@@ -327,7 +360,8 @@ function render(){
  }
 }
 let homeworkId='';
-function loadTasks(id){
+function loadTasks(id,num=0){
+ taskFocus=num;
  homeworkId=id;send('homework',{id,action:'list'})
 }
 function drawTasks(m){
@@ -354,7 +388,7 @@ function drawTasks(m){
  if(role!=='student'&&m.tasks.length<10)form(box,'نشر واجب',800,{action:'add'},['مهلة التسليم بالأيام',1,14,7,'days']);
  if(!m.tasks.length)box.append(el('p','لا توجد واجبات بعد.'));
  for(const t of m.tasks){
-  const card=el('article','','card');box.append(card);card.style.overflowWrap='anywhere';
+  const card=el('article','','card');card.id='work-'+t.number;box.append(card);card.style.overflowWrap='anywhere';
   card.append(el('h3','واجب '+t.number+' • '+t.text),el('small','آخر تسليم '+when(t.due)));
   for(const p of t.students){
    const a=p.answer;
@@ -366,7 +400,7 @@ function drawTasks(m){
    }else if(role!=='student'&&a)form(card,'حفظ التصحيح',500,{action:'grade',number:t.number,student:p.number,at:a.at},['الدرجة من ١٠٠',0,100,a.score??'','score'],a.feedback)
   }
  }
- show('report',true);box.scrollIntoView()
+ show('report',true);($('work-'+taskFocus)||box).scrollIntoView({block:'center'})
 }
 function attendanceView(r,box){
  const data=role==='admin'?attendance(r):r.attendance;

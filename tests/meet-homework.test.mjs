@@ -27,3 +27,16 @@ test('mobile commands are private and interoperable with web',()=>{
  act(t,{action:'list'});assert.equal(m(t).at(-1).tasks[0].students[0].answer.score,95);
  assert.throws(()=>chat(b,'/خطأ private'));assert.equal(room().chat.length,0)
 })
+test('center counts each submission and only returns the current student score',()=>{
+ const {t,s,b,act,m}=fixture();
+ const work=c=>m(c).filter(x=>x.type==='list').at(-1).rows[0].work[0].slice(1);
+ act(t,{action:'add',days:1,text:'math'});
+ assert.deepEqual(work(s),[1,0,0,null]);
+ act(s,{action:'submit',number:1,text:'private'});
+ assert.deepEqual(work(t),[1,1,0,null]);
+ assert.deepEqual(work(b),[1,0,0,null]);
+ act(t,{action:'grade',number:1,student:1,score:0,text:''});
+ assert.deepEqual(work(s),[0,0,1,0]);
+ assert.deepEqual(work(t),[1,0,1,null]);
+ assert.deepEqual(work(b),[1,0,0,null])
+})
