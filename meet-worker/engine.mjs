@@ -250,6 +250,9 @@ export class Hub{
    const url=new URL(line(m.url,1024));check(url.protocol==='https:'&&['mega.nz','drive.google.com'].includes(url.hostname)&&!url.username&&!url.password,'استخدم رابط MEGA أو Google Drive آمن');
    r.recording=url.href;this.persist(r);return this.lists()
   }
+  // A device may still send a queued ICE candidate while its leave is in flight.
+  // Only ignore messages from an admitted, already-closed session; never forward them.
+  if(op==='signal'&&(c.room!==r.id||!c.live)&&r.logs.some(l=>l.uid===c.uid&&(l.peerId||l.uid)===(c.peerId||c.uid)&&l.out))return;
   check(!r.ended&&now<r.end,'انتهت الحصة');
   if(op==='end'&&admin){if(!r.started&&now<r.start)c.send({type:'cancelReminders',id:r.id,people:r.people});return this.finish(r,'أنهت الإدارة الحصة')}
   if(op==='extend'){

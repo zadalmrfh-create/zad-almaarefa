@@ -28,6 +28,7 @@ test('one teacher on two devices has distinct signalling identities, a reserved 
  go(u,'signal',{target:s.peerId,data:{candidate:'from-companion'}});assert.equal(s.msgs.at(-1).from,u.peerId);
  go(u,'record',{on:true});assert.equal(room(t).recorder,u.peerId);assert.throws(()=>go(t,'record',{on:true}));
  advance(20000);go(t,'leave');assert.equal(u.live,true);
+ const delivered=u.msgs.length;go(t,'signal',{target:u.peerId,data:{candidate:'late'}});assert.equal(u.msgs.length,delivered);
  advance(20000);go(u,'end');
  assert.equal(attendance(r)[0].shared,50000);assert.equal(overlap(r,s.uid),50000);
  assert.equal(r.logs.filter(x=>x.role==='teacher').length,2);assert.equal(r.logs.filter(x=>x.role==='teacher')[1].uid,t.uid)
