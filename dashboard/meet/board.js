@@ -9,6 +9,18 @@ export function initBoard($,note){
  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);last=point(e)};
  canvas.onpointermove=e=>{if(!last)return;ctx.strokeStyle=$('ink').value;ctx.lineCap='round';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(...last);last=point(e);ctx.lineTo(...last);ctx.stroke()};
  canvas.onpointercancel=canvas.onpointerup=()=>last=null;
+ $('photo').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  const id=++seq;
+  try{
+   if(file.size>20*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error();
+   const img=await createImageBitmap(file);
+   if(id!==seq){img.close();return}
+   pdf?.destroy();pdf=null;$('pg').textContent='';$('pdf').value='';
+   const s=Math.min(bg.width/img.width,bg.height/img.height),w=img.width*s,h=img.height*s;
+   blank();b.drawImage(img,(bg.width-w)/2,(bg.height-h)/2,w,h);img.close();clear()
+  }catch{note('تعذّر عرض الصورة. اختر صورة PNG أو JPG أو WebP أقل من ٢٠ ميجا.')}
+ };
  async function render(n){
   if(!pdf||n<1||n>pdf.numPages)return;
   const id=++seq,p=await pdf.getPage(n),v=p.getViewport({scale:1}),viewport=p.getViewport({scale:Math.min(bg.width/v.width,bg.height/v.height)});
@@ -18,10 +30,10 @@ export function initBoard($,note){
  }
  $('pdf').onchange=async e=>{
   try{
-   const file=e.target.files[0];if(!file)return;if(file.size>20*1024*1024)throw Error();
+   const file=e.target.files[0];e.target.value='';if(!file)return;const id=++seq;if(file.size>20*1024*1024)throw Error();
    const lib=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@5.6.205/build/pdf.min.mjs');
    lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@5.6.205/build/pdf.worker.min.mjs';
-   pdf=await lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;await render(1)
+   const loaded=await lib.getDocument({data:await file.arrayBuffer(),isEvalSupported:false}).promise;if(id!==seq){loaded.destroy();return}pdf?.destroy();pdf=loaded;await render(1)
   }catch{note('تعذر فتح الملف. استخدم PDF أقل من ٢٠ ميجا أو شارك نافذة الملف.')}
  };
  $('prevP').onclick=()=>render(page-1);$('nextP').onclick=()=>render(page+1);

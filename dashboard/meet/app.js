@@ -24,7 +24,7 @@ function exit(why){
 function join(r){
  note('');active=r.id;$('topic').textContent=$('previewName').textContent=r.title+' • '+r.teacher;
  $('consent').checked=false;$('enter').disabled=false;
- view('preview');show('recordHelp',role==='teacher');av.prepare()
+ view('preview');show('recordHelp',role!=='student');av.prepare()
 }
 $('enter').onclick=()=>{av.resume();$('enter').disabled=true;send('join',{consent:$('consent').checked})};
 $('cancel').onclick=()=>exit('');
@@ -42,12 +42,15 @@ function message(m){const node=el('div');node.append(el('b',m.name+' • '),docu
 function room(m){
  if(m.id!==active)return;
  view('call');self=m.members.find(x=>x.uid===uid);closeTime=m.end;
- if(!m.rec)av.record(false);
- av.sync(m.members,self);recording=m.rec;
- if(role==='teacher')av.record(m.rec);
- show('rec',m.rec);show('record',role==='teacher');show('end',role!=='student');
- $('record').disabled=!m.rec&&m.members.some(x=>!x.consent);
- $('record').textContent=m.rec?'إيقاف التسجيل':'بدء التسجيل';
+ const mine=m.rec&&(m.recorder?m.recorder===uid:role==='teacher');
+ if(!mine)av.record(false);
+ av.sync(m.members,self);recording=mine;
+ if(mine)av.record(true);
+ const who=m.members.find(x=>x.uid===m.recorder);
+ $('rec').textContent='● جارٍ التسجيل على جهاز '+(names[who?.role]||'المعلّم');
+ show('rec',m.rec);show('record',role!=='student');show('end',role!=='student');
+ $('record').disabled=(m.rec&&!mine)||m.members.some(x=>!x.consent);
+ $('record').textContent=mine?'إيقاف التسجيل':m.rec?'التسجيل على جهاز آخر':'بدء التسجيل';
  $('permission').textContent=self.consent?'سحب موافقة التسجيل':'أوافق على التسجيل';
  $('hand').textContent=self.hand?'إنزال اليد':'رفع اليد';
  const people=$('people');people.replaceChildren();
@@ -65,7 +68,7 @@ function room(m){
   }
   people.append(row)
  }
- if(role==='admin')people.append(button('تمديد ١٥ دقيقة',()=>send('extend')));
+ if(role==='admin')people.append(button('تمديد حتى ١٥ دقيقة',()=>send('extend')));
  $('messages').replaceChildren();m.chat.forEach(message);tick()
 }
 function render(){
@@ -81,7 +84,7 @@ function render(){
    card.append(el('p',live?(r.count?'داخل الغرفة '+r.count+' من ٤':'الغرفة مفتوحة')+(r.started?' • منذ '+Math.floor((now()-r.started)/60000)+' دقيقة':''):'الدخول قبل الموعد بخمس دقائق'));
    const enter=button('دخول الحصة',()=>join(r),'primary');enter.disabled=!live;tools.append(enter);
    if(role==='admin'){
-    if(live)tools.append(button('تمديد ١٥ دقيقة',()=>send('extend',{id:r.id})));
+    if(live)tools.append(button('تمديد حتى ١٥ دقيقة',()=>send('extend',{id:r.id})));
     tools.append(button(live?'إنهاء':'إلغاء الموعد',()=>{if(confirm('تأكيد الإنهاء للجميع؟'))send('end',{id:r.id})},'danger'))
    }
   }else{
@@ -137,7 +140,10 @@ $('new').onclick=async()=>{
 };
 $('schedule').onsubmit=e=>{
  e.preventDefault();try{
-  const starts=weeks($('date').value,+$('repeat').value);
+  const input=$('startTime').value.trim().replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632);
+  const match=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(input);
+  if(!match)throw Error('اكتب وقت البداية بنظام ٢٤ ساعة مثل 18:30');
+  const starts=weeks($('date').value+'T'+match[1].padStart(2,'0')+':'+match[2],+$('repeat').value);
   const people=['teacher','first','second'].map(k=>users.find(u=>u.uid===$(k).value)).filter(Boolean)
    .map(({uid,name,role,status})=>({uid,name,role,status}));
   send('schedule',{starts,people,title:$('title').value,minutes:+$('duration').value});$('save').disabled=true
@@ -170,7 +176,7 @@ function received({data}){
  else if(m.type==='left'){exit(m.why);if(role==='student'&&m.why.includes('انته'))past=true}
  else if(m.type==='error'){note(m.message);$('save').disabled=false;$('enter').disabled=false;if(!self&&active&&!$('preview').hidden)exit(m.message)}
 }
-window.addEventListener('beforeunload',e=>{if(recording&&role==='teacher'){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(recording){e.preventDefault();e.returnValue=''}});
 window.addEventListener('pagehide',()=>{av.close();socket?.close()});
 async function start(){
  try{

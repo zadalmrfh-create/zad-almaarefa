@@ -20,7 +20,7 @@ async function run(){
  const btn=(d,t)=>[...d.querySelectorAll('button')].find(x=>x.innerText===t);
  await until(()=>pages.every(d=>el(d,'state')?.textContent.startsWith('متصل')),'four sign-ins');
  click(admin,'new');await until(()=>el(admin,'first').options.length>1,'directory');
- for(const [k,v] of Object.entries({title:'رياضيات',teacher:'u1',first:'u2',second:'u3',date:document.body.dataset.when}))el(admin,k).value=v;
+ for(const [k,v] of Object.entries({title:'رياضيات',teacher:'u1',first:'u2',second:'u3',duration:'47',date:document.body.dataset.when.slice(0,10),startTime:document.body.dataset.when.slice(11)}))el(admin,k).value=v;
  click(admin,'save');
  await until(()=>pages.every(d=>btn(d,'دخول الحصة')),'schedule');
  async function enter(d){
@@ -39,10 +39,25 @@ async function run(){
  if(mobile.documentElement.scrollWidth>mobile.documentElement.clientWidth+2)throw Error('mobile overflow');
  click(mobile,'hand');el(student,'text').value='تجربة';el(student,'chat').requestSubmit();
  await until(()=>el(admin,'messages').textContent.includes('تجربة')&&el(teacher,'people').textContent.includes('✋'),'group activity');
+ click(admin,'mic');
+ click(admin,'record');
+ await until(()=>!el(teacher,'rec').hidden,'admin recording');
+ await delay(3500);click(admin,'record');
+ await until(()=>el(admin,'downloads').querySelector('a'),'admin download');
+ async function audible(d){
+  const blob=await (await fetch(el(d,'downloads').querySelector('a').href)).blob();
+  const ac=new AudioContext();
+  try{
+   const decoded=await ac.decodeAudioData(await blob.arrayBuffer());
+   if(!decoded.getChannelData(0).some(x=>Math.abs(x)>.001))throw Error('silent audio')
+  }finally{await ac.close()}
+ }
+ await audible(admin);
  click(teacher,'board');click(teacher,'record');
  await until(()=>!el(admin,'rec').hidden,'start recording');
  await delay(1700);click(student,'permission');
  await until(()=>el(teacher,'downloads').querySelector('a')&&el(teacher,'rec').hidden,'withdraw consent');
+ await audible(teacher);
  click(student,'permission');await until(()=>!el(teacher,'people').textContent.includes('بدون موافقة'),'renew consent');click(teacher,'record');
  await until(()=>!el(admin,'rec').hidden,'restart recording');
  await delay(1800);teacher.defaultView.confirm=()=>true;click(teacher,'end');

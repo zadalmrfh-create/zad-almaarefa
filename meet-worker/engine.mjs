@@ -41,7 +41,7 @@ export class Hub{
  broadcast(r){
   const clients=this.peers(r),live=clients.filter(x=>x.live);
   const info=x=>({uid:x.uid,name:x.name,role:x.role,hand:x.hand,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
-  for(const x of clients)x.send(x.live?{type:'room',id:r.id,end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:!!live.find(y=>y.recording),chat:r.chat}:{type:'waiting',id:r.id});
+  for(const x of clients)x.send(x.live?{type:'room',id:r.id,end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.uid||'',chat:r.chat}:{type:'waiting',id:r.id});
  }
  stopRec(r){for(const c of this.peers(r))c.recording=false}
  admit(c,r){
@@ -81,7 +81,7 @@ export class Hub{
    check(admin);check(Array.isArray(m.people)&&m.people.length>=2&&m.people.length<=3);
    const people=m.people.map((x,i)=>{check(valid(x.uid)&&x.uid!==c.uid);return {uid:x.uid,name:line(x.name,90),role:i?'student':'teacher'}});
    check(new Set(people.map(x=>x.uid)).size===people.length);
-   const title=line(m.title,80);check([60,75,90].includes(m.minutes));
+   const title=line(m.title,80);check(Number.isInteger(m.minutes)&&m.minutes>=1&&m.minutes<=120,'اكتب مدة من ١ إلى ١٢٠ دقيقة');
    check(Array.isArray(m.starts)&&m.starts.length>=1&&m.starts.length<=12&&this.rooms.size+m.starts.length<=300,'راجع عدد المواعيد');
    const rows=m.starts.map(start=>{
     check(Number.isSafeInteger(start)&&start>=now-early&&start<=now+180*86400000,'اختر موعدًا خلال الستة أشهر القادمة');
@@ -108,7 +108,7 @@ export class Hub{
   if(op==='end'&&admin){if(now<r.start-900000)c.send({type:'cancelReminders',id:r.id,people:r.people});return this.finish(r,'أنهت الإدارة الحصة')}
   if(op==='extend'){
    check(admin&&now>=r.start-early&&r.end-r.start<120*minute,'الحد الأقصى بعد التمديد ساعتان');
-   const end=r.end+15*minute;feasible([...this.rooms.values()].map(v=>v===r?{...r,end}:v));r.end=end;this.persist(r);this.broadcast(r);return this.lists()
+   const end=Math.min(r.end+15*minute,r.start+120*minute);feasible([...this.rooms.values()].map(v=>v===r?{...r,end}:v));r.end=end;this.persist(r);this.broadcast(r);return this.lists()
   }
   check(now>=r.start-early,'الدخول متاح قبل الموعد بخمس دقائق');
   if(op==='join'){
@@ -138,7 +138,9 @@ export class Hub{
   }else if(op==='hand'){c.hand=!!m.on}
   else if(op==='consent'){c.consent=m.on===true;if(!c.consent)this.stopRec(r)}
   else if(op==='record'){
-   check(c.role==='teacher');check(!m.on||this.peers(r).every(x=>!x.live||x.consent),'التسجيل يحتاج موافقة كل الحاضرين');c.recording=!!m.on
+   check(host);
+   check(!m.on||!this.peers(r).some(x=>x!==c&&x.recording),'التسجيل بدأ بالفعل على جهاز آخر');
+   check(!m.on||this.peers(r).every(x=>!x.live||x.consent),'التسجيل يحتاج موافقة كل الحاضرين');c.recording=!!m.on
   }else if(op==='restore'){
    check(host);r.blocked=r.blocked.filter(x=>x!==m.target);this.persist(r)
   }else{

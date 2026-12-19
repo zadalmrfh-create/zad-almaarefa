@@ -59,3 +59,14 @@ test('teacher can silence but cannot enable devices; disconnect ends a single in
  assert.ok(s.muted&&s.videoOff);assert.throws(()=>go(s,'mute',{target:s.uid,on:false}));
  advance(15000);h.disconnect(s);advance(10000);go(t,'end');assert.equal(overlap(room(),s.uid),15000)
 })
+test('admin recording requires unanimity and stops on withdrawal',()=>{
+ const {a,t,s,go,start}=setup();start();go(a,'join',{consent:true});
+ go(a,'record',{on:true});assert.equal(t.msgs.at(-1).recorder,a.uid);
+ assert.throws(()=>go(s,'record',{on:true}));assert.throws(()=>go(t,'record',{on:true}));
+ go(s,'consent',{on:false});assert.equal(a.recording,false);assert.throws(()=>go(a,'record',{on:true}))
+});
+test('custom minutes and two hour cap',()=>{
+ const {a,h,plan,room,go}=setup();
+ for(const minutes of [0,1.5,121])assert.throws(()=>h.act(a,{...plan,minutes}));
+ h.act(a,{...plan,minutes:117});go(a,'extend');assert.equal(room().end-room().start,7200000)
+});
