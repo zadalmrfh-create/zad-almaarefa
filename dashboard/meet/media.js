@@ -7,6 +7,52 @@ export function media($,send,note){
  const track=kind=>local.getTracks().find(t=>t.kind===kind&&t.readyState==='live')||null;
  function ctx(){if(!audio)audio=new AudioContext();audio.resume().catch(()=>{});return audio}
  let stopMix=null;
+ function sizeControls(el,video,label,remote){
+  const pane=document.createElement('div'),bar=document.createElement('div');
+  pane.className='viewPane';bar.className='viewBar';
+  const indicator=document.createElement('span');indicator.className='viewRec';indicator.textContent='● تسجيل';bar.append(indicator);
+  el.insertBefore(pane,video);pane.append(video);el.insertBefore(bar,label);bar.append(label);
+  let zoom=1;
+  function setZoom(n){
+   zoom=Math.min(4,Math.max(1,n));el.style.setProperty('--zoom',zoom);
+   reset.textContent=zoom===1?'احتواء':Math.round(zoom*100)+'٪';
+   video.style.width=video.style.height='';
+   if(zoom>1&&video.videoWidth){
+    const scale=Math.min(pane.clientWidth/video.videoWidth,pane.clientHeight/video.videoHeight)*zoom;
+    video.style.width=Math.ceil(video.videoWidth*scale)+'px';
+    video.style.height=Math.ceil(video.videoHeight*scale)+'px'
+   }
+   pane.scrollTop=0;pane.scrollLeft=0;
+  }
+  function action(text,title,fn){
+   const btn=document.createElement('button');btn.type='button';btn.textContent=text;btn.title=title;btn.setAttribute('aria-label',title);
+   btn.onclick=e=>{e.stopPropagation();fn()};bar.append(btn);return btn
+  }
+  const full=action('ملء الشاشة','ملء الشاشة',()=>{
+   if(el.classList.contains('theater')){
+    if(document.fullscreenElement===el)document.exitFullscreen().catch(()=>{});
+    normal();return
+   }
+   el.classList.add('theater');full.textContent='رجوع';full.setAttribute('aria-label','رجوع');setZoom(1);
+   if(!window.Zad)el.requestFullscreen?.().catch(()=>{})
+  });
+  action('−','تصغير',()=>setZoom(zoom-.5));
+  const reset=action('احتواء','احتواء الصورة كاملة',()=>setZoom(1));
+  action('+','تكبير',()=>setZoom(zoom+.5));
+  function normal(){el.classList.remove('theater');full.textContent='ملء الشاشة';full.setAttribute('aria-label','ملء الشاشة');setZoom(1)}
+  el.onfullscreenchange=()=>{if(document.fullscreenElement!==el)normal()};
+  video.onresize=()=>{
+   if(!video.videoWidth)return;
+   const tall=remote&&video.videoHeight>video.videoWidth;
+   if(zoom>1)setZoom(zoom);
+   if(tall!==el.classList.contains('portraitView')){
+    el.classList.toggle('portraitView',tall);if(tall)el.classList.add('big');
+    setZoom(1)
+   }
+  };
+  video.onloadedmetadata=video.onresize;
+  video.onresize();
+ }
  function mixedScreen(source){
   const output=document.createElement('canvas'),g=output.getContext('2d',{alpha:false});
   const makeVideo=()=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.autoplay=true;return v};
@@ -18,17 +64,19 @@ export function media($,send,note){
    const w=screen.videoWidth||screen.width||cfg.width||1280,h=screen.videoHeight||screen.height||cfg.height||720;
    const scale=Math.min(1,1920/Math.max(w,h));
    const W=2*Math.ceil(w*scale/2),H=2*Math.ceil(h*scale/2);
-   if(output.width!==W||output.height!==H){output.width=W;output.height=H}
+   const cam=track('video'),side=H>W&&cam?2*Math.floor(Math.min(W*.45,(H-W-12)/2)):0;
+   const wide=side>80?W+side:W;
+   if(output.width!==wide||output.height!==H){output.width=wide;output.height=H}
+   if(wide>W){g.fillStyle='#0a1c2b';g.fillRect(W,0,wide-W,H)}
    if(screen!==source&&screen.readyState<2)return;
    g.drawImage(screen,0,0,W,H);
-   const cam=track('video');
    if(cam!==lastCamera){
     lastCamera=cam;camera.srcObject=cam?new MediaStream([cam]):null;
     if(cam)camera.play().catch(()=>{})
    }
    if(!cam||cam.muted||!cam.enabled||camera.readyState<2||!camera.videoWidth)return;
-   const width=Math.round(Math.min(W*.31,H*.36)),height=Math.round(width*.75);
-   const x=W-width-12,y=H-height-12;
+   const width=wide>W?side-16:Math.round(Math.min(W*.38,H*.50)),height=Math.round(width*.75);
+   const x=wide>W?W+8:W-width-12,y=wide>W?Math.round((H-height)/2):H-height-12;
    const s=Math.max(width/camera.videoWidth,height/camera.videoHeight);
    g.fillStyle='#fff';g.fillRect(x-3,y-3,width+6,height+6);
    g.drawImage(camera,(camera.videoWidth-width/s)/2,(camera.videoHeight-height/s)/2,width/s,height/s,x,y,width,height)
@@ -154,7 +202,8 @@ export function media($,send,note){
     const el=document.createElement('figure'),video=document.createElement('video'),label=document.createElement('figcaption');
     video.muted=x.uid===me.uid;video.playsInline=true;video.autoplay=true;video.srcObject=streamFor(x.uid);
     el.append(video,label);$('tiles').append(el);tiles.set(x.uid,{el,video,label});video.play().catch(()=>{});
-    el.onclick=()=>{el.classList.toggle('big');video.play().catch(()=>{})}
+    sizeControls(el,video,label,x.uid!==me.uid);
+    el.onclick=()=>{if(!el.classList.contains('theater')&&!el.classList.contains('portraitView'))el.classList.toggle('big');video.play().catch(()=>{})}
    }
    tiles.get(x.uid).label.textContent=x.name+(x.uid===self.uid?' • أنت':'')+(x.hand?' ✋':'')
   }
