@@ -9,3 +9,12 @@ class_name = "Academy"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Academy"]
+
+
+[[services]]
+binding = "PUSH"
+service = "zad-push"
+entrypoint = "ChatNotifications"
+
+[triggers]
+crons = ["* * * * *"]

@@ -2,6 +2,7 @@ import {backup} from './access.mjs';
 import {member,resolve,jobs,summary} from './members.mjs';
 import {Hub} from './engine.mjs';
 import {WorkFiles} from './work-files.mjs';
+import {dueRooms,nextAlarm,eligibleNotice,payload,grace} from './notices.mjs';
 async function identify(request,env){
  const token=request.headers.get('Authorization')?.match(/^Bearer ([^ ]+)$/)?.[1];
  if(!token||token.length>6000||!env.FIREBASE_WEB_KEY)throw Error('token_or_config');
@@ -15,10 +16,14 @@ async function identify(request,env){
  return {uid,name:u.displayName||'مشارك',email:u.emailVerified===true?u.email:''}
 }
 export default {
+ async scheduled(event,env,ctx){
+  const hub=env.MEET.get(env.MEET.idFromName('academy'));
+  ctx.waitUntil(hub.fetch('https://internal/notice-tick',{method:'POST'}));
+ },
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(['/ticket','/manage'].includes(url.pathname)&&req.method==='POST'){
@@ -46,7 +51,7 @@ export function diagnostics(sql,rows,now=Date.now()){
  if(!Array.isArray(rows)||rows.length>10)return accepted;
  for(const x of rows){
   if(!x||!allowedErrors.has(x.code)||!Number.isSafeInteger(x.time)||x.time<now-604800000||x.time>now+60000||
-    !['web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
+    !['web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
     !Number.isInteger(x.api)||x.api<0||x.api>100)continue;
   sql.exec('INSERT OR IGNORE INTO diagnostics(time,code,client,api,phase) VALUES (?,?,?,?,?)',x.time,x.code,x.client,x.api,x.phase);
   accepted.push([x.time,x.code])
@@ -74,6 +79,8 @@ export class Academy{
   this.hub.memberActive=p=>this.lookup(p.uid)?.role===p.role;
   this.listeners=new Map();
   this.sql.exec('CREATE TABLE IF NOT EXISTS callKeys(token TEXT PRIMARY KEY,uid TEXT,expires INTEGER)');
+  this.sql.exec('CREATE TABLE IF NOT EXISTS noticeKeys(token TEXT PRIMARY KEY,uid TEXT,role TEXT,device TEXT UNIQUE,expires INTEGER)');
+  this.sql.exec('CREATE TABLE IF NOT EXISTS webNoticeDone(room TEXT,uid TEXT,expires INTEGER,PRIMARY KEY(room,uid))');
   this.tickets=new Map();this.hub.tick();
   this.ctx=ctx;
   this.lastTick=0;
@@ -82,8 +89,63 @@ export class Academy{
    if(!this.lookup(u.uid)){this.saveMember(member(u,u.role));migrated=true}
   }
   if(migrated)this.mirror();
+  // Startup also picks up pending rooms saved by older clients.
+  if(this.ctx.storage.getAlarm)this.ctx.waitUntil(this.planAlarm(true,true).catch(()=>{}));
  }
- async alarm(){this.hub.tick();if(this.hub.rooms.size)await this.ctx.storage.setAlarm(Date.now()+86400000)}
+ async planAlarm(force=false,immediate=false){
+  if(!this.ctx.storage.getAlarm)return;
+  const now=Date.now(),rooms=[...this.hub.rooms.values()];
+  const at=immediate&&dueRooms(rooms,now).length?now+1000:nextAlarm(rooms,now);
+  const previous=await this.ctx.storage.getAlarm();
+  if(at!==null&&(force||previous===null||at<previous))await this.ctx.storage.setAlarm(at)
+ }
+ async alarm(){
+  this.hub.tick();
+  try{await this.deliverNotices()}finally{await this.planAlarm(true)}
+ }
+ issueNotices(c,device){
+  if(!['student','teacher'].includes(c.role)||this.lookup(c.uid)?.role!==c.role||typeof device!=='string'||!/^[a-f0-9-]{36}$/.test(device))return;
+  const token=crypto.randomUUID()+crypto.randomUUID(),now=Date.now();
+  this.sql.exec('DELETE FROM noticeKeys WHERE expires<=?',now);
+  const old=[...this.sql.exec('SELECT token FROM noticeKeys WHERE device=?',device)][0];
+  if(old){try{this.listeners.get(old.token)?.ws.close(1008,'renewed')}catch{}}
+  this.sql.exec('INSERT OR REPLACE INTO noticeKeys VALUES (?,?,?,?,?)',token,c.uid,c.role,device,now+30*86400000);
+  this.sql.exec('DELETE FROM noticeKeys WHERE uid=? AND token NOT IN (SELECT token FROM noticeKeys WHERE uid=? ORDER BY expires DESC LIMIT 5)',c.uid,c.uid);
+  return token
+ }
+ notifyNative(r,only,now=Date.now()){
+  for(const [key,s] of this.listeners){
+   if(!s.notice||only&&key!==only||s.expires<=now||s.sent.has(r.id))continue;
+   const p=r.people.find(p=>p.uid===s.uid&&p.role===s.role);
+   if(!eligibleNotice(r,p,uid=>this.lookup(uid)))continue;
+   try{s.ws.send(JSON.stringify(payload(r,now)));s.sent.add(r.id)}catch{}
+  }
+ }
+ async deliverNotices(now=Date.now()){
+  if(this.noticeRun)return this.noticeRun;
+  this.noticeRun=this.runNotices(now);
+  try{await this.noticeRun}finally{this.noticeRun=null}
+ }
+ async runNotices(now){
+  for(const s of this.listeners.values())if(s.expires<=now)try{s.ws.close(1008,'expired')}catch{}
+  this.sql.exec('DELETE FROM webNoticeDone WHERE expires<=?',now);
+  this.sql.exec('DELETE FROM noticeKeys WHERE expires<=?',now);
+  const due=dueRooms(this.hub.rooms.values(),now);
+  for(const r of due)this.notifyNative(r,null,now);
+  if(!this.env.PUSH)return;
+  // Only assigned participants, per-room delivery and bounded retry while useful.
+  let count=0;
+  for(const r of due)for(const p of r.people){
+   if(count>=12)return;
+   if(r.ended||r.calendarHidden||Date.now()>=Math.min(r.end,r.start+grace))continue;
+   if(!eligibleNotice(r,p,uid=>this.lookup(uid))||[...this.sql.exec('SELECT 1 FROM webNoticeDone WHERE room=? AND uid=?',r.id,p.uid)].length)continue;
+   count++;
+   try{
+    const result=await this.env.PUSH.notifyMeet(p.uid,p.role,r.id,r.start,r.end,r.title);
+    if(result?.done)this.sql.exec('INSERT OR IGNORE INTO webNoticeDone VALUES (?,?,?)',r.id,p.uid,r.start+86400000)
+   }catch{console.warn('MEET_PUSH_RETRY')}
+  }
+ }
  lookup(uid){
   const row=[...this.sql.exec('SELECT profile FROM members WHERE uid=?',uid)][0];
   return row?JSON.parse(row.profile):null
@@ -98,14 +160,16 @@ export class Academy{
  }
  callStream(req){
   const token=req.headers.get('Authorization')?.slice(7)||'';
-  const row=[...this.sql.exec('SELECT uid,expires FROM callKeys WHERE token=? AND expires>?',token,Date.now())][0];
-  if(!row||this.lookup(row.uid)?.role!=='student')return new Response(null,{status:403});
+  const notice=[...this.sql.exec('SELECT uid,role,expires FROM noticeKeys WHERE token=? AND expires>?',token,Date.now())][0];
+  const row=notice||[...this.sql.exec('SELECT uid,expires FROM callKeys WHERE token=? AND expires>?',token,Date.now())][0];
+  if(!row||this.lookup(row.uid)?.role!==(notice?.role||'student'))return new Response(null,{status:403});
   const [client,ws]=Object.values(new WebSocketPair());ws.accept();
   const old=this.listeners.get(token);if(old)old.ws.close(1000,'replaced');
   const remove=()=>{if(this.listeners.get(token)?.ws===ws)this.listeners.delete(token)};
   ws.addEventListener('close',remove);ws.addEventListener('error',remove);
   ws.addEventListener('message',()=>ws.close(1008,'receive only'));
-  this.listeners.set(token,{...row,ws});
+  this.listeners.set(token,{...row,role:notice?.role||'student',notice:!!notice,ws,sent:new Set()});
+  if(notice)for(const r of dueRooms(this.hub.rooms.values(),Date.now()))this.notifyNative(r,token);
   for(const r of this.hub.rooms.values())if(this.hub.peers(r).some(p=>p.live&&p.role==='teacher'))this.ring(r,token);
   return new Response(null,{status:101,webSocket:client})
  }
@@ -113,14 +177,19 @@ export class Academy{
   if(!r?.started||r.ended||Date.now()>=Math.min(r.end,r.started+45000))return;
   for(const [key,s] of this.listeners){
    if(only&&key!==only)continue;
+   if(s.role&&s.role!=='student')continue;
    if(s.expires<=Date.now()||!r.people.some(p=>p.uid===s.uid&&p.role==='student')||r.blocked.includes(s.uid)||this.hub.peers(r).some(p=>p.uid===s.uid))continue;
    try{s.ws.send(JSON.stringify({id:r.id,seconds:Math.ceil((Math.min(r.end,r.started+45000)-Date.now())/1000)}))}catch{}
   }
  }
  saveMember(u){
+  if(this.lookup(u.uid)?.role!==u.role){
+   this.sql.exec('DELETE FROM noticeKeys WHERE uid=?',u.uid);
+   for(const s of this.listeners.values())if(s.uid===u.uid&&s.notice)try{s.ws.close(1008,'role changed')}catch{}
+  }
   if(u.role!=='student'){
    this.sql.exec('DELETE FROM callKeys WHERE uid=?',u.uid);
-   for(const s of this.listeners.values())if(s.uid===u.uid)try{s.ws.close(1008,'disabled')}catch{}
+   for(const s of this.listeners.values())if(s.uid===u.uid&&!s.notice)try{s.ws.close(1008,'disabled')}catch{}
   }
   this.sql.exec('INSERT OR REPLACE INTO members VALUES (?,?)',u.uid,JSON.stringify(u));
   for(const [key,t] of this.tickets)if(t.user.uid===u.uid)this.tickets.delete(key);
@@ -160,7 +229,7 @@ export class Academy{
    const old=this.lookup(m.uid);if(!old)return bad();
    this.saveMember(member(old,m.role));this.mirror();return ok(true)
   }
-  if(m.action==='pull')return ok([...this.sql.exec('SELECT id,payload FROM transfers ORDER BY rowid LIMIT 40')].map(r=>({id:r.id,...JSON.parse(r.payload)})));
+  if(m.action==='pull')return ok([...this.sql.exec("SELECT id,payload FROM transfers WHERE id NOT LIKE 'remind-%' ORDER BY rowid LIMIT 40")].map(r=>({id:r.id,...JSON.parse(r.payload)})));
   if(m.action==='ack'){
    for(const id of m.ids)this.sql.exec('DELETE FROM transfers WHERE id=?',id);
    return ok(true)
@@ -178,6 +247,9 @@ export class Academy{
  }
  async fetch(req){
   if(req.method==='POST'){
+   if(new URL(req.url).pathname==='/notice-tick'){
+    this.hub.tick();await this.deliverNotices();await this.planAlarm(false);return Response.json({ok:true})
+   }
    const data=await req.json();
    if(new URL(req.url).pathname==='/manage')return this.manage(data);
    const old=this.lookup(data.uid);
@@ -202,7 +274,8 @@ export class Academy{
   const [browser,ws]=Object.values(new WebSocketPair());ws.accept();
   const send=data=>{
    if(t.user.role==='admin'||t.user.role==='teacher'&&data.type==='scheduled'){
-    if(data.type==='scheduled')for(const r of data.rows)this.enqueue('remind-'+r.id,{kind:'remind',r:summary(r)});
+    // Direct reminders are derived from persisted rooms; no administration transfer.
+    if(data.type==='scheduled')this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}));
     if(data.type==='cancelReminders'){
      this.sql.exec('DELETE FROM transfers WHERE id=?','remind-'+data.id);
      this.enqueue('cancel-'+data.id,{kind:'cancel',r:{id:data.id,people:data.people}})
@@ -241,6 +314,11 @@ export class Academy{
       return u
      })
     }
+    if(msg.op==='enableNotices'){
+     if(Date.now()<callAfter)return;
+     callAfter=Date.now()+3000;
+     return send({type:'noticeToken',token:this.issueNotices(c,msg.device)||''})
+    }
     if(msg.op==='enableCalls'){
      if(Date.now()<callAfter)return;
      callAfter=Date.now()+3000;
@@ -250,7 +328,7 @@ export class Academy{
     this.hub.act(c,msg);
     if(starting&&c.live)try{this.ring(this.hub.rooms.get(c.room))}catch{}
     if(msg.op==='end')for(const s of this.listeners.values())if(this.hub.rooms.get(msg.id)?.people.some(p=>p.uid===s.uid))try{s.ws.send(JSON.stringify({id:msg.id,seconds:0}))}catch{}
-    if(msg.op==='schedule')this.ctx.waitUntil(this.ctx.storage.setAlarm(Date.now()+86400000))
+    if(['schedule','end','calendarDelete'].includes(msg.op))this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}))
    }catch(err){send({type:'error',message:/[ء-ي]/.test(err.message)?err.message:'طلب غير صالح'})}
   });
   return new Response(null,{status:101,webSocket:browser,headers:{'Sec-WebSocket-Protocol':key}})

@@ -1,0 +1,50 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {Academy} from '../meet-worker/worker.mjs';
+import worker from '../meet-worker/worker.mjs';
+import {dueRooms,nextAlarm,lead} from '../meet-worker/notices.mjs';
+import {randomUUID} from 'node:crypto';
+function fixture(){
+ const db=new DatabaseSync(':memory:'),sent=[],native=[],alarms=[];
+ let result={done:true};
+ const storage={sql:{exec:(q,...a)=>db.prepare(q).all(...a)},getAlarm:async()=>null,setAlarm:async at=>alarms.push(at)};
+ const a=new Academy({storage,waitUntil(){}},{PUSH:{notifyMeet:async(...data)=>{sent.push(data);return result}}});
+ const t={uid:'t',name:'T',role:'teacher'},s={uid:'s',name:'S',role:'student'},other={uid:'other',name:'O',role:'student'};
+ for(const p of [t,s,other])a.saveMember(p);
+ function schedule(start){const c=a.hub.connect({uid:'admin',name:'A',role:'admin'},()=>{});a.hub.act(c,{op:'schedule',title:'math',minutes:30,starts:[start],people:[t,s]});return [...a.hub.rooms.values()].find(r=>r.start===start)}
+ function listen(p){const key=a.issueNotices(p,randomUUID());a.listeners.set(key,{uid:p.uid,role:p.role,notice:true,sent:new Set(),expires:Date.now()+3600000,ws:{send:x=>native.push([p.uid,JSON.parse(x)]),close(){}}});return key}
+ return {a,t,s,other,sent,native,alarms,schedule,listen,storage,setResult:r=>result=r};
+}
+test('only assigned active teacher and student receive due server notifications without an admin session',async()=>{
+ const f=fixture(),now=Date.now(),r=f.schedule(now+360000);
+ f.listen(f.t);f.listen(f.s);f.listen(f.other);
+ for(const c of [...f.a.hub.clients])f.a.hub.disconnect(c);
+ assert.equal(f.a.hub.clients.size,0);
+ await f.a.deliverNotices(now);
+ assert.deepEqual(f.sent.map(x=>x[0]),['t','s']);
+ assert.deepEqual(f.native.map(x=>x[0]),['t','s']);
+ assert.ok(f.native.every(x=>x[1].id===r.id&&x[1].kind==='reminder'));
+ await f.a.deliverNotices(now+1000);assert.equal(f.sent.length,2);assert.equal(f.native.length,2);
+ // A reconnect after the reminder is due receives the same key; device dedupes it.
+ const key=f.listen(f.s);f.a.notifyNative(r,key,now+2000);assert.equal(f.native.length,3);
+});
+test('future alarms, no early spam, cancellation, suspended accounts, and bounded retry',async()=>{
+ const f=fixture(),now=Date.now(),r=f.schedule(now+lead+60000);
+ assert.equal(dueRooms([r],now).length,0);assert.equal(nextAlarm([r],now),r.start-lead);
+ f.listen(f.t);f.listen(f.s);await f.a.deliverNotices(now);assert.equal(f.sent.length,0);
+ const later=r.start-lead+1000;f.a.saveMember({...f.s,role:'blocked'});f.setResult({done:false});
+ await f.a.deliverNotices(later);assert.deepEqual(f.sent.map(x=>x[0]),['t']);
+ f.setResult({done:true});await f.a.deliverNotices(later+1000);assert.equal(f.sent.length,2);await f.a.deliverNotices(later+2000);assert.equal(f.sent.length,2);
+ r.ended=later;r.calendarHidden=true;await f.a.deliverNotices(later+3000);assert.equal(f.sent.length,2);
+});
+test('notification keys are role checked, device renewal revokes old token, cron runs off private binding',async()=>{
+ const f=fixture(),device=randomUUID(),a=f.a;
+ assert.equal(a.issueNotices({uid:'t',role:'student'},device),undefined);
+ const old=a.issueNotices(f.t,device),next=a.issueNotices(f.t,device);
+ assert.notEqual(old,next);assert.equal((await a.callStream(new Request('https://internal/calls',{headers:{Authorization:'Bearer '+old}}))).status,403);
+ f.a.saveMember({...f.t,role:'blocked'});assert.equal((await a.callStream(new Request('https://internal/calls',{headers:{Authorization:'Bearer '+next}}))).status,403);
+ let request;await worker.scheduled({}, {MEET:{idFromName:x=>x,get:()=>({fetch:(url,o)=>{request=[url,o];return Promise.resolve(new Response())}})}},{waitUntil:p=>p});
+ assert.deepEqual(request,['https://internal/notice-tick',{method:'POST'}]);
+ const denied=await worker.fetch(new Request('https://example.com/notice-tick',{method:'POST',headers:{Origin:'https://site.com'}}),{SITE_ORIGIN:'https://site.com',MEET:{idFromName:x=>x,get:()=>({})}});assert.equal(denied.status,404);
+});

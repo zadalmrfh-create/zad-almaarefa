@@ -81,6 +81,6 @@ if(googleButton){
   if(working)return;
   if(['call','wait','preview'].some(id=>!$(id).hidden))return alert('غادر الحصة أولًا، ثم بدّل الحساب.');
   if(!confirm('تسجيل الخروج من حساب زاد المعرفة الحالي على هذا المتصفح؟'))return;
-  busy(true);try{await signOut(auth);location.reload()}catch{alert('تعذّر تسجيل الخروج. أعد المحاولة.');busy(false)}
+  busy(true);try{await window.zadPushBeforeLogout?.();await signOut(auth);location.reload()}catch{alert('تعذّر تسجيل الخروج. أعد المحاولة.');busy(false)}
  }
 }

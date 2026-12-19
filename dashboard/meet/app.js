@@ -1,5 +1,5 @@
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=33';
-import {openSocket,directory,admin,approved,approve} from './platform.js?v=32';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=34';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=33';
 import {media} from './media.js?v=33';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
@@ -97,7 +97,7 @@ const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
 try{
- historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-29','android-0.29','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
+ historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-29','android-0.29','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
  persistErrors();
  opt.checked=localStorage.getItem(shareKey)==='yes'
 }catch{}
@@ -122,7 +122,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
- const client=window.Zad?'android-0.33':'web-33';
+ const client=window.Zad?'android-0.33':'web-34';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
  historyRows=historyRows.filter(x=>x.time>Date.now()-604800000).slice(0,30);
@@ -845,7 +845,7 @@ function received({data}){
  if(m.type==='history'){
   if(m.id===reportId)for(const x of m.chat)$('report').append(el('div',when(x.at)+' • '+x.name+' — '+x.body));
  }else if(m.type==='cancelReminders'){
-  note('تم إلغاء الموعد. افتح لوحة الإدارة لتحديث تذكيرات المنصة.')
+  note('تم إلغاء الموعد وإيقاف تذكيراته الجديدة.')
  }else if(m.type==='list'){
   if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts)note('');attempts=0;groups=m.groups||[];rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
   $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('instant',role==='admin');show('members',role==='admin');show('adminDiagnostics',role==='admin');if(role!=='admin')$('adminFeed').replaceChildren();flushErrors();render();handleFallback();
@@ -857,7 +857,7 @@ function received({data}){
  }else if(m.type==='scheduled'){
   $('groupSchedule').hidden=true;past=false;selectedGroup=m.rows[0]?.groupId||'';
   $('save').disabled=false;show('schedule',false);note('تم حفظ المواعيد');
-  if(m.instant&&m.rows.length===1){note('');join(m.rows[0])}else note('تم حفظ المواعيد. افتح لوحة الإدارة لاستلام تذكيرات المنصة.')
+  if(m.instant&&m.rows.length===1){note('');join(m.rows[0])}else note('تم حفظ المواعيد. يرسل السيرفر التذكيرات تلقائيًا للمشاركين الذين فعّلوا الإشعارات.')
  }else if(m.type==='waiting')view('wait');
  else if(m.type==='room')room(m);
  else if(m.type==='signal'&&m.id===active)av.signal(m);
