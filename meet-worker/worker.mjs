@@ -74,16 +74,27 @@ export class Academy{
  members(){return [...this.sql.exec('SELECT profile FROM members')].map(r=>JSON.parse(r.profile))}
  manage(m){
   const ok=Response.json.bind(Response),bad=()=>new Response(null,{status:400});
-  if(m.action==='list')return ok(this.members());
+  if(m.action==='list')return ok(m.platformSync?{members:this.members()}:this.members());
   if(m.action==='import'){
    if(!Array.isArray(m.users)||m.users.length>1500)return bad();
    const items=m.users.map(u=>member(u,u.role));let count=0;
    for(const u of items){
     const old=this.lookup(u.uid);
+    if(m.platformSync===true){
+     if(old?.role==='blocked'&&!old.platformPaused)continue;
+     if(u.role==='blocked'){
+      if(!old||!['teacher','student'].includes(old.role))continue;
+      this.saveMember({...old,role:'blocked',platformPaused:true});
+     }else if(['student','teacher'].includes(u.role)){
+      if(old?.role===u.role&&old.name===u.name&&old.email===u.email)continue;
+      this.saveMember(u)
+     }else continue;
+     count++;continue;
+    }
     if(['student','teacher'].includes(u.role)&&(!old||old.role==='pending')){this.saveMember(u);count++}
    }
    if(count)this.mirror();
-   return ok({count})
+   return ok({count,synced:m.platformSync===true})
   }
   if(m.action==='role'){
    const old=this.lookup(m.uid);if(!old)return bad();

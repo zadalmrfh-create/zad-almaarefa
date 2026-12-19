@@ -2087,7 +2087,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
   });
 }
 
-async function loadUsers() {
+async function loadUsers(meetAttempt=0) {
   if (!tbody) return;
   if (usersLoadInProgress) return;
   usersLoadInProgress = true;
@@ -2132,17 +2132,11 @@ async function loadUsers() {
       let sync=$('meetImport');
       if(!sync){
         sync=document.createElement('button');sync.id='meetImport';sync.type='button';sync.className='btn';
-        sync.textContent='نسخ الحسابات النشطة إلى زاد ميت';refreshUsersButton?.after(sync);
+        sync.textContent='مزامنة زاد ميت';refreshUsersButton?.after(sync);
       }
-      sync.onclick=async()=>{
-        if(!confirm('إضافة الطلاب والمعلمين النشطين إلى زاد ميت؟ لن يتغير أي حساب مفعّل أو موقوف هناك.'))return;
-        sync.disabled=true;
-        try{
-          const {admin}=await import('../meet/platform.js?v=meet11');
-          const users=snap.docs.map(d=>{const p=d.data();return {uid:d.id,role:p.role,name:String(p.fullName||p.name||p.displayName||'مشارك').slice(0,90),email:p.email||'',status:p.status}}).filter(u=>u.status==='active'&&['student','teacher'].includes(u.role));
-          const {count}=await admin('import',{users});alert('تمت إضافة '+count+' حساب إلى زاد ميت');
-        }catch{alert('تعذر نقل الحسابات. راجع صلاحية الإدارة وأعد المحاولة.')}finally{sync.disabled=false}
-      };
+      import('./meet-members.mjs?v=1').then(({schedule})=>{
+        schedule(snap,sync,n=>{clearAdminReadCache();loadUsers(n)},meetAttempt);
+      }).catch(()=>{sync.textContent='تعذر تحميل مزامنة ميت • أعد فتح الصفحة'});
     }
 
 
