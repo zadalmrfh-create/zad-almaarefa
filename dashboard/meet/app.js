@@ -1,4 +1,4 @@
-import {openSocket,directory,admin,approved,approve} from './platform.js?v=meet11';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=quiz16';
 import {weeks,local,overlap} from './time.mjs';
 import {media} from './media.js?v=diag14';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
@@ -83,7 +83,7 @@ const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
 try{
- historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-14','android-0.14'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
+ historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-14','web-16','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
  persistErrors();
  opt.checked=localStorage.getItem(shareKey)==='yes'
 }catch{}
@@ -108,7 +108,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
- const client=window.Zad?'android-0.14':'web-14';
+ const client=window.Zad?'android-0.16':'web-16';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
  historyRows=historyRows.filter(x=>x.time>Date.now()-604800000).slice(0,30);
@@ -139,6 +139,7 @@ try{
 }catch{}
 const av=media($,send,note,fault);
 function exit(why){
+ currentQuiz=null;$('quizForm').reset();show('quizForm',false);
  resumeRoom=null;joining=false;
  const id=active;active='';closeTime=0;self=null;recording=false;av.close();view('lobby');note(why);
  $('messages').replaceChildren();$('people').replaceChildren();$('text').value='';$('enter').disabled=false;
@@ -203,6 +204,53 @@ document.body.classList.toggle('night',localStorage.zadMeetTheme==='night');
 $('home').onclick=e=>{if(active){e.preventDefault();note('غادر الحصة قبل الرجوع للوحة')}};
 $('next').onclick=()=>{past=false;render()};$('past').onclick=()=>{past=true;render()};
 function message(m){const node=el('div');node.append(el('b',m.name+' • '),document.createTextNode(m.body));$('messages').append(node);$('messages').scrollTop=$('messages').scrollHeight}
+let currentQuiz=null;
+const answers=[];
+for(let i=0;i<4;i++){
+ const line=el('label'),radio=el('input'),input=el('input');
+ radio.type='radio';radio.name='right';radio.checked=i===0;radio.style.width='auto';radio.setAttribute('aria-label','الإجابة الصحيحة '+(i+1));
+ input.placeholder='اختيار '+(i+1)+(i>1?' (اختياري)':'');input.maxLength=100;input.required=i<2;input.style.width='80%';
+ line.append(radio,input);$('quizChoices').append(line);answers.push({radio,input})
+}
+$('composeQuiz').onclick=()=>{$('quizForm').hidden=!$('quizForm').hidden};
+$('quizForm').onsubmit=e=>{
+ e.preventDefault();
+ const rows=answers.filter(x=>x.input.value.trim()),choices=rows.map(x=>x.input.value.trim()),correct=rows.findIndex(x=>x.radio.checked);
+ if(!$('quizText').value.trim()||choices.length<2||correct<0||new Set(choices).size!==choices.length)return note('اكتب السؤال واختيارين مختلفين على الأقل وحدد الإجابة الصحيحة بالدائرة.');
+ send('quizStart',{text:$('quizText').value.trim(),choices,correct,seconds:Number($('quizTime').value)})
+};
+function quizTick(){
+ const q=currentQuiz;
+ $('quizClock').textContent=q&&!q.closed?'المتبقي '+Math.max(0,Math.ceil((q.until-now())/1000))+' ث':''
+}
+function drawQuiz(m){
+ const q=m.quiz,host=role!=='student',body=$('quizBody');
+ const hands=m.members.filter(x=>x.hand).sort((a,b)=>a.handAt-b.handAt);
+ $('handsLive').textContent=hands.length?'✋ بالترتيب • '+hands.map(x=>x.name).join('، '):'';
+ $('hand').setAttribute('aria-pressed',String(!!self.hand));
+ show('liveQuiz',host||!!q);show('composeQuiz',host&&(!q||q.closed));
+ if(!host||q&&!q.closed)show('quizForm',false);
+ if(q&&currentQuiz?.id!==q.id)$('quizForm').reset();
+ currentQuiz=q;body.replaceChildren();quizTick();if(!q)return;
+ body.append(el('h3',q.text));
+ q.choices.forEach((choice,i)=>{
+  const b=button((q.closed&&q.correct===i?'✓ ':'')+choice+(q.mine===i?' • اختيارك':''),()=>{
+   if(now()>=q.until)return;
+   for(const x of body.querySelectorAll('button'))x.disabled=true;
+   send('quizAnswer',{question:q.id,choice:i})
+  });
+  b.style.cssText='display:block;width:100%;margin:5px 0;white-space:normal;overflow-wrap:anywhere;text-align:start';
+  b.disabled=host||q.closed||q.mine!=null;
+  if(q.closed&&q.correct===i)b.style.background='#b3f2d2',b.style.color='#12312b',b.style.opacity='1';
+  body.append(b)
+ });
+ if(host){
+  body.append(el('p','عدد الإجابات • '+q.count));
+  for(const a of q.answers)body.append(el('div',a.name+' — '+q.choices[a.choice]+(a.choice===q.correct?' ✓':' ✗')));
+  if(!q.closed)body.append(button('إنهاء السؤال وإظهار النتيجة',()=>send('quizEnd',{question:q.id})))
+ }else body.append(el('p',q.closed?(q.mine==null?'انتهى الوقت بدون إجابة':q.mine===q.correct?'إجابتك صحيحة ✓':'إجابة غير صحيحة'):(q.mine==null?'اختار إجابة واحدة':'تم تسجيل إجابتك')))
+}
+
 function room(m){
  retryCount=0;joining=false;
  if(m.id!==active)return;
@@ -218,6 +266,7 @@ function room(m){
  $('record').disabled=!mine&&(m.rec||legacy);
  $('record').textContent=mine?'إيقاف التسجيل':m.rec?'التسجيل على جهاز آخر':legacy?'مشارك بنسخة قديمة يحتاج لتحديثها أو السماح بالتسجيل':'بدء التسجيل';
  $('hand').textContent=self.hand?'إنزال اليد':'رفع اليد';
+ drawQuiz(m);
  const people=$('people');people.replaceChildren();
  for(const x of m.waiting){
   const row=el('div',x.name+' • في الانتظار ');
@@ -227,6 +276,7 @@ function room(m){
  for(const x of m.members){
   const row=el('div',x.name+' • '+names[x.role]+(x.hand?' ✋':''));
   if(role!=='student'&&x.role==='student'){
+   if(x.hand)row.append(button('إنزال اليد',()=>send('lowerHand',{target:x.uid})));
    row.append(el('br'));
    for(const [op,key,on,off] of [['mute','muted','كتم','السماح بالصوت'],['camera','videoOff','إيقاف الكاميرا','السماح بالكاميرا'],['share','share','السماح بالمشاركة','منع المشاركة']])row.append(button(x[key]?off:on,()=>send(op,{target:x.uid,on:!x[key]})));
    row.append(button('إخراج',()=>{if(confirm('منع عودته حتى رفع المنع؟'))send('kick',{target:x.uid})},'danger'))
@@ -336,6 +386,7 @@ $('schedule').onsubmit=e=>{
 };
 const reminded=new Set();
 function tick(){
+ quizTick();
  if(active&&closeTime){
   const t=Math.max(0,Math.ceil((closeTime-now())/1000));$('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
  }

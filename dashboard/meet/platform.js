@@ -1,5 +1,5 @@
 import {auth} from './identity.js';
-import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
+import {GoogleAuthProvider,signInWithPopup,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import {endpoint} from './config.js';
 export async function openSocket(progress=()=>{}){
  if(!endpoint||!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(endpoint))throw Error('خادم زاد ميت غير مفعّل بعد. لم يتم إرسال أي بيانات.');
@@ -53,3 +53,13 @@ export async function admin(action,args={}){
 }
 export const approved=(r,p)=>admin('approved',{id:r.id,uid:p.uid});
 export const approve=(r,p,price)=>admin('approve',{id:r.id,uid:p.uid,price});
+
+const googleButton=document.getElementById('siteGoogle');
+if(googleButton){
+ onAuthStateChanged(auth,u=>googleButton.hidden=!!u);
+ googleButton.onclick=async()=>{
+  googleButton.disabled=true;
+  try{await signInWithPopup(auth,new GoogleAuthProvider());location.reload()}
+  catch{googleButton.disabled=false;googleButton.textContent='إعادة محاولة الدخول باستخدام Google'}
+ }
+}

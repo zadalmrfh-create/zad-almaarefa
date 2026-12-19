@@ -14,6 +14,33 @@ function feasible(all){
   active.add(r)
  }
 }
+function quizView(r,c){
+ const q=r.quiz;if(!q)return null;
+ const host=c.role!=='student',mine=q.answers.find(a=>a.uid===c.uid);
+ return {id:q.id,text:q.text,choices:q.choices,until:q.until,closed:q.closed,
+  mine:mine?.choice,count:q.answers.length,
+  ...(host||q.closed?{correct:q.correct}:{}),
+  ...(host?{answers:q.answers.map(a=>({name:r.people.find(p=>p.uid===a.uid)?.name||'طالب',choice:a.choice}))}:{})}
+}
+function quizAction(r,c,m,now){
+ const host=c.role!=='student',q=r.quiz;
+ if(m.op==='quizStart'){
+  check(host&&(!q||q.closed),'أنهِ السؤال السابق أولًا');
+  check(Array.isArray(m.choices)&&m.choices.length>=2&&m.choices.length<=4);
+  const choices=m.choices.map(x=>line(x,100));
+  check(new Set(choices).size===choices.length,'الاختيارات لازم تكون مختلفة');
+  check(Number.isInteger(m.correct)&&m.correct>=0&&m.correct<choices.length);
+  check([15,30,60,120,300].includes(m.seconds));
+  r.quiz={id:crypto.randomUUID(),text:line(m.text,300),choices,correct:m.correct,answers:[],closed:false,until:Math.min(r.end,now+1000*m.seconds)};
+  return
+ }
+ check(q&&!q.closed&&q.id===m.question&&now<q.until,'انتهى السؤال');
+ if(m.op==='quizEnd'){check(host);q.closed=true;return}
+ check(!host&&Number.isInteger(m.choice)&&m.choice>=0&&m.choice<q.choices.length);
+ check(!q.answers.some(a=>a.uid===c.uid),'تم تسجيل إجابتك بالفعل');
+ q.answers.push({uid:c.uid,choice:m.choice})
+}
+
 export class Hub{
  constructor(rows=[],save=()=>{},clock=Date.now){
   this.clock=clock;this.save=save;this.clients=new Set();this.rooms=new Map();
@@ -40,8 +67,8 @@ export class Hub{
  lists(){for(const c of this.clients)this.list(c)}
  broadcast(r){
   const clients=this.peers(r),live=clients.filter(x=>x.live);
-  const info=x=>({uid:x.uid,name:x.name,role:x.role,hand:x.hand,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
-  for(const x of clients)x.send(x.live?{type:'room',id:r.id,end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.uid||'',chat:r.chat}:{type:'waiting',id:r.id});
+  const info=x=>({uid:x.uid,name:x.name,role:x.role,hand:x.hand,handAt:x.handAt||0,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
+  for(const x of clients)x.send(x.live?{type:'room',id:r.id,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.uid||'',chat:r.chat}:{type:'waiting',id:r.id});
  }
  stopRec(r){for(const c of this.peers(r))c.recording=false}
  admit(c,r){
@@ -68,6 +95,7 @@ export class Hub{
  tick(){
   const now=this.clock();
   for(const r of this.rooms.values()){
+   if(!r.ended&&r.quiz&&!r.quiz.closed&&now>=r.quiz.until){r.quiz.closed=true;this.persist(r);this.broadcast(r)}
    if(!r.ended&&now>=r.end)this.finish(r,'انتهى الموعد');
    if(r.ended&&now-r.ended>retention){this.rooms.delete(r.id);this.save(null,r.id);this.lists()}
    else if(!r.ended&&now-r.lastSeen>=60000&&this.peers(r).length)this.persist(r)
@@ -124,6 +152,9 @@ export class Hub{
   if(op==='leave'){this.remove(c,r,'غادرت الحصة');this.persist(r);this.broadcast(r);return this.lists()}
   check(c.live);
   const host=c.role!=='student',target=this.peers(r).find(x=>x.uid===m.target);
+  if(['quizStart','quizAnswer','quizEnd'].includes(op)){
+   quizAction(r,c,m,now);this.persist(r);this.broadcast(r);return
+  }
   if(op==='signal'){
    check(target?.live&&target!==c&&JSON.stringify(m.data).length<62000);
    const d=m.data;
@@ -135,7 +166,7 @@ export class Hub{
    check(r.chat.length<300,'تم بلوغ حد الرسائل');const body=line(m.text,500);
    r.chat.push({name:c.name,body,at:now});this.persist(r);
    for(const x of this.peers(r))if(x.live)x.send({type:'message',message:r.chat.at(-1)});return
-  }else if(op==='hand'){c.hand=!!m.on}
+  }else if(op==='hand'){if(m.on&&!c.hand)c.handAt=now;c.hand=!!m.on}
   else if(op==='consent'){c.consent=m.on===true;if(!c.consent)this.stopRec(r)}
   else if(op==='record'){
    check(host);
@@ -147,6 +178,7 @@ export class Hub{
    check(host&&target?.role==='student');
    if(op==='admit'){check(!target.live);this.admit(target,r)}
    else if(op==='kick'){r.blocked.push(target.uid);this.remove(target,r,'تم إخراجك من الحصة');this.persist(r)}
+   else if(op==='lowerHand')target.hand=false;
    else if(op==='mute')target.muted=!!m.on;
    else if(op==='camera')target.videoOff=!!m.on;
    else if(op==='share')target.share=!!m.on;
@@ -156,3 +188,4 @@ export class Hub{
  }
  clientsHasUid(uid){return [...this.clients].some(c=>c.room&&c.uid===uid)}
 }
+
