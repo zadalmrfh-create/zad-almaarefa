@@ -78,7 +78,7 @@ export class Hub{
  lists(){for(const c of this.clients)this.list(c)}
  broadcast(r){
   const clients=this.peers(r),live=clients.filter(x=>x.live);
-  const info=x=>({uid:x.uid,name:x.name,role:x.role,hand:x.hand,handAt:x.handAt||0,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
+  const info=x=>({permissions:permissions(r,x),uid:x.uid,name:x.name,role:x.role,hand:x.hand,handAt:x.handAt||0,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
   for(const x of clients)x.send(x.live?{type:'room',id:r.id,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.uid||'',chat:[...r.chat,{name:'الواجبات • خاص',body:instructions(x)}]}:{type:'waiting',id:r.id});
  }
  stopRec(r){for(const c of this.peers(r))c.recording=false}
@@ -92,7 +92,7 @@ export class Hub{
  persist(r){r.lastSeen=this.clock();this.save(r)}
  remove(c,r,why){
   if(c.live)c.log.out=Math.min(this.clock(),r.end);
-  c.room=null;c.live=false;c.recording=false;c.send({type:'left',id:r.id,why});
+  c.upload=null;c.room=null;c.live=false;c.recording=false;c.send({type:'left',id:r.id,why});
  }
  disconnect(c){
   this.clients.delete(c);const r=this.rooms.get(c.room);
@@ -189,7 +189,47 @@ export class Hub{
    return target.send({type:'signal',from:c.uid,id:r.id,data:d})
   }
   if(op==='end'){check(host);return this.finish(r,'انتهت الحصة')}
+  if(op==='permit'){
+   check(host&&target?.live&&target.role==='student'&&['chat','dm','files','peers'].includes(m.key)&&typeof m.on==='boolean');
+   const rights=r.rights??=[];
+   let entry=rights.find(x=>x.uid===target.uid);
+   if(!entry){entry={uid:target.uid};rights.push(entry)}
+   entry[m.key]=m.on;this.persist(r);this.broadcast(r);return
+  }
+  if(op==='dm'||op==='file'){
+   const group=op==='file'&&m.target==='';
+   check(group||target?.live&&target!==c,'المستلم غير متصل');
+   const own=permissions(r,c);
+   check(host||own[op==='dm'?'dm':'files'],'الإرسال غير مسموح');
+   if(!group){
+    check(host||own.dm,'الخاص مغلق');
+    if(!host&&target.role==='student')check(own.peers&&permissions(r,target).peers&&permissions(r,target).dm,'مراسلة الزملاء غير متاحة')
+   }else check(host||own.chat,'المحادثة العامة مغلقة');
+   if(op==='dm'){
+    const body=line(m.text,500);
+    target.send({type:'direct',id:r.id,name:c.name,body});
+    c.send({type:'direct',id:r.id,name:'إلى '+target.name,body});return
+   }
+   const {part,count,key,data,kind}=m;
+   check(typeof data==='string'&&data.length>0&&data.length<=49152&&data.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(data));
+   check(Number.isInteger(part)&&Number.isInteger(count)&&count>0&&count<=86&&part>=0&&part<count&&(part<85||data.length<=16384)&&valid(key));
+   if(!part){
+    check(['pdf','png','jpg'].includes(kind)&&data.startsWith({pdf:'JVBERi',png:'iVBORw0KGgo',jpg:'/9j/'}[kind]),'اختر PDF أو صورة PNG أو JPG');
+    check(!c.nextUpload||now>=c.nextUpload,'انتظر قليلًا قبل إرسال ملف آخر');
+    c.nextUpload=now+2000;
+    c.upload={key,count,kind,next:0,at:now,room:r.id,to:m.target,users:group?this.peers(r).filter(x=>x.live&&x!==c):[target]}
+   }
+   const u=c.upload;
+   check(u&&u.room===r.id&&u.key===key&&u.count===count&&u.next===part&&u.to===m.target&&u.kind===kind&&now-u.at<90000);
+   const recipients=u.users.filter(x=>x.live&&x.room===r.id&&this.clients.has(x));
+   check(recipients.length,'لا يوجد مستلم متصل');
+   u.next++;
+   for(const x of recipients)x.send({type:'attachment',id:r.id,from:c.uid,name:c.name,group,key,part,count,data,kind});
+   if(u.next===count){c.upload=null;c.send({type:'fileSent',id:r.id,key})}
+   return
+  }
   if(op==='chat'){
+   check(host||permissions(r,c).chat,'المحادثة العامة مغلقة');
    check(r.chat.length<300,'تم بلوغ حد الرسائل');const body=line(m.text,500);
    r.chat.push({name:c.name,body,at:now});this.persist(r);
    for(const x of this.peers(r))if(x.live)x.send({type:'message',message:r.chat.at(-1)});return
@@ -300,4 +340,9 @@ function privateTasks(r,c){
    say(p.number+' • '+p.name+' • '+(!a?'لم يسلّم':a.text+' • '+(a.score==null?'بانتظار التصحيح':a.score+'/100 '+a.feedback)))
   }
  }
+}
+
+function permissions(r,c){
+ const p=r.rights?.find(x=>x.uid===c.uid);
+ return {chat:p?.chat??true,dm:p?.dm??true,files:p?.files??false,peers:p?.peers??false}
 }

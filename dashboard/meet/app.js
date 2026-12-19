@@ -93,7 +93,7 @@ const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
 try{
- historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
+ historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
  persistErrors();
  opt.checked=localStorage.getItem(shareKey)==='yes'
 }catch{}
@@ -118,7 +118,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
- const client=window.Zad?'android-0.21':'web-21';
+ const client=window.Zad?'android-0.22':'web-22';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
  historyRows=historyRows.filter(x=>x.time>Date.now()-604800000).slice(0,30);
@@ -149,6 +149,7 @@ try{
 }catch{}
 const av=media($,send,note,fault);
 function exit(why){
+ clearSharing();
  currentQuiz=null;$('quizForm').reset();show('quizForm',false);
  resumeRoom=null;joining=false;
  const id=active;active='';closeTime=0;self=null;recording=false;av.close();view('lobby');note(why);
@@ -213,6 +214,80 @@ $('theme').onclick=()=>{document.body.classList.toggle('night');localStorage.zad
 document.body.classList.toggle('night',localStorage.zadMeetTheme==='night');
 $('home').onclick=e=>{if(active){e.preventDefault();note('غادر الحصة قبل الرجوع للوحة')}};
 $('next').onclick=()=>{past=false;render()};$('past').onclick=()=>{past=true;render()};
+let transfer=null;
+const incoming=new Map(),savedLinks=[];
+function clearSharing(){
+ transfer=null;incoming.clear();for(const u of savedLinks)URL.revokeObjectURL(u);savedLinks.length=0;
+ $('inbox').replaceChildren();$('recipient').replaceChildren();$('privateText').value='';$('attachment').value='';$('sendFile').disabled=false;$('progressFile').textContent=''
+}
+function setupSharing(m){
+ const box=$('recipient'),old=box.options.length?box.value:'-',staff=self.role!=='student',p=self.permissions||{};
+ box.replaceChildren(new Option('اختر مستلمًا','-'));
+ if(staff||p.files&&p.chat)box.add(new Option('الجميع • ملف فقط',''));
+ for(const x of m.members)if(x.uid!==uid&&(staff||p.dm&&(x.role!=='student'||p.peers&&x.permissions?.peers&&x.permissions?.dm)))box.add(new Option(x.name+' • '+names[x.role],x.uid));
+ if([...box.options].some(x=>x.value===old)&&old!=='')box.value=old;
+ else if(old===''&&box.querySelector('option[value=""]'))box.value='';
+ $('fileControls').hidden=!(staff||p.files);$('privateForm').hidden=!(staff||p.dm);
+ $('text').placeholder=staff||p.chat?'اكتب للجميع':'المحادثة مغلقة • أوامر الواجبات فقط'
+}
+function inbox(title,body){
+ const row=el('div');row.style.cssText='padding:8px;overflow-wrap:anywhere;border-bottom:1px solid #81939755';
+ row.append(el('strong',title+' • '),body);$('inbox').prepend(row);
+ if($('inbox').children.length>100)$('inbox').lastChild.remove()
+}
+$('privateForm').onsubmit=e=>{
+ e.preventDefault();const target=$('recipient').value,text=$('privateText').value.trim();
+ if(!target||target==='-')return note('اختر شخصًا للرسالة الخاصة');
+ if(text&&send('dm',{target,text}))$('privateText').value=''
+};
+$('sendFile').onclick=async()=>{
+ const file=$('attachment').files[0],target=$('recipient').value;
+ if(target==='-')return note('اختر مستلم الملف');
+ if(!file||!file.size||file.size>3145728)return note('اختر ملفًا حتى ٣ ميجابايت');
+ const kind={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[file.type];
+ if(!kind)return note('اختر PDF أو PNG أو JPG');
+ if(!target&&!confirm('إرسال الملف لكل الحاضرين؟'))return;
+ const key=crypto.randomUUID(),count=Math.ceil(file.size/36864);
+ transfer=key;$('sendFile').disabled=true;
+ try{
+  for(let part=0;part<count;part++){
+   const bytes=new Uint8Array(await file.slice(part*36864,(part+1)*36864).arrayBuffer());
+   if(transfer!==key)return;
+   if(!send('file',{key,target,part,count,kind,data:btoa(String.fromCharCode(...bytes))}))throw Error();
+   $('progressFile').textContent='جارٍ الإرسال '+Math.floor(100*(part+1)/count)+'٪';
+   await new Promise(resolve=>setTimeout(resolve,140))
+  }
+  setTimeout(()=>{if(transfer===key)finishFile('لم يتأكد الإرسال')},12000)
+ }catch{if(transfer===key)finishFile('تعذّر الإرسال')}
+};
+function finishFile(status){transfer=null;$('sendFile').disabled=false;$('progressFile').textContent=status}
+async function saveAttachment(blob,kind){
+ if(!Zad.save('start',kind))return note('تعذر بدء الحفظ');
+ try{
+  for(let n=0;n<blob.size;n+=32768){
+   const bytes=new Uint8Array(await blob.slice(n,n+32768).arrayBuffer());
+   if(!Zad.save('write',btoa(String.fromCharCode(...bytes))))throw Error()
+  }
+  if(!Zad.save('done',''))throw Error()
+ }catch{Zad.save('cancel','');note('تعذر حفظ الملف')}
+}
+function receiveShare(m){
+ if(m.id!==active||!self)return;
+ if(m.type==='direct'){inbox('خاص • '+m.name,document.createTextNode(m.body));return}
+ if(m.type==='fileSent'){if(transfer===m.key){finishFile('تم إرسال الملف');$('attachment').value=''}return}
+ if(!m.part)incoming.set(m.from,{key:m.key,parts:[]});
+ const item=incoming.get(m.from);if(!item||item.key!==m.key||item.parts.length!==m.part)return;
+ item.parts.push(Uint8Array.from(atob(m.data),x=>x.charCodeAt(0)));
+ if(item.parts.length!==m.count)return;
+ incoming.delete(m.from);
+ const blob=new Blob(item.parts,{type:{jpg:'image/jpeg',png:'image/png',pdf:'application/pdf'}[m.kind]});
+ const a=el('a','حفظ '+m.kind.toUpperCase()+' • '+Math.ceil(blob.size/1024)+' KB','link');
+ a.href=URL.createObjectURL(blob);savedLinks.push(a.href);a.download='Zad-'+Date.now()+'.'+m.kind;
+ if(window.Zad)a.onclick=e=>{e.preventDefault();saveAttachment(blob,m.kind)};
+ inbox((m.group?'للجميع':'خاص')+' • '+m.name,a);
+ if(savedLinks.length>20){const old=savedLinks.shift();URL.revokeObjectURL(old);for(const link of $('inbox').querySelectorAll('a'))if(link.href===old)link.parentElement.remove()}
+}
+
 function message(m){const node=el('div');node.append(el('b',m.name+' • '),document.createTextNode(m.body));$('messages').append(node);$('messages').scrollTop=$('messages').scrollHeight}
 let currentQuiz=null;
 const answers=[];
@@ -264,7 +339,7 @@ function drawQuiz(m){
 function room(m){
  retryCount=0;joining=false;
  if(m.id!==active)return;
- view('call');self=m.members.find(x=>x.uid===uid);closeTime=m.end;
+ view('call');self=m.members.find(x=>x.uid===uid);closeTime=m.end;setupSharing(m);
  const mine=m.rec&&(m.recorder?m.recorder===uid:role==='teacher');
  if(!mine)av.record(false);
  av.sync(m.members,self);recording=mine;
@@ -286,6 +361,10 @@ function room(m){
  for(const x of m.members){
   const row=el('div',x.name+' • '+names[x.role]+(x.hand?' ✋':''));
   if(role!=='student'&&x.role==='student'){
+   for(const [key,label] of [['chat','العام'],['dm','الخاص'],['files','الملفات'],['peers','مراسلة الزملاء']]){
+    const on=!!x.permissions?.[key];
+    row.append(button((on?'منع ':'السماح • ')+label,()=>send('permit',{target:x.uid,key,on:!on})))
+   }
    if(x.hand)row.append(button('إنزال اليد',()=>send('lowerHand',{target:x.uid})));
    row.append(el('br'));
    for(const [op,key,on,off] of [['mute','muted','كتم','السماح بالصوت'],['camera','videoOff','إيقاف الكاميرا','السماح بالكاميرا'],['share','share','السماح بالمشاركة','منع المشاركة']])row.append(button(x[key]?off:on,()=>send(op,{target:x.uid,on:!x[key]})));
@@ -508,6 +587,8 @@ function tick(){
 }
 function received({data}){
  const m=JSON.parse(data);
+ if(['direct','attachment','fileSent'].includes(m.type))return receiveShare(m);
+ if(m.type==='error'&&transfer)finishFile('تعذّر الإرسال');
  if(m.type==='diagnosticsAck'){
   for(const x of historyRows)if(m.accepted.some(([t,c])=>t===x.time&&c===x.code))x.sent=true;
   persistErrors();return
@@ -537,7 +618,7 @@ let retryCount=0;
 let authenticated=false,stopped=false,connecting=false,retryTimer,attempts=0,resumeRoom=null,lastReply,joining=false;
 function lost(ws,code){
  if(ws!==socket||stopped)return;
- authenticated=false;socket=null;transmitting=false;if(code!==1008)fault("socket");clearInterval(timer);clearInterval(ping);
+ authenticated=false;socket=null;transmitting=false;clearSharing();if(code!==1008)fault("socket");clearInterval(timer);clearInterval(ping);
  try{ws.close()}catch{}
  if(!resumeRoom&&active&&(self||joining||!$('wait').hidden)){
   resumeRoom={id:active,uid,role};

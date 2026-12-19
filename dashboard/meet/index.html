@@ -77,7 +77,12 @@
 <section class="card" id="guestBoard" hidden><h3 id="guestTitle"></h3>
 <div class="tools"><label id="guestInk">القلم <input type="color" id="guestColor" value="#aa213b"><select id="guestWidth" aria-label="سمك القلم"><option value="3">رفيع</option><option value="6" selected>متوسط</option><option value="10">عريض</option></select></label><button id="fitGuest">احتواء</button><button id="saveGuest">حفظ الصفحة PNG</button></div>
 <div class="boardScroll"><canvas id="guestPaper" width="1600" height="1120"></canvas></div></section></div>
-<aside class="card"><h3>المشاركون</h3><div id="people"></div><h3>المحادثة الجماعية</h3><small>محفوظة للإدارة لمدة ٣٠ يوم</small><div id="messages" role="log"></div><form id="chat"><input id="text" aria-label="رسالة للجميع" required maxlength="500" placeholder="اكتب للجميع"><button class="primary">إرسال</button></form></aside></div></section>
+<aside class="card"><h3>المشاركون</h3><div id="people"></div><h3>المحادثة الجماعية</h3><small>محفوظة للإدارة لمدة ٣٠ يوم</small><div id="messages" role="log"></div><form id="chat"><input id="text" aria-label="رسالة للجميع" required maxlength="500" placeholder="اكتب للجميع"><button class="primary">إرسال</button></form>
+<section id="sharing"><h3>الخاص والملفات</h3><small>الرسائل الخاصة والملفات متاحة أثناء الحصة فقط. احفظ الملف قبل المغادرة.</small>
+<label>المستلم<select id="recipient"></select></label>
+<form id="privateForm"><input id="privateText" placeholder="رسالة خاصة" maxlength="500" required><button class="primary">إرسال خاص</button></form>
+<div id="fileControls" hidden><label>ملف PDF أو صورة JPG أو PNG حتى ٣ ميجابايت<input id="attachment" type="file" accept="application/pdf,image/jpeg,image/png"></label><button id="sendFile" type="button">إرسال الملف</button><small id="progressFile" role="status"></small></div>
+<div id="inbox" aria-live="polite" style="max-height:320px;overflow:auto"></div></section></aside></div></section>
 <section id="downloads"></section>
 <dialog id="meetSettings" class="meetSheet" aria-labelledby="prefsTitle">
 <div class="sheetTitle"><span id="prefsTitle">إعدادات الحصة</span><button data-close aria-label="إغلاق">×</button></div>
@@ -94,5 +99,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="app.js?v=center21"></script></body></html>
+</main><script type="module" src="app.js?v=sharing22"></script></body></html>
 
