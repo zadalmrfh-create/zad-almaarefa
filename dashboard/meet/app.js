@@ -127,7 +127,10 @@ $('new').onclick=async()=>{
   if(!users.length)users=await directory();
   for(const id of ['teacher','first','second']){
    const select=$(id);select.replaceChildren(new Option('اختر',''));
-   for(const u of users.filter(u=>u.role===(id==='teacher'?'teacher':'student')))select.add(new Option(u.name+' • '+u.uid.slice(-5),u.uid))
+   for(const u of users.filter(u=>u.role===(id==='teacher'?'teacher':'student'))){
+    const account=id!=='teacher'&&u.email?u.email:u.uid.slice(-5);
+    select.add(new Option('\u2068'+u.name+'\u2069 • \u2066'+account+'\u2069',u.uid))
+   }
   }
   show('schedule',$('schedule').hidden)
  }catch{note('تعذّر تحميل الحسابات النشطة')}
@@ -135,7 +138,8 @@ $('new').onclick=async()=>{
 $('schedule').onsubmit=e=>{
  e.preventDefault();try{
   const starts=weeks($('date').value,+$('repeat').value);
-  const people=['teacher','first','second'].map(k=>users.find(u=>u.uid===$(k).value)).filter(Boolean);
+  const people=['teacher','first','second'].map(k=>users.find(u=>u.uid===$(k).value)).filter(Boolean)
+   .map(({uid,name,role,status})=>({uid,name,role,status}));
   send('schedule',{starts,people,title:$('title').value,minutes:+$('duration').value});$('save').disabled=true
  }catch(e){note(e.message)}
 };

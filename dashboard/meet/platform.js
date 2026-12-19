@@ -13,7 +13,7 @@ export async function openSocket(){
  const off=onAuthStateChanged(auth,x=>{if(x?.uid!==u.uid)ws.close()});ws.addEventListener('close',off,{once:true});return ws
 }
 export async function directory(){
- return (await getDocs(collection(db,'users'))).docs.map(d=>{const p=d.data();return {uid:d.id,name:p.fullName||p.name||p.displayName||'بدون اسم',role:p.role,status:p.status}}).filter(x=>x.status==='active'&&['student','teacher'].includes(x.role))
+ return (await getDocs(collection(db,'users'))).docs.map(d=>{const p=d.data();return {uid:d.id,email:p.role==='student'&&typeof p.email==='string'?p.email.trim():'',name:p.fullName||p.name||p.displayName||'بدون اسم',role:p.role,status:p.status}}).filter(x=>x.status==='active'&&['student','teacher'].includes(x.role))
 }
 export async function remind(rows){
  const b=writeBatch(db);
