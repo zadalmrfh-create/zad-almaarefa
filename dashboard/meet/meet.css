@@ -73,3 +73,11 @@ body.night .meetSheet #end{color:#ffaaa4}
 #meetSettings .deviceTools button,#meetSettings #moreSpeakers{font-size:13px;padding:6px 9px}
 #meetSettings #moreSpeakers::before{display:none}
 #meetSettings .sheetTitle{position:sticky;top:-12px;background:var(--card);z-index:1;padding-top:10px}
+
+
+.boardScroll{direction:ltr;overflow:auto;overscroll-behavior:contain;border:1px solid #90b4be;border-radius:10px;margin-top:10px}
+.boardScroll canvas{background:white;width:100%;max-width:none;display:block;height:auto}
+#pad .tools,#guestBoard .tools{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-block:10px}
+#pad select,#guestBoard select,#systemSound,#guestColor{width:auto}
+#penStatus{font-weight:bold;color:#14836c}
+#downloads a{display:block;padding:10px;margin:5px;overflow-wrap:anywhere}

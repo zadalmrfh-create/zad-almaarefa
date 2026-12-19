@@ -1,11 +1,24 @@
 import {iceServers} from './config.js';
-import {initBoard} from './board.js';
+import {initBoard,pinch} from './board.js?v=19';
 export function media($,send,note,fault=()=>{}){
- const peers=new Map(),tiles=new Map(),clearBoard=initBoard($,note);
+ const peers=new Map(),tiles=new Map(),paper=initBoard($,note,null);
  let local=new MediaStream(),display=null,mode='',audio=null,levelTimer,me=null,recorder=null,generation=0;
  const streamFor=id=>id===me?.uid?local:peers.get(id)?.stream;
  const track=kind=>local.getTracks().find(t=>t.kind===kind&&t.readyState==='live')||null;
  function ctx(){if(!audio){try{audio=new AudioContext({sampleRate:48000})}catch{audio=new AudioContext()}}audio.resume().catch(()=>{});return audio}
+ let mixOut=null,micNode=null,micTrack=null,systemTrack=null,systemNode=null;
+ function outbound(){
+  if(!mixOut)return track('audio');
+  if(micTrack!==track('audio')){
+   micNode?.disconnect();micTrack=track('audio');
+   if(micTrack){micNode=audio.createMediaStreamSource(new MediaStream([micTrack]));micNode.connect(mixOut)}
+  }
+  return me?.muted?null:mixOut.stream.getAudioTracks()[0]
+ }
+ function stopSound(){
+  systemNode?.disconnect();systemNode=null;systemTrack?.stop();systemTrack=null;
+  micNode?.disconnect();micNode=null;micTrack=null;mixOut?.stream.getTracks().forEach(t=>t.stop());mixOut=null
+ }
  let stopMix=null,sharedFrame=null;
  function sizeControls(el,video,label,remote){
   const pane=document.createElement('div'),bar=document.createElement('div');
@@ -39,6 +52,7 @@ export function media($,send,note,fault=()=>{}){
   action('−','تصغير',()=>setZoom(zoom-.5));
   const reset=action('احتواء','احتواء الصورة كاملة',()=>setZoom(1));
   action('+','تكبير',()=>setZoom(zoom+.5));
+  pinch(pane,()=>zoom,setZoom);
   function normal(){el.classList.remove('theater');full.textContent='ملء الشاشة';full.setAttribute('aria-label','ملء الشاشة');setZoom(1)}
   el.onfullscreenchange=()=>{if(document.fullscreenElement!==el)normal()};
   video.onresize=()=>{
@@ -94,6 +108,7 @@ export function media($,send,note,fault=()=>{}){
    const on=!!track(kind)?.enabled;
    for(const el of [$(id),$(id==='mic'?'testMic':'testCam')]){el.textContent=(on?'إيقاف ':'تشغيل ')+name;el.setAttribute('aria-pressed',String(on))}
   }
+  $('systemSound').disabled=!!me?.muted||!!display;
   $('screen').textContent=mode==='screen'?'إنهاء المشاركة':'مشاركة الشاشة';
   $('board').textContent=mode==='board'?'إغلاق السبورة':'السبورة';$('pad').hidden=mode!=='board'
  }
@@ -101,7 +116,7 @@ export function media($,send,note,fault=()=>{}){
   const video=display||track('video');
   for(const p of peers.values()){
    p.video?.replaceTrack(p.level===2?null:video).catch(()=>note('تعذّر تغيير مصدر الصورة'));
-   p.audio?.replaceTrack(track('audio')).catch(()=>note('تعذّر تغيير مصدر الصوت'))
+   p.audio?.replaceTrack(outbound()).catch(()=>note('تعذّر تغيير مصدر الصوت'))
   }
   if(me&&tiles.has(me.uid)){
    const v=tiles.get(me.uid).video;
@@ -276,7 +291,7 @@ export function media($,send,note,fault=()=>{}){
   }catch(e){fault(e.name==='NotAllowedError'?'permission':kind==='audio'?'mic':'camera');note('تعذر تشغيل الجهاز. راجع أذونات المتصفح أو ادخل للاستماع فقط.')}
  }
  function unshare(){
-  stopMix?.();stopMix=null;
+  if(mode==='screen')$('systemSound').checked=false;stopSound();paper.toggle(false);stopMix?.();stopMix=null;
   const t=display;display=null;mode='';if(t){t.onended=null;t.stop()}update()
  }
  async function share(which){
@@ -286,10 +301,21 @@ export function media($,send,note,fault=()=>{}){
   $('shareOptions').hidden=true;
   const gen=generation;
   try{
-   const stream=which==='board'?$('paper').captureStream(15):await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
+   const wantSound=which==='screen'&&$('systemSound').checked&&!me.muted;
+   if(wantSound)ctx();
+   const stream=which==='board'?$('paper').captureStream(15):await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:15}},audio:wantSound,systemAudio:wantSound?'include':'exclude',selfBrowserSurface:'exclude'});
    const t=stream.getVideoTracks()[0];
-   if(gen!==generation||!me||me.role==='student'&&!me.share){t.stop();return}
-   unshare();mode=which;try{display=which==='screen'?mixedScreen(t):t}catch(e){t.stop();mode='';throw e}display.onended=unshare;update()
+   if(gen!==generation||!me||me.role==='student'&&!me.share){stream.getTracks().forEach(x=>x.stop());return}
+   unshare();mode=which;try{
+    if(wantSound&&!me.muted&&stream.getAudioTracks().length){
+     systemTrack=stream.getAudioTracks()[0];mixOut=ctx().createMediaStreamDestination();
+     systemNode=ctx().createMediaStreamSource(new MediaStream([systemTrack]));systemNode.connect(mixOut);
+     systemTrack.onended=()=>{if(systemTrack?.readyState==='ended'){stopSound();update()}}
+    }else{
+     stream.getAudioTracks().forEach(x=>x.stop());
+     if(wantSound)note('الشاشة بدون صوت الجهاز. اختر تبويبًا وفعّل مشاركة الصوت من نافذة المتصفح.')
+    }
+    display=which==='screen'?mixedScreen(t):t}catch(e){stream.getTracks().forEach(x=>x.stop());stopSound();mode='';throw e}display.onended=unshare;display.contentHint='detail';paper.toggle(which==='board');update()
   }catch(e){
    if(which==='screen')$('shareOptions').hidden=false;
    note(e.name==='NotAllowedError'?'اتلغت المشاركة أو الإذن مرفوض.':'تعذر تشغيل المشاركة في المتصفح ده.')
@@ -333,7 +359,7 @@ export function media($,send,note,fault=()=>{}){
   const level=Math.max(p.level||0,saver.checked?1:0),off=level===2;
   const height=source.getSettings?.().height||360;
   const fps=level?10:display?15:18;
-  const bitrate=level?(display?320000:190000):display?1250000:height>480?1150000:520000;
+  const bitrate=level?(display?320000:190000):display?1900000:height>480?1150000:520000;
   const key=[level,bitrate,height,fps].join('/');
   if(p.key===key&&source===p.source&&sender.track===source)return;
   p.adjusting=true;
@@ -411,14 +437,14 @@ export function media($,send,note,fault=()=>{}){
  function peer(uid){
   const pc=new RTCPeerConnection({iceServers}),stream=new MediaStream();
   const p={pc,stream,pending:[],queue:Promise.resolve()};
-  peers.set(uid,p);
+  peers.set(uid,p);paper.attach(uid,pc);
   pc.ontrack=e=>{stream.addTrack(e.track);const tile=tiles.get(uid);if(tile){tile.video.srcObject=stream;tile.video.play().catch(()=>{})}};
   pc.onicecandidate=e=>{if(e.candidate&&peers.get(uid)===p)send('signal',{target:uid,data:e.candidate.toJSON()})};
   pc.onconnectionstatechange=()=>{if(peers.get(uid)===p)repair(uid,p)};
 
   if(me.uid<uid)for(const kind of ['audio','video']){
    p[kind]=pc.addTransceiver(kind,{direction:'sendrecv'}).sender;
-   p[kind].replaceTrack(kind==='audio'?track('audio'):display||track('video')).catch(()=>note('تعذر تشغيل الوسائط'))
+   p[kind].replaceTrack(kind==='audio'?outbound():display||track('video')).catch(()=>note('تعذر تشغيل الوسائط'))
   }
   if(me.uid<uid)p.queue=pc.createOffer().then(o=>pc.setLocalDescription(o)).then(()=>{if(peers.get(uid)===p)send('signal',{target:uid,data:pc.localDescription.toJSON()})}).catch(()=>note('تعذر بدء الاتصال'));
  }
@@ -433,7 +459,7 @@ export function media($,send,note,fault=()=>{}){
      for(const tx of pc.getTransceivers()){
       const kind=tx.receiver.track.kind;
       tx.direction='sendrecv';p[kind]=tx.sender;
-      await tx.sender.replaceTrack(kind==='audio'?track('audio'):display||track('video'))
+      await tx.sender.replaceTrack(kind==='audio'?outbound():display||track('video'))
      }
      await pc.setLocalDescription(await pc.createAnswer());
      if(peers.get(from)===p)send('signal',{target:from,data:pc.localDescription.toJSON()})
@@ -443,12 +469,13 @@ export function media($,send,note,fault=()=>{}){
   }).catch(()=>note('تعذر إكمال الاتصال بأحد المشاركين. أعد الدخول.'))
  }
  function sync(members,self){
-  me=self;if(!watch)watch=setInterval(scanLinks,3000);clearInterval(levelTimer);$('local').srcObject=null;
+  me=self;paper.sync(members,self);if(!watch)watch=setInterval(scanLinks,3000);clearInterval(levelTimer);$('local').srcObject=null;
   $('mic').disabled=self.muted;$('cam').disabled=self.videoOff||!+$('quality').value;
   $('screen').hidden=$('board').hidden=self.role==='student'&&!self.share;
   if($('board').hidden)$('shareOptions').hidden=true;
   if($('board').hidden&&display)unshare();
-  if(self.muted)stopInput();
+  $('systemSound').disabled=self.muted||!!display;$('systemSound').parentElement.hidden=$('screen').hidden;
+  if(self.muted){stopSound();stopInput()}
   for(const t of local.getTracks())if(t.kind==='audio'?self.muted:self.videoOff){t.stop();local.removeTrack(t)}
   for(const [id,t] of tiles)if(!members.some(x=>x.uid===id)){
    peers.get(id)?.pc.close();peers.delete(id);t.el.remove();tiles.delete(id)
@@ -480,7 +507,7 @@ export function media($,send,note,fault=()=>{}){
   function audioFrame(){
    const live=new Set();
    for(const id of tiles.keys()){
-    for(const tr of streamFor(id)?.getAudioTracks()||[]){
+    for(const tr of (id===me?.uid&&mixOut?(me.muted?[]:mixOut.stream.getAudioTracks()):streamFor(id)?.getAudioTracks()||[])){
      if(tr.readyState!=='live')continue;
      live.add(tr);
      if(!sources.has(tr)){
@@ -498,14 +525,14 @@ export function media($,send,note,fault=()=>{}){
   function draw(){
    g.fillStyle='#102b40';g.fillRect(0,0,1280,720);
    const views=[...tiles.entries()].sort((a,b)=>Number(b[1].el.classList.contains('big'))-Number(a[1].el.classList.contains('big')));
-   const focus=display?me.uid:views.find(([,t])=>t.el.classList.contains('big'))?.[0];
+   const focus=paper.owner()||(display?me.uid:views.find(([,t])=>t.el.classList.contains('big'))?.[0]);
    let side=0;
    for(const [i,[id,t]] of views.entries()){
 
     const main=focus===id,solo=views.length===1;
     const w=solo?1280:focus?(main?980:300):640,h=solo?720:focus?(main?720:240):360;
     const x=focus?(main?0:980):(i%2)*640,y=focus?(main?0:side++*240):Math.floor(i/2)*360;
-    const frame=id===me.uid&&mode==='screen'?sharedFrame:null;
+    const frame=paper.frame(id)||(id===me.uid&&mode==='screen'?sharedFrame:null);
     const v=frame||t.video,vw=frame?frame.width:v.videoWidth,vh=frame?frame.height:v.videoHeight;
     if(vw&&vh&&(frame||v.readyState>=2)){const scale=Math.min(w/vw,(h-34)/vh);g.drawImage(v,x+(w-vw*scale)/2,y,vw*scale,vh*scale)}
     g.font='20px sans-serif';g.fillStyle='white';g.fillText(t.label.textContent,x+14,y+h-10,w-28)
@@ -570,7 +597,7 @@ export function media($,send,note,fault=()=>{}){
   if(nativeRoute&&selected.output){Zad.chooseRoute('');selected.output='';if(selected.audio.startsWith('pair:'))selected.audio=''}
  
   generation++;record(false);clearInterval(levelTimer);me=null;peers.forEach(x=>x.pc.close());peers.clear();tiles.clear();$('tiles').replaceChildren();
-  $('shareOptions').hidden=true;stopInput();unshare();clearBoard();local.getTracks().forEach(t=>t.stop());local=new MediaStream();$('local').srcObject=null;
+  $('shareOptions').hidden=true;stopInput();unshare();paper.close();$('systemSound').checked=false;local.getTracks().forEach(t=>t.stop());local=new MediaStream();$('local').srcObject=null;
   audio?.close();audio=null;loader=null;$('level').value=0
  }
  return {signal,sync,record,close,prepare(){close();$('local').srcObject=local;labels()},resume(){ctx();tiles.forEach(x=>x.video.play().catch(()=>{}))}}
