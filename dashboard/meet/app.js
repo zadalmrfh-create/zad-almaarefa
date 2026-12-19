@@ -157,7 +157,7 @@ function offerInstall(id){
  d.style.cssText='width:min(92vw,410px);padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 20px 90px #0004';
  const actions=el('div','','tools');
  const link=el('a','تحميل أو تحديث زاد ميت','link');
- link.href=new URL('./Zad-Meet-0.11.apk',import.meta.url).href;link.download='Zad-Meet-0.11.apk';
+ link.href=new URL('./android.html',import.meta.url).href;
  link.style.cssText='background:var(--accent);color:white;border-radius:12px;padding:10px 16px;text-decoration:none';
  const retry=button('فتح التطبيق',()=>{d.close();launchLesson(r)});
  const browser=button('الدخول من المتصفح',()=>{
@@ -183,7 +183,7 @@ function launchLesson(r){
  const fallback=new URL(location.href);fallback.hash='install-meet='+r.id;
  clearTimeout(launchTimer);
  launchTimer=setTimeout(()=>offerInstall(r.id),1800);
- const intent='intent://join/'+r.id+'#Intent;scheme=zadmeet;package=com.zadalmarefa.meet;S.browser_fallback_url='+encodeURIComponent(fallback.href)+';end';
+ const intent='intent://join/'+r.id+'#Intent;scheme=zadmeet;S.browser_fallback_url='+encodeURIComponent(fallback.href)+';end';
  try{location.assign(intent)}catch{offerInstall(r.id)}
 }
 function join(r){
