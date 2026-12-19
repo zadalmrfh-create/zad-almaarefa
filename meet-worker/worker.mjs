@@ -36,6 +36,24 @@ export default {
   return new Response(null,{status:404,headers})
  }
 };
+const allowedErrors=new Set('script offline socket ice weak camera mic permission record renderer startup native memory'.split(' '));
+export function diagnostics(sql,rows,now=Date.now()){
+ sql.exec('CREATE TABLE IF NOT EXISTS diagnostics (time INTEGER, code TEXT, client TEXT, api INTEGER, phase TEXT, UNIQUE(time,code,client,api,phase))');
+ sql.exec('DELETE FROM diagnostics WHERE time<?',now-604800000);
+ if(rows===undefined)return [...sql.exec('SELECT time,code,client,api,phase FROM diagnostics ORDER BY time DESC LIMIT 100')];
+ const accepted=[];
+ if(!Array.isArray(rows)||rows.length>10)return accepted;
+ for(const x of rows){
+  if(!x||!allowedErrors.has(x.code)||!Number.isSafeInteger(x.time)||x.time<now-604800000||x.time>now+60000||
+    !['web-14','android-0.14'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
+    !Number.isInteger(x.api)||x.api<0||x.api>100)continue;
+  sql.exec('INSERT OR IGNORE INTO diagnostics(time,code,client,api,phase) VALUES (?,?,?,?,?)',x.time,x.code,x.client,x.api,x.phase);
+  accepted.push([x.time,x.code])
+ }
+ sql.exec('DELETE FROM diagnostics WHERE rowid IN (SELECT rowid FROM diagnostics ORDER BY time DESC LIMIT -1 OFFSET 500)');
+ return accepted
+}
+
 export class Academy{
  constructor(ctx,env){
   this.env=env;
@@ -74,6 +92,7 @@ export class Academy{
  members(){return [...this.sql.exec('SELECT profile FROM members')].map(r=>JSON.parse(r.profile))}
  manage(m){
   const ok=Response.json.bind(Response),bad=()=>new Response(null,{status:400});
+  if(m.action==='diagnostics')return ok(diagnostics(this.sql));
   if(m.action==='list')return ok(m.platformSync?{members:this.members()}:this.members());
   if(m.action==='import'){
    if(!Array.isArray(m.users)||m.users.length>1500)return bad();
@@ -150,7 +169,7 @@ export class Academy{
    try{if(ws.readyState===1)ws.send(JSON.stringify(data))}catch{}};
   this.hub.tick();
   const c=this.hub.connect({uid:t.user.uid,name:t.user.name,role:t.user.role},send);
-  let at=0,n=0,last=Date.now(),closed=false;
+  let reportAfter=0,at=0,n=0,last=Date.now(),closed=false;
   const cleanup=()=>{if(closed)return;closed=true;clearInterval(timer);this.hub.disconnect(c)};
   c.revoke=()=>{cleanup();ws.close(1008,'access changed')};
   const timer=setInterval(()=>{if(Date.now()-this.lastTick>=2000){this.lastTick=Date.now();this.hub.tick()}if(Date.now()-last>95000){ws.close(1001,'idle');cleanup()}},3000);
@@ -163,6 +182,12 @@ export class Academy{
     const msg=JSON.parse(e.data);last=Date.now();
     if(msg.op==='ping')return send({type:'pong'});
     if(closed)return;
+    if(msg.op==='diagnostics'){
+     if(Date.now()<reportAfter||!Array.isArray(msg.rows))return;
+     reportAfter=Date.now()+9000;
+     try{send({type:'diagnosticsAck',accepted:diagnostics(this.sql,msg.rows)})}catch{}
+     return
+    }
     if(msg.op==='schedule'&&c.role==='admin'){
      if(!Array.isArray(msg.people)||msg.people.length>3)throw Error('راجع المشاركين');
      msg.people=msg.people.map((p,i)=>{
@@ -178,3 +203,4 @@ export class Academy{
   return new Response(null,{status:101,webSocket:browser,headers:{'Sec-WebSocket-Protocol':key}})
  }
 }
+

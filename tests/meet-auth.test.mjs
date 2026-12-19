@@ -25,6 +25,7 @@ test('independent directory denies self-grants and revokes tickets immediately',
  const {hub,profile,call,urls,ctx}=setup(t);
  assert.equal((await (await call()).json()).code,'PENDING');
  const grant={action:'role',uid:'user1',role:'teacher'};
+ assert.equal((await call({action:'diagnostics'})).status,403);
  assert.equal((await call(grant)).status,403);
  assert.equal((await call({role:'admin'},'ws')).status,404);
  const owner={localId:'boss',email:'owner@test.org'};

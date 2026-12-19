@@ -1,6 +1,6 @@
 import {iceServers} from './config.js';
 import {initBoard} from './board.js';
-export function media($,send,note){
+export function media($,send,note,fault=()=>{}){
  const peers=new Map(),tiles=new Map(),clearBoard=initBoard($,note);
  let local=new MediaStream(),display=null,mode='',audio=null,levelTimer,me=null,recorder=null,generation=0;
  const streamFor=id=>id===me?.uid?local:peers.get(id)?.stream;
@@ -273,7 +273,7 @@ export function media($,send,note){
     clearInterval(levelTimer);levelTimer=setInterval(()=>{an.getByteTimeDomainData(buf);$('level').value=Math.max(...buf)-128},140)
    }
    update()
-  }catch{note('تعذر تشغيل الجهاز. راجع أذونات المتصفح أو ادخل للاستماع فقط.')}
+  }catch(e){fault(e.name==='NotAllowedError'?'permission':kind==='audio'?'mic':'camera');note('تعذر تشغيل الجهاز. راجع أذونات المتصفح أو ادخل للاستماع فقط.')}
  }
  function unshare(){
   stopMix?.();stopMix=null;
@@ -358,6 +358,7 @@ export function media($,send,note){
   if(!bad){if(pc.connectionState==='connected'){p.failAt=0;p.tries=0}return}
   if(!p.failAt)p.failAt=Date.now();
   if(me.uid>=id||Date.now()-p.failAt<4000||Date.now()<(p.next||0))return;
+  fault("ice");
   p.tries=(p.tries||0)+1;p.next=Date.now()+Math.min(30000,5000*p.tries);
   p.queue=p.queue.then(async()=>{
    if(peers.get(id)!==p)return;
@@ -387,6 +388,7 @@ export function media($,send,note){
   if(p.target!==next){p.target=next;p.samples=0}
   p.samples++;
   if(p.samples>=(next>(p.level||0)?2:4))p.level=next;
+  if(p.level===2&&!p.failAt)fault("weak");
   limit(p);
   const label=tiles.get(id)?.label;
   p.health=p.failAt?'↻ إعادة الاتصال':!known?'قياس…':next===2?'ضعيف':next?'متوسط':'جيد';
@@ -538,7 +540,7 @@ export function media($,send,note){
  }
  function record(on){
   if(!on&&recorder){$('sound').hidden=true;if(recorder.state!=='inactive')recorder.stop();recorder=null}
-  else if(on&&!recorder)try{startRecording()}catch{note('التسجيل غير مدعوم في المتصفح الحالي');send('record',{on:false})}
+  else if(on&&!recorder)try{startRecording()}catch{fault('record');note('التسجيل غير مدعوم في المتصفح الحالي');send('record',{on:false})}
  }
  function close(){
   clearInterval(watch);watch=null;camera=null;captureKey="";

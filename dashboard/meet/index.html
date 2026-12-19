@@ -7,6 +7,15 @@
 <p id="notice" role="alert" hidden></p>
 <section id="lobby"><div class="row"><div><small>بتوقيت القاهرة</small><h1>حصصي المباشرة</h1></div><button id="new" class="gold" hidden>＋ جدولة حصة</button></div>
 <button id="members" hidden>حسابات زاد ميت</button>
+<details class="card" id="diagBox"><summary style="cursor:pointer;font-weight:bold">تشخيص الاتصال وسجل الأعطال</summary>
+<p>آخر ٣٠ عطلًا على الجهاز خلال أسبوع. الفحص لا يشغّل الكاميرا أو الميكروفون.</p>
+<button type="button" id="checkDevice">فحص الاتصال والأجهزة</button><p id="deviceResult" role="status"></p>
+<label><input type="checkbox" style="width:auto" id="shareDiagnostics"> مشاركة الأعطال السابقة والجديدة تلقائيًا مع الإدارة</label>
+<p>تتضمن التقارير رمز العطل ووقته ومرحلة التشغيل وإصدار التطبيق ومستوى أندرويد فقط. مسح السجل المحلي لا يحذف التقارير المرسلة.</p>
+<button type="button" id="wipeLocal">مسح السجل المحلي</button>
+<div id="diagFeed" style="max-height:260px;overflow:auto"></div>
+<button type="button" id="adminDiagnostics" hidden>عرض تقارير المستخدمين وتحديثها</button>
+<div id="adminFeed" style="max-height:360px;overflow:auto"></div></details>
 <div class="card" id="roster" hidden></div>
 <form id="schedule"  hidden class="card">
 <h2>موعد جديد</h2><div class="grid">
@@ -66,5 +75,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="app.js?v=stable1"></script></body></html>
+</main><script type="module" src="app.js?v=diag14"></script></body></html>
 
