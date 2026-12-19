@@ -5,7 +5,7 @@ export function media($,send,note,fault=()=>{}){
  let local=new MediaStream(),display=null,mode='',audio=null,levelTimer,me=null,recorder=null,generation=0;
  const streamFor=id=>id===me?.uid?local:peers.get(id)?.stream;
  const track=kind=>local.getTracks().find(t=>t.kind===kind&&t.readyState==='live')||null;
- function ctx(){if(!audio){try{audio=new AudioContext({sampleRate:48000})}catch{audio=new AudioContext()}}audio.resume().catch(()=>{});return audio}
+ function ctx(){if(!audio){try{audio=new AudioContext({sampleRate:48000,latencyHint:'interactive'})}catch{audio=new AudioContext({latencyHint:'interactive'})}}audio.resume().catch(()=>{});return audio}
  let mixOut=null,micNode=null,micTrack=null,systemTrack=null,systemNode=null;
  function outbound(){
   if(!mixOut)return track('audio');
@@ -129,13 +129,29 @@ export function media($,send,note,fault=()=>{}){
   labels()
  }
  let enhanced=localStorage.getItem('zadNoise')!=='off',micInput=null,filter=null,loader=null,revision=0;
+ let fast=localStorage.getItem('zadFast')==='on',loading=false;
  const buttons=[$('testNoise'),$('noise')];
+ function voiceOptions(){
+  return {echoCancellation:true,noiseSuppression:enhanced,autoGainControl:true,channelCount:{ideal:1},sampleRate:{ideal:48000},latency:{ideal:.01}}
+ }
  function noiseLabels(){
+  const cfg=micInput?.getSettings?.()||{};
   for(const b of buttons){
-   b.textContent='إلغاء الضوضاء • '+(!enhanced?'متوقف':filter?'محسّن':micInput?'أساسي':'تلقائي');
-   b.setAttribute('aria-pressed',String(enhanced))
+   b.textContent='عزل الضوضاء • '+(enhanced?'مفعّل':'متوقف');
+   b.setAttribute('aria-pressed',String(enhanced));
+   const quick=$(b.id+'Fast');
+   quick.textContent='الصوت السريع • '+(fast?'مفعّل':'متوقف');
+   quick.setAttribute('aria-pressed',String(fast));
+   $(b.id+'State').textContent=!micInput?'شغّل الميكروفون لاختبار الصوت':[
+    !enhanced?'بدون فلتر إضافي':filter?'عزل محسّن يعمل':loading?'جارٍ تشغيل العزل':cfg.noiseSuppression===true?'عزل الجهاز يعمل':'عزل الجهاز غير مؤكّد',
+    cfg.echoCancellation===true?'إلغاء الصدى يعمل':cfg.echoCancellation===false?'إلغاء الصدى غير متاح':'إلغاء الصدى حسب الجهاز',
+    fast?'مسار مباشر لتقليل التأخير':''
+   ].filter(Boolean).join(' • ')
   }
  }
+ for(const b of buttons)$(b.id+'Fast').onclick=()=>{
+  fast=!fast;localStorage.setItem('zadFast',fast?'on':'off');refreshNoise()
+ };
  function clearFilter(){
   if(!filter)return;
   const {src,node,clean}=filter;filter=null;
@@ -143,22 +159,23 @@ export function media($,send,note,fault=()=>{}){
   local.removeTrack(clean);clean.stop()
  }
  function stopInput(){
-  revision++;clearFilter();
+  revision++;loading=false;clearFilter();
   if(micInput){micInput.onended=null;micInput.stop();local.removeTrack(micInput);micInput=null}
   clearInterval(levelTimer);noiseLabels()
  }
  async function refreshNoise(){
   const raw=micInput,rev=++revision;
-  clearFilter();
+  clearFilter();loading=!!raw&&enhanced&&!fast;
   if(!raw){noiseLabels();return}
   if(!local.getTracks().includes(raw))local.addTrack(raw);
   update();noiseLabels();
-  try{await raw.applyConstraints({echoCancellation:true,noiseSuppression:enhanced,autoGainControl:true})}catch{}
-  if(!enhanced||rev!==revision)return;
+  try{await raw.applyConstraints({...raw.getConstraints?.(),...voiceOptions()})}catch{}
+  if(rev===revision)noiseLabels();
+  if(!enhanced||fast||rev!==revision)return;
   try{
    const ac=ctx();
    if(!ac.audioWorklet||ac.sampleRate!==48000)throw Error();
-   if(!loader)loader=Promise.all([ac.audioWorklet.addModule(new URL('./noise-worklet.js',import.meta.url)),
+   if(!loader)loader=Promise.all([ac.audioWorklet.addModule(new URL('./noise-worklet.js?v=23',import.meta.url)),
     fetch(new URL('./rnnoise.wasm',import.meta.url)).then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})]);
    const [,wasmBinary]=await loader;
    if(rev!==revision||raw.readyState!=='live')return;
@@ -172,14 +189,16 @@ export function media($,send,note,fault=()=>{}){
    }catch(e){node.port.postMessage('destroy');node.port.close();throw e}
    if(rev!==revision||raw.readyState!=='live'){node.port.postMessage('destroy');node.port.close();return}
    const src=ac.createMediaStreamSource(new MediaStream([raw])),dest=ac.createMediaStreamDestination();
-   dest.channelCount=1;src.connect(node);node.connect(dest);
+   dest.channelCount=1;
+   const high=ac.createBiquadFilter();high.type='highpass';high.frequency.value=80;high.Q.value=.707;
+   src.connect(high);high.connect(node);node.connect(dest);loading=false;
    const clean=dest.stream.getAudioTracks()[0];
    filter={node,src,clean,dest};
    node.onprocessorerror=()=>{if(filter?.node===node){clearFilter();local.addTrack(raw);update();noiseLabels();note('تم الرجوع لعزل الضوضاء الأساسي.')}};
    local.removeTrack(raw);local.addTrack(clean);update();noiseLabels()
-  }catch{if(rev===revision)noiseLabels()}
+  }catch{if(rev===revision){loading=false;loader=null;noiseLabels();note('تعذر العزل المحسّن. اضغط زر العزل لإعادة المحاولة أو اختر الصوت السريع.')}}
  }
- for(const b of buttons)b.onclick=()=>{enhanced=!enhanced;localStorage.setItem('zadNoise',enhanced?'on':'off');refreshNoise()};
+ for(const b of buttons)b.onclick=()=>{enhanced=!enhanced;if(enhanced){fast=false;localStorage.setItem('zadFast','off')}localStorage.setItem('zadNoise',enhanced?'on':'off');refreshNoise()};
  noiseLabels();
  const dev=navigator.mediaDevices, nativeRoute=!!window.Zad?.audioRoutes;
  const selected={audio:'',video:'',output:''};
@@ -278,14 +297,17 @@ export function media($,send,note,fault=()=>{}){
   const gen=generation;
   try{
    const h=+$('quality').value;
-   const stream=await navigator.mediaDevices.getUserMedia(kind==='audio'?{audio:{...deviceOptions(kind),echoCancellation:true,noiseSuppression:enhanced,autoGainControl:true}}:{video:{...deviceOptions(kind),height:{ideal:h,max:h},frameRate:{ideal:18,max:24}}});
+   const stream=await navigator.mediaDevices.getUserMedia(kind==='audio'?{audio:{...deviceOptions(kind),...voiceOptions()}}:{video:{...deviceOptions(kind),height:{ideal:h,max:h},frameRate:{ideal:18,max:24}}});
    const t=stream.getTracks()[0];
    if(gen!==generation||track(kind)||(kind==='audio'?me?.muted:me?.videoOff)){t.stop();return}
    local.addTrack(t);t.onended=()=>{local.removeTrack(t);selected.video='';update();window.zadDevicesChanged?.()};
    if(kind==='audio'){
     micInput=t;t.onended=()=>{if(micInput===t){selected.audio='';stopInput();update();window.zadDevicesChanged?.()}};refreshNoise();
-    const ac=ctx(),an=ac.createAnalyser(),buf=new Uint8Array(256);ac.createMediaStreamSource(stream).connect(an);
-    clearInterval(levelTimer);levelTimer=setInterval(()=>{an.getByteTimeDomainData(buf);$('level').value=Math.max(...buf)-128},140)
+    const ac=ctx(),an=ac.createAnalyser(),buf=new Uint8Array(256);let meterSource,meterTrack;
+    clearInterval(levelTimer);levelTimer=setInterval(()=>{
+     const live=track('audio');
+     if(live!==meterTrack){meterSource?.disconnect();meterTrack=live;if(live){meterSource=ac.createMediaStreamSource(new MediaStream([live]));meterSource.connect(an)}}
+     an.getByteTimeDomainData(buf);$('level').value=Math.max(...buf)-128},140)
    }
    update()
   }catch(e){fault(e.name==='NotAllowedError'?'permission':kind==='audio'?'mic':'camera');note('تعذر تشغيل الجهاز. راجع أذونات المتصفح أو ادخل للاستماع فقط.')}
@@ -394,6 +416,25 @@ export function media($,send,note,fault=()=>{}){
    if(peers.get(id)===p)send('signal',{target:id,data:pc.localDescription.toJSON()})
   }).catch(()=>{})
  }
+ async function tuneVoice(p){
+  const sender=p.audio,level=Math.max(p.level||0,saver.checked?1:0);
+  if(!sender?.track||p.voiceBusy||p.pc.signalingState!=='stable')return;
+  const rate=[40000,26000,18000][level];
+  if(p.voiceRate===rate&&p.voiceTrack===sender.track)return;
+  p.voiceBusy=true;
+  try{
+   for(const priority of [true,false]){
+    try{
+     const params=sender.getParameters();if(!params.encodings?.length)return;
+     for(const e of params.encodings){
+      e.maxBitrate=rate;
+      if(priority){e.priority='high';e.networkPriority='high'}
+     }
+     await sender.setParameters(params);p.voiceRate=rate;p.voiceTrack=sender.track;break
+    }catch{}
+   }
+  }finally{p.voiceBusy=false}
+ }
  async function sample(id,p){
   repair(id,p);
   let rtt=0,loss=0,kbps=Infinity,known=false;
@@ -403,6 +444,10 @@ export function media($,send,note,fault=()=>{}){
    if(s.type==='candidate-pair'&&s.state==='succeeded'&&s.nominated){
     if(s.currentRoundTripTime!=null){rtt=s.currentRoundTripTime;known=true}
     if(s.availableOutgoingBitrate>0)kbps=s.availableOutgoingBitrate/1000
+   }
+   if(s.type==='remote-inbound-rtp'&&s.kind==='audio'){
+    loss=Math.max(loss,s.fractionLost||0);
+    if(s.jitter>.08)loss=Math.max(loss,.15);else if(s.jitter>.04)loss=Math.max(loss,.06)
    }
    if(s.type==='remote-inbound-rtp'&&s.roundTripTime!=null){
     if(p.level===2&&s.kind==='video')continue;
@@ -415,7 +460,7 @@ export function media($,send,note,fault=()=>{}){
   p.samples++;
   if(p.samples>=(next>(p.level||0)?2:4))p.level=next;
   if(p.level===2&&!p.failAt)fault("weak");
-  limit(p);
+  limit(p);tuneVoice(p);
   const label=tiles.get(id)?.label;
   p.health=p.failAt?'↻ إعادة الاتصال':!known?'قياس…':next===2?'ضعيف':next?'متوسط':'جيد';
   if(label){
@@ -438,7 +483,9 @@ export function media($,send,note,fault=()=>{}){
   const pc=new RTCPeerConnection({iceServers}),stream=new MediaStream();
   const p={pc,stream,pending:[],queue:Promise.resolve()};
   peers.set(uid,p);paper.attach(uid,pc);
-  pc.ontrack=e=>{stream.addTrack(e.track);const tile=tiles.get(uid);if(tile){tile.video.srcObject=stream;tile.video.play().catch(()=>{})}};
+  pc.ontrack=e=>{
+   if(e.track.kind==='audio'&&'jitterBufferTarget' in e.receiver)try{e.receiver.jitterBufferTarget=35}catch{}
+   stream.addTrack(e.track);const tile=tiles.get(uid);if(tile){tile.video.srcObject=stream;tile.video.play().catch(()=>{})}};
   pc.onicecandidate=e=>{if(e.candidate&&peers.get(uid)===p)send('signal',{target:uid,data:e.candidate.toJSON()})};
   pc.onconnectionstatechange=()=>{if(peers.get(uid)===p)repair(uid,p)};
 
@@ -469,7 +516,7 @@ export function media($,send,note,fault=()=>{}){
   }).catch(()=>note('تعذر إكمال الاتصال بأحد المشاركين. أعد الدخول.'))
  }
  function sync(members,self){
-  me=self;paper.sync(members,self);if(!watch)watch=setInterval(scanLinks,3000);clearInterval(levelTimer);$('local').srcObject=null;
+  me=self;paper.sync(members,self);if(!watch)watch=setInterval(scanLinks,2000);clearInterval(levelTimer);$('local').srcObject=null;
   $('mic').disabled=self.muted;$('cam').disabled=self.videoOff||!+$('quality').value;
   $('screen').hidden=$('board').hidden=self.role==='student'&&!self.share;
   if($('board').hidden)$('shareOptions').hidden=true;
