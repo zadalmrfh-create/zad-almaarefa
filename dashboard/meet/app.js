@@ -1,6 +1,6 @@
 import {openSocket,directory,admin,approved,approve} from './platform.js?v=record18';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=attendance20';
-import {media} from './media.js?v=quality24';
+import {media} from './media.js?v=noise27';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -93,7 +93,7 @@ const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
 try{
- historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
+ historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-27','android-0.27','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
  persistErrors();
  opt.checked=localStorage.getItem(shareKey)==='yes'
 }catch{}
@@ -118,7 +118,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
- const client=window.Zad?'android-0.25':'web-25';
+ const client=window.Zad?'android-0.27':'web-27';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
  historyRows=historyRows.filter(x=>x.time>Date.now()-604800000).slice(0,30);
@@ -149,7 +149,7 @@ try{
 }catch{}
 const av=media($,send,note,fault);
 function exit(why){
- clearSharing();
+ 
  currentQuiz=null;$('quizForm').reset();show('quizForm',false);
  resumeRoom=null;joining=false;
  const id=active;active='';closeTime=0;self=null;recording=false;av.close();view('lobby');note(why);
@@ -214,53 +214,46 @@ $('theme').onclick=()=>{document.body.classList.toggle('night');localStorage.zad
 document.body.classList.toggle('night',localStorage.zadMeetTheme==='night');
 $('home').onclick=e=>{if(active){e.preventDefault();note('غادر الحصة قبل الرجوع للوحة')}};
 $('next').onclick=()=>{past=false;render()};$('past').onclick=()=>{past=true;render()};
-let transfer=null;
-const incoming=new Map(),savedLinks=[];
-function clearSharing(){
- transfer=null;incoming.clear();for(const u of savedLinks)URL.revokeObjectURL(u);savedLinks.length=0;
- $('inbox').replaceChildren();$('recipient').replaceChildren();$('privateText').value='';$('attachment').value='';$('sendFile').disabled=false;$('progressFile').textContent=''
-}
-function setupSharing(m){
- const box=$('recipient'),old=box.options.length?box.value:'-',staff=self.role!=='student',p=self.permissions||{};
- box.replaceChildren(new Option('اختر مستلمًا','-'));
- if(staff||p.files&&p.chat)box.add(new Option('الجميع • ملف فقط',''));
- for(const x of m.members)if(x.uid!==uid&&(staff||p.dm&&(x.role!=='student'||p.peers&&x.permissions?.peers&&x.permissions?.dm)))box.add(new Option(x.name+' • '+names[x.role],x.uid));
- if([...box.options].some(x=>x.value===old)&&old!=='')box.value=old;
- else if(old===''&&box.querySelector('option[value=""]'))box.value='';
- $('fileControls').hidden=!(staff||p.files);$('privateForm').hidden=!(staff||p.dm);
- $('text').placeholder=staff||p.chat?'اكتب للجميع':'المحادثة مغلقة • أوامر الواجبات فقط'
-}
-function inbox(title,body){
- const row=el('div');row.style.cssText='padding:8px;overflow-wrap:anywhere;border-bottom:1px solid #81939755';
- row.append(el('strong',title+' • '),body);$('inbox').prepend(row);
- if($('inbox').children.length>100)$('inbox').lastChild.remove()
-}
-$('privateForm').onsubmit=e=>{
- e.preventDefault();const target=$('recipient').value,text=$('privateText').value.trim();
- if(!target||target==='-')return note('اختر شخصًا للرسالة الخاصة');
- if(text&&send('dm',{target,text}))$('privateText').value=''
-};
-$('sendFile').onclick=async()=>{
- const file=$('attachment').files[0],target=$('recipient').value;
- if(target==='-')return note('اختر مستلم الملف');
- if(!file||!file.size||file.size>3145728)return note('اختر ملفًا حتى ٣ ميجابايت');
- const kind={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[file.type];
- if(!kind)return note('اختر PDF أو PNG أو JPG');
- if(!target&&!confirm('إرسال الملف لكل الحاضرين؟'))return;
- const key=crypto.randomUUID(),count=Math.ceil(file.size/36864);
- transfer=key;$('sendFile').disabled=true;
- try{
+let fileTransfer=null;
+ function failWork(message){
+  const t=fileTransfer;if(!t)return;fileTransfer=null;clearTimeout(t.timer);t.reject(Error(message||'تعذّر نقل الملف'))
+ }
+ function waitFile(mode,key){
+  if(fileTransfer)throw Error('انتظر اكتمال نقل الملف الحالي');
+  let t;const promise=new Promise((resolve,reject)=>{t={mode,key,resolve,reject,parts:[],timer:setTimeout(()=>failWork('انتهت مهلة نقل الملف'),25000)}});
+  fileTransfer=t;return {t,promise}
+ }
+ async function uploadWork(id,file){
+  const kind={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[file.type];
+  if(!kind||!file.size||file.size>3145728)throw Error('اختر PDF أو JPG أو PNG حتى ٣ ميجابايت');
+  const key=crypto.randomUUID(),count=Math.ceil(file.size/36864);
   for(let part=0;part<count;part++){
    const bytes=new Uint8Array(await file.slice(part*36864,(part+1)*36864).arrayBuffer());
-   if(transfer!==key)return;
-   if(!send('file',{key,target,part,count,kind,data:btoa(String.fromCharCode(...bytes))}))throw Error();
-   $('progressFile').textContent='جارٍ الإرسال '+Math.floor(100*(part+1)/count)+'٪';
-   await new Promise(resolve=>setTimeout(resolve,140))
+   const {t,promise}=waitFile('upload',key);t.part=part;
+   if(!send('workUpload',{id,key,kind,count,part,data:btoa(String.fromCharCode(...bytes))}))failWork();
+   await promise
   }
-  setTimeout(()=>{if(transfer===key)finishFile('لم يتأكد الإرسال')},12000)
- }catch{if(transfer===key)finishFile('تعذّر الإرسال')}
-};
-function finishFile(status){transfer=null;$('sendFile').disabled=false;$('progressFile').textContent=status}
+  return key
+ }
+ function receiveWork(m){
+  const t=fileTransfer;if(!t||t.key!==m.key)return;
+  if(m.type==='workError')return failWork(m.message);
+  if(m.type==='workAck'&&t.mode==='upload'&&m.part===t.part){clearTimeout(t.timer);fileTransfer=null;t.resolve();return}
+  if(m.type!=='workData'||t.mode!=='read'||t.parts.length!==m.part)return;
+  t.parts.push(Uint8Array.from(atob(m.data),c=>c.charCodeAt(0)));
+  if(t.parts.length===m.count){clearTimeout(t.timer);fileTransfer=null;t.resolve(new Blob(t.parts,{type:{pdf:'application/pdf',jpg:'image/jpeg',png:'image/png'}[m.kind]}))}
+ }
+ function workDownload(id,file){
+  return button('تنزيل '+file.kind.toUpperCase()+' • '+Math.ceil(file.size/1024)+' KB',async()=>{
+   try{
+    const {promise}=waitFile('read',file.key);
+    if(!send('workRead',{id,key:file.key}))failWork();
+    const blob=await promise;
+    if(window.Zad)return saveAttachment(blob,file.kind);
+    const a=el('a'),url=URL.createObjectURL(blob);a.href=url;a.download='Zad-Homework.'+file.kind;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+   }catch(e){note(e.message)}
+  })
+ }
 async function saveAttachment(blob,kind){
  if(!Zad.save('start',kind))return note('تعذر بدء الحفظ');
  try{
@@ -271,23 +264,6 @@ async function saveAttachment(blob,kind){
   if(!Zad.save('done',''))throw Error()
  }catch{Zad.save('cancel','');note('تعذر حفظ الملف')}
 }
-function receiveShare(m){
- if(m.id!==active||!self)return;
- if(m.type==='direct'){inbox('خاص • '+m.name,document.createTextNode(m.body));return}
- if(m.type==='fileSent'){if(transfer===m.key){finishFile('تم إرسال الملف');$('attachment').value=''}return}
- if(!m.part)incoming.set(m.from,{key:m.key,parts:[]});
- const item=incoming.get(m.from);if(!item||item.key!==m.key||item.parts.length!==m.part)return;
- item.parts.push(Uint8Array.from(atob(m.data),x=>x.charCodeAt(0)));
- if(item.parts.length!==m.count)return;
- incoming.delete(m.from);
- const blob=new Blob(item.parts,{type:{jpg:'image/jpeg',png:'image/png',pdf:'application/pdf'}[m.kind]});
- const a=el('a','حفظ '+m.kind.toUpperCase()+' • '+Math.ceil(blob.size/1024)+' KB','link');
- a.href=URL.createObjectURL(blob);savedLinks.push(a.href);a.download='Zad-'+Date.now()+'.'+m.kind;
- if(window.Zad)a.onclick=e=>{e.preventDefault();saveAttachment(blob,m.kind)};
- inbox((m.group?'للجميع':'خاص')+' • '+m.name,a);
- if(savedLinks.length>20){const old=savedLinks.shift();URL.revokeObjectURL(old);for(const link of $('inbox').querySelectorAll('a'))if(link.href===old)link.parentElement.remove()}
-}
-
 function message(m){const node=el('div');node.append(el('b',m.name+' • '),document.createTextNode(m.body));$('messages').append(node);$('messages').scrollTop=$('messages').scrollHeight}
 let currentQuiz=null;
 const answers=[];
@@ -339,7 +315,7 @@ function drawQuiz(m){
 function room(m){
  retryCount=0;joining=false;
  if(m.id!==active)return;
- view('call');self=m.members.find(x=>x.uid===uid);closeTime=m.end;setupSharing(m);
+ view('call');self=m.members.find(x=>x.uid===uid);closeTime=m.end;$('chat').hidden=role==='student'&&!self.permissions?.chat;
  const mine=m.rec&&(m.recorder?m.recorder===uid:role==='teacher');
  if(!mine)av.record(false);
  av.sync(m.members,self);recording=mine;
@@ -361,7 +337,7 @@ function room(m){
  for(const x of m.members){
   const row=el('div',x.name+' • '+names[x.role]+(x.hand?' ✋':''));
   if(role!=='student'&&x.role==='student'){
-   for(const [key,label] of [['chat','العام'],['dm','الخاص'],['files','الملفات'],['peers','مراسلة الزملاء']]){
+   for(const [key,label] of [['chat','العام']]){
     const on=!!x.permissions?.[key];
     row.append(button((on?'منع ':'السماح • ')+label,()=>send('permit',{target:x.uid,key,on:!on})))
    }
@@ -378,17 +354,21 @@ function room(m){
 let taskFocus=0,taskFilter='all',taskLimit=12;
 function taskCenter(){
  const box=$('taskCenter'),student=role==='student',stamp=now(),items=[];
- for(const r of [...rows,...groups.filter(g=>!g.archived)])for(const [i,[due,missing,pending,graded,score]] of (r.work||[]).entries()){
+ for(const r of [...rows,...groups])for(const [i,[due,missing,pending,graded,score]] of (r.work||[]).entries()){
   const open=missing>0&&due>=stamp,urgent=open&&due-stamp<=86400000;
   items.push({r,num:i+1,due,missing,pending,graded,score,open,urgent,late:missing>0&&!open})
  }
- box.hidden=!items.length;box.replaceChildren();if(!items.length)return;
+ box.replaceChildren();
  const count=k=>items.filter(x=>x[k]).length;
  const total=k=>items.reduce((v,x)=>v+x[k],0);
  const heading=el('h2','مركز الواجبات'),filters=el('div','','tools'),feed=el('div');
  box.append(heading,el('p',student?'مطلوب منك '+total('missing')+' بما فيها الفائتة • بانتظار التصحيح '+total('pending')+' • تم التصحيح '+total('graded'):'تسليمات تحتاج تصحيح '+total('pending')+' • لم تُسلّم '+total('missing')+' • تم تصحيحها '+total('graded')));
  if(count('urgent'))box.append(el('strong','⏰ آخر ٢٤ ساعة لتسليم '+count('urgent')+' من الواجبات المتبقية'));
- box.append(filters,feed);
+ const picker=el('select');picker.setAttribute('aria-label','اختيار الفصل أو الحصة');
+ picker.append(new Option('اختر الفصل أو الحصة',''));
+ for(const r of [...groups,...rows].filter(r=>role==='student'?r.taskCount:!r.archived||r.taskCount))picker.append(new Option(r.title+' • '+(r.isGroup?'فصل دائم':when(r.start)),r.id));
+ const launch=button(role==='student'?'عرض الواجبات':'فتح الواجبات أو نشر تكليف',()=>{if(picker.value)loadTasks(picker.value);else note('اختر الفصل أو الحصة')},'primary');
+ box.append(picker,launch,filters,feed);
  for(const [key,label] of [['all','الكل'],['open','لم يُسلّم'],['urgent','خلال ٢٤ ساعة'],['pending','بانتظار التصحيح'],['graded','تم التصحيح'],['late','فات الموعد']]){
   const b=button(label,()=>{taskFilter=key;taskLimit=12;taskCenter()},taskFilter===key?'primary':'');
   b.setAttribute('aria-pressed',String(key===taskFilter));filters.append(b)
@@ -459,15 +439,15 @@ function groupPanel(){
  $('classHeading').textContent='الفصول الدائمة ('+groups.filter(g=>!g.archived).length+')';
  const pick=id=>{selectedGroup=id;past=false;render();$('cards').scrollIntoView({block:'start'})};
  box.append(button('كل الحصص',()=>pick('')));
- if(!groups.length)box.append(el('p',role==='admin'?'من جدولة حصة اختار المعلم والطلاب واكتب الاسم، ثم اضغط حفظ كفصل دائم.':'اضغط إنشاء فصل دائم من بطاقة حصة مسندة إليك.'));
+ if(!groups.length)box.append(el('p',role==='admin'?'من جدولة حصة اختار المعلم والطلاب واكتب الاسم، ثم اضغط حفظ كفصل دائم.':'تظهر هنا الفصول التي تثبتها الإدارة.'));
  for(const g of groups){
   const card=el('article','','card'),tools=el('div','','tools');
   const sessions=rows.filter(x=>x.groupId===g.id&&!x.ended).sort((a,b)=>a.start-b.start);
   card.append(el('h3',g.title+(g.archived?' • مؤرشف':'')),el('div','المعلّم • '+g.teacher));
   if(g.students)card.append(el('div','الطلاب • '+g.students.join('، ')));
   card.append(el('small',sessions.length?'الموعد الأقرب • '+when(sessions[0].start):'لا توجد حصص قادمة'));
-  tools.append(button('حصص الفصل',()=>pick(g.id)),button('واجبات الفصل ('+g.taskCount+')',()=>loadTasks(g.id)));
-  if(role!=='student'){
+  tools.append(button('حصص الفصل',()=>pick(g.id)));
+  if(role==='admin'){
    if(!g.archived)tools.append(button('جدولة أسبوعية',()=>scheduleGroup(g),'primary'));
    tools.append(button(g.archived?'إعادة فتح الفصل':'أرشفة',()=>{
     if(g.archived||confirm('الأرشفة توقف النشر والتسليم والتصحيح في الفصل. المواعيد المحجوزة ستظل قائمة.'))send('archiveGroup',{id:g.id,archive:!g.archived})
@@ -506,55 +486,70 @@ function render(){
   }
   if(role!=='admin'&&r.ended&&r.attendance?.length)tools.append(button(role==='student'?'حضوري':'تقرير الحضور',()=>report(r)));
   if(role==='admin')tools.append(button('سجل الحصة',()=>report(r)));
-  if(role!=='student'&&!r.groupId)tools.append(button('إنشاء فصل دائم',()=>{
+  if(role==='admin'&&!r.groupId)tools.append(button('إنشاء فصل دائم',()=>{
    const title=prompt('اسم الفصل بنفس المعلم والطلاب',r.title);if(title?.trim())send('makeGroup',{source:r.id,title})
   }));
-  tools.append(button('الواجبات ('+(r.taskCount||0)+')',()=>loadTasks(r.id)));card.append(tools);box.append(card)
+  card.append(tools);box.append(card)
  }
 }
 let homeworkId='';
+ function workTab(open){
+  show('workPane',open);show('lessonPane',!open);$('workTab').className=open?'primary':'';$('lessonTab').className=open?'':'primary';
+  if(!open){homeworkId='';show('workDetail',false)}else taskCenter()
+ }
+ $('workTab').onclick=()=>workTab(true);$('lessonTab').onclick=()=>workTab(false);
 function loadTasks(id,num=0){
- taskFocus=num;
+ workTab(true);taskFocus=num;
  homeworkId=id;send('homework',{id,action:'list'})
 }
 function drawTasks(m){
  const r=[...rows,...groups].find(x=>x.id===m.id);if(!r||m.id!==homeworkId)return;
- const box=$('report');reportId=r.id;
- box.replaceChildren(button('إغلاق',()=>{homeworkId=reportId='';show('report',false)}),el('h2','واجبات • '+r.title),el('small',r.isGroup?(r.archived?'مؤرشف • للقراءة فقط':'واجبات دائمة للفصل • المواعيد بتوقيت القاهرة'):'المواعيد بتوقيت القاهرة. تتاح الواجبات حتى حذف سجل الحصة بعد ٣٠ يومًا من انتهائها.'));
- function form(parent,label,max,action,extra,initial=''){
+ const box=$('workDetail');
+ box.replaceChildren(button('إغلاق',()=>{homeworkId='';show('workDetail',false)}),el('h2','واجبات • '+r.title),el('small',r.isGroup?(r.archived?'مؤرشف • للقراءة فقط':'واجبات دائمة للفصل • المواعيد بتوقيت القاهرة'):'المواعيد بتوقيت القاهرة. تتاح الواجبات حتى حذف سجل الحصة بعد ٣٠ يومًا من انتهائها.'));
+ function form(parent,label,max,action,extra,initial='',initialLink=''){
   const f=el('form'),input=el('textarea'),submit=el('button',label,'primary');
-  input.value=initial;input.maxLength=max;input.placeholder=action.action==='grade'?'ملاحظات التصحيح':'اكتب النص أو الصق رابط الملف';input.required=action.action!=='grade';input.style.cssText='width:100%;min-height:90px;margin:10px 0';
-  f.append(input);let n;
+  input.value=initial;input.maxLength=max;input.placeholder=action.action==='grade'?'ملاحظات التصحيح':'اكتب النص أو الصق رابط الملف';input.required=false;input.style.cssText='width:100%;min-height:90px;margin:10px 0';
+  f.append(input);let n,link,file;
+  if(action.action!=='grade'){
+   link=el('input');link.type='url';link.placeholder='رابط HTTPS (اختياري)';link.value=initialLink||'';
+   file=el('input');file.type='file';file.accept='application/pdf,image/jpeg,image/png';
+   const l=el('label','صورة أو ملف PDF حتى ٣ ميجابايت');l.append(file);f.append(link,l)
+  }
   if(extra){
    n=el('input');n.type='number';n.min=extra[1];n.max=extra[2];n.value=extra[3];n.required=true;
    const l=el('label',extra[0]);l.append(n);f.append(l)
   }
   submit.type='submit';f.append(submit);parent.append(f);
-  f.onsubmit=e=>{
-   e.preventDefault();
-   if(!input.value.trim()&&input.required)return;
-   if(send('homework',{id:r.id,...action,text:input.value.trim(),...(n?{[extra[4]]:Number(n.value)}:{})})){
-    submit.disabled=true;setTimeout(()=>submit.disabled=false,1800)
-   }
+  f.onsubmit=async e=>{
+   e.preventDefault();if(submit.disabled)return;
+   submit.disabled=true;
+   try{
+    const key=file?.files[0]?await uploadWork(r.id,file.files[0]):null;
+    if(!send('homework',{id:r.id,...action,text:input.value.trim(),...(link?{link:link.value.trim()}:{}),...(key?{file:key}:{}),...(n?{[extra[4]]:Number(n.value)}:{})}))throw Error('تعذّر إرسال الواجب');
+   }catch(e){note(e.message)}finally{setTimeout(()=>submit.disabled=false,800)}
   }
  }
  if(!r.archived&&role!=='student'&&m.tasks.length<(r.isGroup?50:10))form(box,'نشر واجب',800,{action:'add'},['مهلة التسليم بالأيام',1,14,7,'days']);
  if(!m.tasks.length)box.append(el('p','لا توجد واجبات بعد.'));
+ function attachments(card,x){
+  if(x.link){const a=el('a','فتح الرابط','link');a.href=x.link;a.target='_blank';a.rel='noopener noreferrer';card.append(a)}
+  if(x.file)card.append(workDownload(r.id,x.file))
+ }
  for(const t of m.tasks){
   const card=el('article','','card');card.id='work-'+t.number;box.append(card);card.style.overflowWrap='anywhere';
-  card.append(el('h3','واجب '+t.number+' • '+t.text),el('small','آخر تسليم '+when(t.due)));
+  card.append(el('h3','واجب '+t.number+' • '+t.text),el('small','آخر تسليم '+when(t.due)));attachments(card,t);
   for(const p of t.students){
    const a=p.answer;
    card.append(el('h4',p.name+' • '+(!a?'لم يسلّم':a.score==null?'بانتظار التصحيح':a.score+'/100')));
-   if(a)card.append(el('p',a.text),el('small',when(a.at)),el('p',a.feedback||''));
+   if(a){card.append(el('p',a.text),el('small',when(a.at)),el('p',a.feedback||''));attachments(card,a)}
    if(r.archived)continue;
    if(role==='student'&&a?.score==null){
     if(now()>t.due)card.append(el('p','انتهت المهلة'));
-    else form(card,a?'تعديل الإجابة':'تسليم الحل',2000,{action:'submit',number:t.number},null,a?.text)
+    else form(card,a?'تعديل الإجابة':'تسليم الحل',2000,{action:'submit',number:t.number},null,a?.text,a?.link)
    }else if(role!=='student'&&a)form(card,'حفظ التصحيح',500,{action:'grade',number:t.number,student:p.number,at:a.at},['الدرجة من ١٠٠',0,100,a.score??'','score'],a.feedback)
   }
  }
- show('report',true);($('work-'+taskFocus)||box).scrollIntoView({block:'center'})
+ show('workDetail',true);($('work-'+taskFocus)||box).scrollIntoView({block:'center'})
 }
 function attendanceView(r,box){
  const data=role==='admin'?attendance(r):r.attendance;
@@ -662,8 +657,7 @@ function tick(){
 }
 function received({data}){
  const m=JSON.parse(data);
- if(['direct','attachment','fileSent'].includes(m.type))return receiveShare(m);
- if(m.type==='error'&&transfer)finishFile('تعذّر الإرسال');
+ if(['workAck','workData','workError'].includes(m.type))return receiveWork(m);
  if(m.type==='diagnosticsAck'){
   for(const x of historyRows)if(m.accepted.some(([t,c])=>t===x.time&&c===x.code))x.sent=true;
   persistErrors();return
@@ -677,6 +671,7 @@ function received({data}){
   if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts)note('');attempts=0;groups=m.groups||[];rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
   $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('members',role==='admin');show('adminDiagnostics',role==='admin');if(role!=='admin')$('adminFeed').replaceChildren();flushErrors();render();handleFallback();
   resume();
+  if(homeworkId&&![...rows,...groups].some(r=>r.id===homeworkId)){homeworkId='';show('workDetail',false)}
   if(reportId&&![...rows,...groups].some(r=>r.id===reportId)){show('report',false);reportId=''}
  }else if(m.type==='groupCreated'){
   $('classes').open=true;show('schedule',false);note('تم إنشاء الفصل الدائم');$('classes').scrollIntoView()
@@ -696,7 +691,7 @@ let retryCount=0;
 let authenticated=false,stopped=false,connecting=false,retryTimer,attempts=0,resumeRoom=null,lastReply,joining=false;
 function lost(ws,code){
  if(ws!==socket||stopped)return;
- authenticated=false;socket=null;transmitting=false;clearSharing();if(code!==1008)fault("socket");clearInterval(timer);clearInterval(ping);
+ authenticated=false;socket=null;transmitting=false;failWork('انقطع الاتصال');if(code!==1008)fault("socket");clearInterval(timer);clearInterval(ping);
  try{ws.close()}catch{}
  if(!resumeRoom&&active&&(self||joining||!$('wait').hidden)){
   resumeRoom={id:active,uid,role};

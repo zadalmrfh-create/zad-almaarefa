@@ -1,6 +1,7 @@
 import {backup} from './access.mjs';
 import {member,resolve,jobs,summary} from './members.mjs';
 import {Hub} from './engine.mjs';
+import {WorkFiles} from './work-files.mjs';
 async function identify(request,env){
  const token=request.headers.get('Authorization')?.match(/^Bearer ([^ ]+)$/)?.[1];
  if(!token||token.length>6000||!env.FIREBASE_WEB_KEY)throw Error('token_or_config');
@@ -17,7 +18,7 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Groups':'1','X-Zad-Sharing':'1','X-Zad-Homework':'2','X-Zad-Attendance':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(['/ticket','/manage'].includes(url.pathname)&&req.method==='POST'){
@@ -68,6 +69,8 @@ export class Academy{
    else if(r)this.sql.exec('INSERT OR REPLACE INTO rooms VALUES (?,?)',r.id,JSON.stringify(r));
    else this.sql.exec('DELETE FROM rooms WHERE id=?',id)
   });
+  this.workFiles=new WorkFiles(this.sql,this.hub);
+  this.hub.fileFor=(r,c,key)=>this.workFiles.validate(r,c,key);
   this.hub.memberActive=p=>this.lookup(p.uid)?.role===p.role;
   this.listeners=new Map();
   this.sql.exec('CREATE TABLE IF NOT EXISTS callKeys(token TEXT PRIMARY KEY,uid TEXT,expires INTEGER)');
@@ -221,6 +224,9 @@ export class Academy{
     const msg=JSON.parse(e.data);last=Date.now();
     if(msg.op==='ping')return send({type:'pong'});
     if(closed)return;
+    if(msg.op==='workUpload'||msg.op==='workRead'){
+     try{if(msg.op==='workUpload')this.workFiles.upload(c,msg);else this.workFiles.read(c,msg)}catch(err){send({type:'workError',key:msg.key,message:err.message})}return
+    }
     if(msg.op==='diagnostics'){
      if(Date.now()<reportAfter||!Array.isArray(msg.rows))return;
      reportAfter=Date.now()+9000;

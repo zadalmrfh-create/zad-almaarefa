@@ -84,7 +84,7 @@ export class Hub{
  broadcast(r){
   const clients=this.peers(r),live=clients.filter(x=>x.live);
   const info=x=>({permissions:permissions(r,x),uid:x.uid,name:x.name,role:x.role,hand:x.hand,handAt:x.handAt||0,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
-  for(const x of clients)x.send(x.live?{type:'room',id:r.id,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.uid||'',chat:[...r.chat,{name:'الواجبات • خاص',body:instructions(x)}]}:{type:'waiting',id:r.id});
+  for(const x of clients)x.send(x.live?{type:'room',id:r.id,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.uid||'',chat:r.chat}:{type:'waiting',id:r.id});
  }
  stopRec(r){for(const c of this.peers(r))c.recording=false}
  admit(c,r){
@@ -129,6 +129,7 @@ export class Hub{
   const group=this.groups.get(m.id);
   const owner=g=>admin||c.role==='teacher'&&g.people[0].uid===c.uid;
   if(op==='makeGroup'){
+   check(admin,'إنشاء الفصول للإدارة فقط');
    check(this.groups.size<200,'بلغت المنصة حد الفصول');
    const source=this.rooms.get(m.source);
    if(m.source)check(source&&owner(source),'اختر حصة تخصك');
@@ -148,17 +149,20 @@ export class Hub{
    c.send({type:'groupCreated',id:g.id});return this.lists()
   }
   if(op==='archiveGroup'){
-   check(group&&owner(group)&&typeof m.archive==='boolean');
+   check(group&&admin&&typeof m.archive==='boolean');
    group.archived=m.archive;this.persist(group);return this.lists()
   }
   if(group&&op==='homework'){
+   check(!c.room,'افتح قسم الواجبات بعد مغادرة الحصة');
    check(owner(group)||c.role==='student'&&group.people.slice(1).some(x=>x.uid===c.uid));
    check(!group.archived||m.action==='list','الفصل مؤرشف');
+   if(m.file){check(this.fileFor);m={...m,file:this.fileFor(group,c,m.file)}}
    homework(group,c,m,now);
    if(m.action!=='list'){this.persist(group);this.lists()}
    return c.send({type:'homework',id:group.id,tasks:tasks(group,c)})
   }
   if(op==='schedule'){
+   check(admin,'تثبيت المواعيد للإدارة فقط');
    if(m.groupId){
     const g=this.groups.get(m.groupId);
     check(g&&owner(g)&&!g.archived&&g.people.every(p=>this.memberActive(p)),'راجع حالة الفصل وأعضائه');
@@ -180,16 +184,12 @@ export class Hub{
   const r=this.rooms.get(m.id);check(r,'الحصة غير موجودة');
   const person=r.people.find(x=>x.uid===c.uid&&x.role===c.role);
   check(admin||person);
-  const privateCommand=op==='chat'&&typeof m.text==='string'&&m.text.trim().startsWith('/');
-  if(op==='homework'||privateCommand){
-   if(privateCommand)check(c.room===r.id&&c.live);
-   const request=privateCommand?command(m.text.trim()):m;
-   homework(r,c,request,now);
-   if(request.action!=='list'){this.persist(r);this.lists()}
-   if(privateCommand)privateTasks(r,c);
-   else c.send({type:'homework',id:r.id,tasks:tasks(r,c)});
-   if(request.action!=='list')for(const x of this.peers(r))if(x.live&&x!==c&&(request.action==='add'||request.action==='submit'&&x.role!=='student'||request.action==='grade'&&r.people[request.student]?.uid===x.uid))x.send({type:'message',message:{name:'الواجبات',body:'تحديث جديد • اكتب /واجباتي للمراجعة'}});
-   return
+  if(op==='homework'){
+   check(!c.room,'افتح قسم الواجبات بعد مغادرة الحصة');
+   if(m.file){check(this.fileFor);m={...m,file:this.fileFor(r,c,m.file)}}
+   homework(r,c,m,now);
+   if(m.action!=='list'){this.persist(r);this.lists()}
+   return c.send({type:'homework',id:r.id,tasks:tasks(r,c)})
   }
   if(op==='history'){check(admin);return c.send({type:'history',id:r.id,chat:r.chat})}
   if(op==='review'){
@@ -233,45 +233,15 @@ export class Hub{
   }
   if(op==='end'){check(host);return this.finish(r,'انتهت الحصة')}
   if(op==='permit'){
-   check(host&&target?.live&&target.role==='student'&&['chat','dm','files','peers'].includes(m.key)&&typeof m.on==='boolean');
+   check(host&&target?.live&&target.role==='student'&&m.key==='chat'&&typeof m.on==='boolean');
    const rights=r.rights??=[];
    let entry=rights.find(x=>x.uid===target.uid);
    if(!entry){entry={uid:target.uid};rights.push(entry)}
    entry[m.key]=m.on;this.persist(r);this.broadcast(r);return
   }
-  if(op==='dm'||op==='file'){
-   const group=op==='file'&&m.target==='';
-   check(group||target?.live&&target!==c,'المستلم غير متصل');
-   const own=permissions(r,c);
-   check(host||own[op==='dm'?'dm':'files'],'الإرسال غير مسموح');
-   if(!group){
-    check(host||own.dm,'الخاص مغلق');
-    if(!host&&target.role==='student')check(own.peers&&permissions(r,target).peers&&permissions(r,target).dm,'مراسلة الزملاء غير متاحة')
-   }else check(host||own.chat,'المحادثة العامة مغلقة');
-   if(op==='dm'){
-    const body=line(m.text,500);
-    target.send({type:'direct',id:r.id,name:c.name,body});
-    c.send({type:'direct',id:r.id,name:'إلى '+target.name,body});return
-   }
-   const {part,count,key,data,kind}=m;
-   check(typeof data==='string'&&data.length>0&&data.length<=49152&&data.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(data));
-   check(Number.isInteger(part)&&Number.isInteger(count)&&count>0&&count<=86&&part>=0&&part<count&&(part<85||data.length<=16384)&&valid(key));
-   if(!part){
-    check(['pdf','png','jpg'].includes(kind)&&data.startsWith({pdf:'JVBERi',png:'iVBORw0KGgo',jpg:'/9j/'}[kind]),'اختر PDF أو صورة PNG أو JPG');
-    check(!c.nextUpload||now>=c.nextUpload,'انتظر قليلًا قبل إرسال ملف آخر');
-    c.nextUpload=now+2000;
-    c.upload={key,count,kind,next:0,at:now,room:r.id,to:m.target,users:group?this.peers(r).filter(x=>x.live&&x!==c):[target]}
-   }
-   const u=c.upload;
-   check(u&&u.room===r.id&&u.key===key&&u.count===count&&u.next===part&&u.to===m.target&&u.kind===kind&&now-u.at<90000);
-   const recipients=u.users.filter(x=>x.live&&x.room===r.id&&this.clients.has(x));
-   check(recipients.length,'لا يوجد مستلم متصل');
-   u.next++;
-   for(const x of recipients)x.send({type:'attachment',id:r.id,from:c.uid,name:c.name,group,key,part,count,data,kind});
-   if(u.next===count){c.upload=null;c.send({type:'fileSent',id:r.id,key})}
-   return
-  }
+  if(op==='dm'||op==='file')throw Error('استخدم محادثات زاد المعرفة أو قسم الواجبات');
   if(op==='chat'){
+   check(!String(m.text||'').trim().startsWith('/'),'استخدم قسم الواجبات خارج الحصة');
    check(host||permissions(r,c).chat,'المحادثة العامة مغلقة');
    check(r.chat.length<300,'تم بلوغ حد الرسائل');const body=line(m.text,500);
    r.chat.push({name:c.name,body,at:now});this.persist(r);
@@ -334,7 +304,7 @@ export function attendance(r){
 
 function tasks(r,c){
  const host=c.role!=='student';
- return (r.tasks||[]).map(({text,due,answers},i)=>({number:i+1,text,due,students:r.people.slice(1).map((p,j)=>({number:j+1,name:p.name,answer:answers[j]||null})).filter(x=>host||r.people[x.number].uid===c.uid)}))
+ return (r.tasks||[]).map(({text,due,answers,file,link},i)=>({number:i+1,text,due,file,link,students:r.people.slice(1).map((p,j)=>({number:j+1,name:p.name,answer:answers[j]||null})).filter(x=>host||r.people[x.number].uid===c.uid)}))
 }
 function homework(r,c,m,now){
  const host=c.role!=='student',list=r.tasks||[],num=m.number;
@@ -344,7 +314,7 @@ function homework(r,c,m,now){
   check(Number.isInteger(m.days)&&m.days>=1&&m.days<=14,'اختر من يوم إلى ١٤ يومًا');
   const due=r.isGroup?now+m.days*86400000:Math.min(now+m.days*86400000,(r.ended||r.end)+retention);
   check(due>now,'انتهت مدة الحصة المحفوظة');
-  list.push({text:line(m.text,800),due,answers:[]});r.tasks=list;return
+  list.push({...workContent(m,800),due,answers:[]});r.tasks=list;return
  }
  check(Number.isInteger(num)&&num>0&&num<=list.length,'راجع رقم الواجب');
  const task=list[num-1];
@@ -352,7 +322,7 @@ function homework(r,c,m,now){
   const i=r.people.findIndex(p=>p.uid===c.uid)-1;
   check(!host&&i>=0&&now<=task.due,'التسليم للطالب خلال المهلة فقط');
   check(task.answers[i]?.score==null,'تم تصحيح الواجب');
-  task.answers[i]={text:line(m.text,2000),at:now};return
+  task.answers[i]={...workContent(m,2000,task.answers[i]?.file),at:now};return
  }
  check(host&&m.action==='grade'&&Number.isInteger(m.student)&&m.student>0,'التصحيح للمعلم والإدارة');
  const a=task.answers[m.student-1];
@@ -361,30 +331,13 @@ function homework(r,c,m,now){
  const feedback=m.text?line(m.text,500):'';
  Object.assign(a,{score:m.score,feedback})
 }
-function instructions(c){
- return c.role==='student'?'/واجباتي لعرض التكليفات • /حل 1 إجابتك لتسليم الواجب الأول':'/واجب 7 نص التكليف لنشر واجب لمدة ٧ أيام • /واجباتي لعرض الحلول • /درجة 1 2 90 ملاحظات لتصحيح الواجب الأول للطالب الثاني'
+function workContent(m,max,previous){
+ const text=m.text?.trim()?line(m.text,max):'',file=m.file||previous;
+ let link='';
+ if(m.link){const u=new URL(line(m.link,1500));check(u.protocol==='https:'&&!u.username&&!u.password,'استخدم رابط HTTPS صالح');link=u.href}
+ check(text||link||file,'اكتب نصًا أو أضف رابطًا أو ملفًا');
+ return {text,link,...(file?{file}:{})}
 }
-function command(text){
- const [key,...a]=text.slice(1).trim().split(/\s+/);
- const num=()=>Number((a.shift()||'NaN').replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-1632)));
- if(key==='واجباتي')return {action:'list'};
- if(key==='واجب')return {action:'add',days:num(),text:a.join(' ')};
- if(key==='حل')return {action:'submit',number:num(),text:a.join(' ')};
- if(key==='درجة')return {action:'grade',number:num(),student:num(),score:num(),text:a.join(' ')};
- throw Error('أمر غير معروف. اكتب /واجباتي')
-}
-function privateTasks(r,c){
- const say=body=>c.send({type:'message',message:{name:'الواجبات • خاص',body}});
- say(instructions(c));
- for(const t of tasks(r,c)){
-  say('واجب '+t.number+' • '+t.text+' • الموعد '+new Date(t.due).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'}));
-  for(const p of t.students){
-   const a=p.answer;
-   say(p.number+' • '+p.name+' • '+(!a?'لم يسلّم':a.text+' • '+(a.score==null?'بانتظار التصحيح':a.score+'/100 '+a.feedback)))
-  }
- }
-}
-
 function permissions(r,c){
  const p=r.rights?.find(x=>x.uid===c.uid);
  return {chat:p?.chat??true,dm:p?.dm??true,files:p?.files??false,peers:p?.peers??false}

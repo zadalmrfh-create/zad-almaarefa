@@ -5,7 +5,7 @@
 <header><div class="brand"><img src="meet26.png" alt=""> <div>زاد ميت<small>زاد المعرفة · الفصول المباشرة</small></div></div><nav><span id="state" role="status">جارٍ الاتصال</span><button id="theme">تبديل المظهر</button><a id="home" href="../../index.html">لوحتي</a></nav></header>
 <main>
 <button id="siteGoogle" hidden>تسجيل الدخول باستخدام Google</button><p id="notice" role="alert" hidden></p>
-<section id="lobby"><div class="row"><div><small>بتوقيت القاهرة</small><h1>حصصي المباشرة</h1></div><button id="new" class="gold" hidden>＋ جدولة حصة</button></div>
+<section id="lobby"><div class="tools"><button id="lessonTab" class="primary">الحصص والفصول</button><button id="workTab">الواجبات</button><span id="platformChat"></span></div><section id="lessonPane"><div class="row"><div><small>بتوقيت القاهرة</small><h1>حصصي المباشرة</h1></div><button id="new" class="gold" hidden>＋ جدولة حصة</button></div>
 <button id="members" hidden>حسابات زاد ميت</button>
 <details class="card" id="diagBox"><summary style="cursor:pointer;font-weight:bold">تشخيص الاتصال وسجل الأعطال</summary>
 <p>آخر ٣٠ عطلًا على الجهاز خلال أسبوع. الفحص لا يشغّل الكاميرا أو الميكروفون.</p>
@@ -26,8 +26,8 @@
 <label>عدد الأسابيع شامل الأول<input type="number" min="1" max="12" value="1" id="repeat" required></label></div>
 <p>يفتح الدخول قبل الموعد بخمس دقائق. يُحجز مقعد مستقل للإدارة.</p><button id="makeGroup" type="button">حفظ كفصل دائم</button><button class="primary" id="save">حفظ وإرسال التذكيرات</button></form>
 <div class="row tabs"><button id="next" class="primary">القادمة والجارية</button><button id="past">السجل والتقييمات</button></div>
-<details class="card" id="classes"><summary id="classHeading" style="cursor:pointer;font-weight:bold">الفصول الدائمة</summary><div id="classList"></div><form hidden id="groupSchedule" class="card"></form></details><section id="taskCenter" hidden class="card"></section><div id="cards"></div>
-<div id="report" class="card" hidden></div>
+<details class="card" id="classes"><summary id="classHeading" style="cursor:pointer;font-weight:bold">الفصول الدائمة</summary><div id="classList"></div><form hidden id="groupSchedule" class="card"></form></details><div id="cards"></div>
+<div id="report" class="card" hidden></div></section><section id="workPane" hidden><section id="taskCenter" class="card"></section><div id="workDetail" class="card" hidden></div></section>
 </section>
 <section id="preview" class="card" hidden>
 <h2 id="previewName"></h2><video id="local" autoplay muted playsinline></video><meter id="level" aria-label="مستوى الميكروفون" min="0" max="80"></meter>
@@ -78,11 +78,7 @@
 <div class="tools"><label id="guestInk">القلم <input type="color" id="guestColor" value="#aa213b"><select id="guestWidth" aria-label="سمك القلم"><option value="3">رفيع</option><option value="6" selected>متوسط</option><option value="10">عريض</option></select></label><button id="fitGuest">احتواء</button><button id="saveGuest">حفظ الصفحة PNG</button></div>
 <div class="boardScroll"><canvas id="guestPaper" width="1600" height="1120"></canvas></div></section></div>
 <aside class="card"><h3>المشاركون</h3><div id="people"></div><h3>المحادثة الجماعية</h3><small>محفوظة للإدارة لمدة ٣٠ يوم</small><div id="messages" role="log"></div><form id="chat"><input id="text" aria-label="رسالة للجميع" required maxlength="500" placeholder="اكتب للجميع"><button class="primary">إرسال</button></form>
-<section id="sharing"><h3>الخاص والملفات</h3><small>الرسائل الخاصة والملفات متاحة أثناء الحصة فقط. احفظ الملف قبل المغادرة.</small>
-<label>المستلم<select id="recipient"></select></label>
-<form id="privateForm"><input id="privateText" placeholder="رسالة خاصة" maxlength="500" required><button class="primary">إرسال خاص</button></form>
-<div id="fileControls" hidden><label>ملف PDF أو صورة JPG أو PNG حتى ٣ ميجابايت<input id="attachment" type="file" accept="application/pdf,image/jpeg,image/png"></label><button id="sendFile" type="button">إرسال الملف</button><small id="progressFile" role="status"></small></div>
-<div id="inbox" aria-live="polite" style="max-height:320px;overflow:auto"></div></section></aside></div></section>
+</aside></div></section>
 <section id="downloads"></section>
 <dialog id="meetSettings" class="meetSheet" aria-labelledby="prefsTitle">
 <div class="sheetTitle"><span id="prefsTitle">إعدادات الحصة</span><button data-close aria-label="إغلاق">×</button></div>
@@ -99,5 +95,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="app.js?v=progress26"></script></body></html>
+</main><script type="module" src="app.js?v=work27"></script><script type="module" src="meet-chat.js?v=27"></script></body></html>
 

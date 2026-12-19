@@ -30,8 +30,8 @@ const a=async()=>WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1
    let energy=0;
    for(let j=0;j<480;j++)energy+=frame[j]*frame[j];
    const rms=Math.sqrt(energy/480)/32767;
-   if(speech>.28||rms>.045)hold=16;
-   const target=steady>=32?.18:hold>0||speech>.12?1:Math.min(1,.14+speech*3+rms*6);
+   if(speech>.20||rms>.035)hold=20;
+   const target=hold>0||speech>.12?1:steady>=32?.10:Math.min(1,.16+speech*3+rms*6);
    if(hold>0)hold--;
    const rate=target>gain?.018:.00065;
    for(let j=0;j<480;j++){

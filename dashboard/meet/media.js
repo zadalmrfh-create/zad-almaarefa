@@ -175,7 +175,7 @@ export function media($,send,note,fault=()=>{}){
   try{
    const ac=ctx();
    if(!ac.audioWorklet||ac.sampleRate!==48000)throw Error();
-   if(!loader)loader=Promise.all([ac.audioWorklet.addModule(new URL('./noise-worklet.js?v=23',import.meta.url)),
+   if(!loader)loader=Promise.all([ac.audioWorklet.addModule(new URL('./noise-worklet.js?v=27',import.meta.url)),
     fetch(new URL('./rnnoise.wasm',import.meta.url)).then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})]);
    const [,wasmBinary]=await loader;
    if(rev!==revision||raw.readyState!=='live')return;
@@ -190,7 +190,7 @@ export function media($,send,note,fault=()=>{}){
    if(rev!==revision||raw.readyState!=='live'){node.port.postMessage('destroy');node.port.close();return}
    const src=ac.createMediaStreamSource(new MediaStream([raw])),dest=ac.createMediaStreamDestination();
    dest.channelCount=1;
-   const high=ac.createBiquadFilter();high.type='highpass';high.frequency.value=80;high.Q.value=.707;
+   const high=ac.createBiquadFilter();high.type='highpass';high.frequency.value=95;high.Q.value=.707;
    src.connect(high);high.connect(node);node.connect(dest);loading=false;
    const clean=dest.stream.getAudioTracks()[0];
    filter={node,src,clean,dest};

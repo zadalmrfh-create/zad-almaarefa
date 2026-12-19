@@ -16,29 +16,14 @@ function live(){
  for(const c of [s,b])act(t,{op:'admit',target:c.uid});
  return {...f,permit:(u,key,on)=>act(t,{op:'permit',target:u.uid,key,on})}
 }
-test('private text only to sender and recipient, never in transcript',()=>{
+test('legacy private and attachment methods are disabled on the server',()=>{
  const {s,b,t,act,m,room,permit}=live();
- act(s,{op:'dm',target:t.uid,text:'secret'});
- assert.equal(m(t).at(-1).body,'secret');assert.equal(m(s).at(-1).body,'secret');
+ assert.throws(()=>act(s,{op:'dm',target:t.uid,text:'secret'}));
+ assert.throws(()=>act(t,{op:'file',target:'',key:'key',part:0,count:1,data:'JVBERi0x',kind:'pdf'}));
+ for(const k of ['dm','files','peers'])assert.throws(()=>permit(s,k,true));
  assert.ok(!JSON.stringify(m(b)).includes('secret'));assert.ok(!JSON.stringify(room()).includes('secret'));
- permit(s,'dm',false);assert.throws(()=>act(s,{op:'dm',target:t.uid,text:'hi'}))
-});
-test('peers must both be enabled and students cannot grant rights',()=>{
- const {s,b,t,act,permit}=live(),dm={op:'dm',target:b.uid,text:'hi'};
- assert.throws(()=>act(s,dm));permit(s,'peers',true);assert.throws(()=>act(s,dm));
- permit(b,'peers',true);act(s,dm);assert.throws(()=>act(s,{op:'permit',target:b.uid,key:'chat',on:false}));
+ act(s,{op:'chat',text:'group message'});assert.equal(m(b).at(-1).message.body,'group message');
+ assert.throws(()=>act(s,{op:'permit',target:b.uid,key:'chat',on:false}));
  permit(s,'chat',false);assert.throws(()=>act(s,{op:'chat',text:'denied'}));
  act(s,{op:'leave'});act(s,{op:'join',consent:true});act(t,{op:'admit',target:s.uid});assert.throws(()=>act(s,{op:'chat',text:'denied'}))
-});
-const file={op:'file',key:'key',part:0,count:2,data:'JVBERi0x',kind:'pdf'};
-test('file relay scope, revocation mid-transfer, and sequencing',()=>{
- const {t,s,b,act,permit,m,room}=live(),f={...file,target:t.uid};
- assert.throws(()=>act(s,f));permit(s,'files',true);assert.throws(()=>act(s,{...f,data:'AAAA'}));act(s,f);
- assert.equal(m(t).at(-1).data,f.data);assert.ok(!m(b).some(x=>x.type==='attachment'));
- permit(s,'files',false);assert.throws(()=>act(s,{...f,part:1}));assert.ok(!JSON.stringify(room()).includes(f.data))
-});
-test('group file reaches both live students only and sender receives completion',()=>{
- const {t,s,b,o,act,m}=live();act(t,{...file,target:'',count:1});
- for(const c of [s,b])assert.equal(m(c).at(-1).type,'attachment');
- assert.equal(m(t).at(-1).type,'fileSent');assert.ok(!m(o).some(x=>x.type==='attachment'))
 })
