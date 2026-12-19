@@ -57,7 +57,7 @@ export class Hub{
  }
  peers(r){return [...this.clients].filter(c=>c.room===r.id)}
  list(c){
-  const rows=[];
+  const rows=[],byGroup=new Map();
   for(const r of this.rooms.values()){
    if(c.role!=='admin'&&!r.people.some(x=>x.uid===c.uid&&x.role===c.role))continue;
    const {id,title,start,end,ended,teacher,recording,started}=r;
@@ -68,6 +68,7 @@ export class Hub{
     row.attendance=c.role==='teacher'?data:data.filter(x=>x.uid===c.uid)
    }
    row.groupId=r.groupId;addWork(row,r,c);
+   if(r.groupId){if(!byGroup.has(r.groupId))byGroup.set(r.groupId,[]);byGroup.get(r.groupId).push(r)}
    rows.push(row)
   }
   const groups=[];
@@ -75,7 +76,7 @@ export class Hub{
    if(c.role!=='admin'&&!g.people.some(x=>x.uid===c.uid&&x.role===c.role))continue;
    const info={id:g.id,title:g.title,isGroup:true,teacher:g.teacher,archived:g.archived};
    if(c.role!=='student')info.students=g.people.slice(1).map(x=>x.name);
-   addWork(info,g,c);groups.push(info)
+   addWork(info,g,c);info.progress=classProgress(g,byGroup.get(g.id)||[],c,this.clock());groups.push(info)
   }
   c.send({type:'list',groups,rows,now:this.clock(),role:c.role,uid:c.uid})
  }
@@ -396,4 +397,34 @@ function addWork(row,r,c){
     for(const {answer} of students)if(!answer)missing++;else if(answer.score==null)pending++;else graded++;
     return [due,missing,pending,graded,c.role==='student'?students[0]?.answer?.score??null:null]
    });
+}
+
+function classProgress(g,rooms,c,now){
+ const students=new Map();
+ for(const p of g.people.slice(1)){
+  if(c.role==='student'&&p.uid!==c.uid)continue;
+  students.set(p.uid,{name:p.name,sessions:0,present:0,total:0,shared:0,tasks:0,sent:0,overdue:0,graded:0,points:0})
+ }
+ for(const r of [g,...rooms]){
+  if(r!==g&&r.ended&&r.ended>=r.start-early&&r.ended>=now-30*86400000){
+   let data=completed.get(r);
+   if(!data){data=attendance(r);completed.set(r,data)}
+   for(const a of data){
+    const p=students.get(a.uid);if(!p||!a.total)continue;
+    p.sessions++;if(a.shared)p.present++;
+    p.shared+=a.shared;p.total+=a.total
+   }
+  }
+  for(let i=1;i<r.people.length;i++){
+   const p=students.get(r.people[i].uid);if(!p)continue;
+   for(const task of r.tasks||[]){
+    p.tasks++;
+    const answer=task.answers[i-1];
+    if(!answer){if(now>task.due)p.overdue++;continue}
+    p.sent++;
+    if(answer.score!=null){p.graded++;p.points+=answer.score}
+   }
+  }
+ }
+ return [...students.values()]
 }

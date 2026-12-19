@@ -45,3 +45,17 @@ test('SQL group storage is isolated from expired room cleanup',()=>{
  a.hub.act(admin,{op:'makeGroup',title:'test',people});
  const b=new Academy(ctx,{});assert.equal(b.hub.groups.size,1);assert.equal(b.hub.rooms.size,0)
 })
+test('progress isolates students and counts zero grades and overlapping attendance',()=>{
+ const {h,t,s,b,out,id,now,advance}=setup();
+ const send=(c,action,m={})=>h.act(c,{op:'homework',id,action,...m});
+ send(t,'add',{days:7,text:'task'});send(s,'submit',{number:1,text:'secret'});
+ send(t,'grade',{number:1,student:1,score:0,text:'feedback'});
+ h.rooms.set('lesson',{id:'lesson',groupId:id,people:h.groups.get(id).people,start:now-60000,end:now,ended:now,reviews:[],logs:[{uid:t.uid,in:now-60000,out:now},{uid:s.uid,in:now-30000,out:now}]});
+ h.lists();
+ const progress=i=>out[i].groups[0].progress;
+ assert.equal(progress(1).length,2);assert.equal(progress(2).length,1);
+ assert.equal(progress(2)[0].graded,1);assert.equal(progress(2)[0].points,0);
+ assert.equal(progress(2)[0].shared,30000);assert.equal(progress(2)[0].total,60000);
+ assert.equal(progress(3)[0].sent,0);assert.equal(progress(3)[0].present,0);
+ advance();h.list(b);assert.equal(progress(3)[0].overdue,1);assert.equal(progress(3)[0].sessions,0)
+})

@@ -433,6 +433,23 @@ function scheduleGroup(g){
   }catch(err){note(err.message)}
  };panel.scrollIntoView({block:'center'})
 }
+const expandedProgress=new Set();
+function progressPanel(g){
+ const panel=el('details'),label=el('summary','متابعة الفصل');
+ label.style.cursor='pointer';panel.append(label);
+ panel.open=expandedProgress.has(g.id);
+ panel.ontoggle=()=>{if(panel.isConnected)panel.open?expandedProgress.add(g.id):expandedProgress.delete(g.id)};
+ panel.append(el('small','الحضور في الحصص المنتهية المحفوظة خلال آخر ٣٠ يومًا • الواجبات تشمل الفصل وحصصه المحفوظة'));
+ for(const p of g.progress){
+  const row=el('section','','card');
+  row.append(el('strong',role==='student'?'متابعتي':p.name));
+  row.append(el('p',p.total?'حضر '+p.present+' من '+p.sessions+' حصص • '+Math.round(p.shared/60000)+' دقيقة مع المعلّم • '+Math.round(100*p.shared/p.total)+'٪ من وقت الشرح':'لا توجد حصص مكتملة بوقت شرح مسجّل'));
+  row.append(el('div','تم التسليم '+p.sent+' من '+p.tasks+' • متأخر '+p.overdue+' • متبقي قبل الموعد '+(p.tasks-p.sent-p.overdue)));
+  row.append(el('p','بانتظار التصحيح '+(p.sent-p.graded)+' • '+(p.graded?'متوسط '+p.graded+' واجب مصحّح '+Math.round(p.points/p.graded)+' من ١٠٠':'لا توجد درجات بعد')));
+  panel.append(row)
+ }
+ return panel
+}
 function groupPanel(){
  const box=$('classList');
  if(selectedGroup&&!groups.some(x=>x.id===selectedGroup))selectedGroup='';
@@ -456,7 +473,7 @@ function groupPanel(){
     if(g.archived||confirm('الأرشفة توقف النشر والتسليم والتصحيح في الفصل. المواعيد المحجوزة ستظل قائمة.'))send('archiveGroup',{id:g.id,archive:!g.archived})
    }))
   }
-  card.append(tools);box.append(card)
+  card.append(tools);if(g.progress)card.append(progressPanel(g));box.append(card)
  }
 }
 function render(){
