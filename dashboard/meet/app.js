@@ -21,6 +21,46 @@ function exit(why){
  if(role==='student'&&rows.find(r=>r.id===id)?.attended&&why.includes('انته')){past=true}
  render()
 }
+const androidMember=()=>/Android/i.test(navigator.userAgent)&&['student','teacher'].includes(role);
+let launchTimer,installDialog;
+function offerInstall(id){
+ clearTimeout(launchTimer);
+ if(!androidMember()||active||document.hidden||installDialog?.open)return;
+ const r=rows.find(x=>x.id===id);
+ if(!r)return;
+ const d=installDialog=el('dialog');
+ d.style.cssText='width:min(92vw,410px);padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 20px 90px #0004';
+ const actions=el('div','','tools');
+ const link=el('a','تحميل أو تحديث زاد ميت','link');
+ link.href=new URL('./Zad-Meet-0.3.apk',import.meta.url).href;link.download='Zad-Meet-0.3.apk';
+ link.style.cssText='background:var(--accent);color:white;border-radius:12px;padding:10px 16px;text-decoration:none';
+ const retry=button('فتح التطبيق',()=>{d.close();launchLesson(r)});
+ const browser=button('الدخول من المتصفح',()=>{
+  d.close();
+  const current=rows.find(x=>x.id===id);
+  if(!current||current.ended||now()<current.start-300000||now()>=current.end)return note('الحصة غير متاحة الآن.');
+  join(current)
+ });
+ actions.append(link,retry,browser,button('إغلاق',()=>d.close()));
+ d.append(el('h2','زاد ميت للأندرويد'),el('strong',r.title),el('p','لو التطبيق ما فتحش، نزّل أحدث نسخة وثبّتها، وبعدها ارجع هنا واضغط «فتح التطبيق». لو بتستخدم متصفح داخل تطبيق تاني، افتح الصفحة في Chrome.'),actions);
+ d.onclose=()=>d.remove();document.body.append(d);d.showModal()
+}
+function handleFallback(){
+ const match=location.hash.match(/^#install-meet=([0-9a-f-]{36})$/);
+ if(!match||!role)return;
+ history.replaceState(history.state,'',location.pathname+location.search);
+ offerInstall(match[1])
+}
+window.addEventListener('hashchange',handleFallback);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(launchTimer)});
+function launchLesson(r){
+ if(!androidMember()||!/^\w{8}-[a-f0-9-]{27}$/.test(r.id))return join(r);
+ const fallback=new URL(location.href);fallback.hash='install-meet='+r.id;
+ clearTimeout(launchTimer);
+ launchTimer=setTimeout(()=>offerInstall(r.id),1800);
+ const intent='intent://join/'+r.id+'#Intent;scheme=zadmeet;package=com.zadalmarefa.meet;S.browser_fallback_url='+encodeURIComponent(fallback.href)+';end';
+ try{location.assign(intent)}catch{offerInstall(r.id)}
+}
 function join(r){
  note('');active=r.id;$('topic').textContent=$('previewName').textContent=r.title+' • '+r.teacher;
  $('consent').checked=false;$('enter').disabled=false;
@@ -82,7 +122,7 @@ function render(){
   if(!past){
    const live=now()>=r.start-300000&&now()<r.end;
    card.append(el('p',live?(r.count?'داخل الغرفة '+r.count+' من ٤':'الغرفة مفتوحة')+(r.started?' • منذ '+Math.floor((now()-r.started)/60000)+' دقيقة':''):'الدخول قبل الموعد بخمس دقائق'));
-   const enter=button('دخول الحصة',()=>join(r),'primary');enter.disabled=!live;tools.append(enter);
+   const enter=button('دخول الحصة',()=>launchLesson(r),'primary');enter.disabled=!live;tools.append(enter);
    if(role==='admin'){
     if(live)tools.append(button('تمديد حتى ١٥ دقيقة',()=>send('extend',{id:r.id})));
     tools.append(button(live?'إنهاء':'إلغاء الموعد',()=>{if(confirm('تأكيد الإنهاء للجميع؟'))send('end',{id:r.id})},'danger'))
@@ -164,7 +204,7 @@ function received({data}){
   cancelReminders(m).catch(()=>note('أُلغيت الحصة لكن تعذّر حذف التذكير'))
  }else if(m.type==='list'){
   rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
-  $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');render();
+  $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');render();handleFallback();
   if(reportId&&!rows.some(r=>r.id===reportId)){show('report',false);reportId=''}
  }else if(m.type==='scheduled'){
   $('save').disabled=false;show('schedule',false);note('تم حفظ المواعيد');
