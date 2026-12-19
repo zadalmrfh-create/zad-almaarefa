@@ -23,33 +23,14 @@ async function authorize(raw){
  return token
 }
 
-// Store only a short grant. Never accept an administrator role from the mirror.
-async function stamp(raw,uid,role,name,checked){
- const key=await crypto.subtle.importKey('raw',bytes.encode(JSON.parse(raw).private_key),{name:'HMAC',hash:'SHA-256'},false,['sign']);
- const tag=await crypto.subtle.sign('HMAC',key,bytes.encode(JSON.stringify(['meet-access-v1',uid,role,name,checked])));
- return encode(String.fromCharCode(...new Uint8Array(tag)))
-}
-export async function access(env,uid,grant){
- if(!env.MEET_SERVICE_ACCOUNT){console.warn('MEET_SYNC missing_secret');return}
+// Private, server-side copy in the standalone Meet project. Never use a stale backup to authorize.
+export async function backup(env,members){
  try{
   const token=await authorize(env.MEET_SERVICE_ACCOUNT);
-  const url='https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents/meetAccess/'+uid;
-  const opts={headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(3000)};
-  if(grant){
-   opts.method='PATCH';
-   opts.body=JSON.stringify({fields:{stamp:{stringValue:await stamp(env.MEET_SERVICE_ACCOUNT,uid,grant.role,grant.name,grant.checked)},role:{stringValue:grant.role},name:{stringValue:grant.name},checked:{integerValue:String(grant.checked)}}});
-  }
-  const res=await fetch(url,opts);
-  if(!grant&&res.status===404)return;
-  if(!res.ok)throw Error('database_'+res.status);
-  if(grant){console.info('MEET_SYNC saved');return}
-  const {fields:f}=await res.json();
-  const role=f?.role?.stringValue,name=f?.name?.stringValue,age=Date.now()-Number(f?.checked?.integerValue);
-  if(age>=0&&age<120000&&['student','teacher'].includes(role)&&typeof name==='string'&&name.length<=90&&f.stamp?.stringValue===await stamp(env.MEET_SERVICE_ACCOUNT,uid,role,name,Number(f.checked.integerValue))){
-   console.info('MEET_SYNC hit');
-   return {uid,role,name:name.slice(0,90)}
-  }
- }catch(e){
-  console.warn('MEET_SYNC',/^(account|oauth(_\d{3})?|database_\d{3})$/.test(e.message)?e.message:'unavailable')
- }
+  const profiles=JSON.stringify(members.map(({uid,name,role})=>({uid,name,role})));
+  const res=await fetch('https://firestore.googleapis.com/v1/projects/'+project+'/databases/(default)/documents/meetPrivate/roster',{
+   method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+   body:JSON.stringify({fields:{profiles:{stringValue:profiles},updated:{integerValue:String(Date.now())}}}),redirect:'error',signal:AbortSignal.timeout(5000)});
+  if(!res.ok)throw Error();
+ }catch{console.warn('MEET_ROSTER_BACKUP_FAILED')}
 }

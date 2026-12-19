@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 // Execute the actual transaction body with a local in-memory persistence boundary.
 test('per-student attendance writes nothing before approval, counts both students once and preserves advance',async()=>{
- const raw=readFileSync('dashboard/meet/platform.js','utf8');
+ const raw=readFileSync('dashboard/admin/meet-bridge.js','utf8');
  const store=new Map([['users/t',{role:'teacher'}],['users/s1',{role:'student'}],['users/s2',{role:'student'}]]);
  const get=async id=>({data:()=>store.get(id),exists:()=>store.has(id)});
  const api=runInNewContext(raw.slice(raw.indexOf('const attendance=')).replaceAll('export async','async')+';({approve,approved})',{

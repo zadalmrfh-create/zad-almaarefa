@@ -1,6 +1,5 @@
-import {auth,db} from '../../firebase-config.js';
+import {auth} from './identity.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
-import {getDocs,collection,doc,serverTimestamp,Timestamp,runTransaction,writeBatch,getDoc} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 import {endpoint} from './config.js';
 export async function openSocket(progress=()=>{}){
  if(!endpoint||!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(endpoint))throw Error('خادم زاد ميت غير مفعّل بعد. لم يتم إرسال أي بيانات.');
@@ -14,11 +13,17 @@ export async function openSocket(progress=()=>{}){
   sameUser();
   res=await fetch(endpoint+'/ticket',{method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',cache:'no-store'});
   sameUser();
+  if(res.status===403){
+   const code=(await res.json().catch(()=>null))?.code;
+   if(code==='PENDING')throw Error('حسابك في انتظار موافقة إدارة زاد ميت. بعد الموافقة اضغط إعادة المحاولة.');
+   if(code==='BLOCKED')throw Error('حساب زاد ميت موقوف. تواصل مع الإدارة.');
+   break
+  }
   if(![429,502,503,504].includes(res.status))break;
   const data=await res.json().catch(()=>null);
   const code=res.status===429?'ROOM_LIMIT':data?.code;
   const message={
-   PROFILE_LIMIT:'قاعدة بيانات المنصة وصلت لحد الطلبات. تعذّر التحقق من الحساب حاليًا.',
+   PROFILE_LIMIT:'تعذّر التحقق من الحساب.',
    ADMIN_LIMIT:'تعذّر التحقق من الصلاحيات بسبب حد الطلبات.',
    AUTH_LIMIT:'خدمة تسجيل الدخول وصلت لحد الطلبات.',
    ROOM_LIMIT:'طلبات دخول الحصص كثيرة حاليًا.',
@@ -26,7 +31,7 @@ export async function openSocket(progress=()=>{}){
    AUTH_TEMP:'خدمة تسجيل الدخول غير متاحة مؤقتًا.',
    ADMIN_TEMP:'تعذّر التحقق من الصلاحيات مؤقتًا.'
   }[code]||'خدمة الدخول غير متاحة مؤقتًا.';
-  if(code==='PROFILE_LIMIT')throw Error('تعذّر التحقق من الحساب لأن قاعدة زاد المعرفة الأساسية حدّت من طلبات القراءة (429). جرّب لاحقًا من غير تكرار تحديث الصفحة.');
+  if(code==='PROFILE_LIMIT')throw Error('خدمة التحقق مشغولة (429). جرّب لاحقًا.');
   if(attempt||code==='ROOM_LIMIT')throw Error(message+' حاول بعد شوية.');
   progress('تعذّر الاتصال مؤقتًا. بنحاول مرة تانية تلقائيًا…');
   await new Promise(resolve=>setTimeout(resolve,3500+Math.random()*2500))
@@ -35,32 +40,16 @@ export async function openSocket(progress=()=>{}){
  const {ticket}=await res.json(),ws=new WebSocket(endpoint.replace('https:','wss:')+'/ws',ticket);
  const off=onAuthStateChanged(auth,x=>{if(x?.uid!==u.uid)ws.close()});ws.addEventListener('close',off,{once:true});return ws
 }
-export async function directory(){
- return (await getDocs(collection(db,'users'))).docs.map(d=>{const p=d.data();return {uid:d.id,email:p.role==='student'&&typeof p.email==='string'?p.email.trim():'',name:p.fullName||p.name||p.displayName||'بدون اسم',role:p.role,status:p.status}}).filter(x=>x.status==='active'&&['student','teacher'].includes(x.role))
+export async function directory(){return (await admin('list')).filter(x=>['teacher','student'].includes(x.role))}
+export async function admin(action,args={}){
+ await auth.authStateReady();
+ const u=auth.currentUser;
+ if(!u)throw Error('سجّل الدخول أولًا');
+ const token=await u.getIdToken();
+ if(auth.currentUser?.uid!==u.uid)throw Error('تغير الحساب');
+ const res=await fetch(endpoint+'/manage',{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({...args,action})});
+ if(!res.ok||auth.currentUser?.uid!==u.uid)throw Error('تعذر تنفيذ الطلب. راجع الصلاحيات وحالة الاتصال.');
+ return res.json()
 }
-export async function remind(rows){
- const b=writeBatch(db);
- for(const r of rows)for(const p of r.people){
-  const id='meet-'+r.id+'-'+p.uid;
-  b.set(doc(db,'notifications',id),{audience:'user',targetUid:p.uid,createdBy:auth.currentUser.uid,readBy:[],type:'meet',title:'موعد زاد ميت • '+r.title,message:'افتح زاد ميت من لوحتك. موعد الحصة '+new Date(r.start).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'}),createdAt:Timestamp.fromMillis(Math.max(Date.now(),r.start-900000))})
- }
- await b.commit()
-}
-const attendance=(r,p)=>doc(db,'lessonAttendance','meet-'+r.id+'-'+p.uid);
-export async function approved(r,p){return (await getDoc(attendance(r,p))).exists()}
-export async function approve(r,p,price,date){
- if(!Number.isSafeInteger(Math.round(price*100))||price<0||price>100000||!r.ended||p.role!=='student')throw Error('راجع بيانات الحضور');
- const ref=attendance(r,p);
- await runTransaction(db,async tx=>{
-  if((await tx.get(ref)).exists())throw Error('تم اعتماد هذا الطالب مسبقًا');
-  const [teacher,student]=await Promise.all([tx.get(doc(db,'users',r.people[0].uid)),tx.get(doc(db,'users',p.uid))]);
-  if(teacher.data()?.role!=='teacher'||student.data()?.role!=='student')throw Error('راجع حساب المعلّم والطالب');
-  tx.set(ref,{studentUid:p.uid,studentName:p.name,teacherUid:r.people[0].uid,teacherName:r.teacher,recordedByUid:auth.currentUser.uid,date,status:'حاضر',price:Math.round(price*100)/100,paid:false,advanceUseMode:'keep',currency:'EGP',note:'زاد ميت • '+r.id,source:'zad-meet',meetId:r.id,subjects:[r.title],subject:r.title,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})
- })
-}
-
-export async function cancelReminders({id,people}){
- const batch=writeBatch(db);
- for(const p of people)batch.delete(doc(db,'notifications','meet-'+id+'-'+p.uid));
- await batch.commit()
-}
+export const approved=(r,p)=>admin('approved',{id:r.id,uid:p.uid});
+export const approve=(r,p,price)=>admin('approve',{id:r.id,uid:p.uid,price});

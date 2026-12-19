@@ -1,6 +1,6 @@
-import {openSocket,directory,remind,approved,approve,cancelReminders} from './platform.js?v=meet10';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=meet11';
 import {weeks,local,overlap} from './time.mjs';
-import {media} from './media.js?v=meet10';
+import {media} from './media.js?v=meet11';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -82,7 +82,7 @@ function offerInstall(id){
  d.style.cssText='width:min(92vw,410px);padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 20px 90px #0004';
  const actions=el('div','','tools');
  const link=el('a','تحميل أو تحديث زاد ميت','link');
- link.href=new URL('./Zad-Meet-0.10.apk',import.meta.url).href;link.download='Zad-Meet-0.10.apk';
+ link.href=new URL('./Zad-Meet-0.11.apk',import.meta.url).href;link.download='Zad-Meet-0.11.apk';
  link.style.cssText='background:var(--accent);color:white;border-radius:12px;padding:10px 16px;text-decoration:none';
  const retry=button('فتح التطبيق',()=>{d.close();launchLesson(r)});
  const browser=button('الدخول من المتصفح',()=>{
@@ -193,7 +193,7 @@ function report(r){
  const box=$('report');reportId=r.id;box.replaceChildren(button('إغلاق',()=>{show('report',false);reportId=''}),el('h2',r.title+' • '+when(r.start)),el('h3','الدخول والخروج'));
  for(const l of r.logs)box.append(el('div',l.name+' • '+when(l.in)+' ← '+(l.out?when(l.out):'متصل')));
  if(r.ended){
-  box.append(el('h3','مراجعة الحضور'),el('p','الاعتماد يسجّل سعر الطالب كغير مدفوع ويحتسب أجر المعلّم لهذا الطالب. الرصيد المقدم يظل كما هو. تأكد من عدم تسجيل الحصة يدويًا.'));
+  box.append(el('h3','مراجعة الحضور'),el('p','تستلم لوحة إدارة المنصة الحضور عند فتحها. الاعتماد يسجّل سعر الطالب كغير مدفوع ويحتسب أجر المعلّم لهذا الطالب. الرصيد المقدم يظل كما هو. تأكد من عدم تسجيل الحصة يدويًا.'));
   for(const p of r.people.slice(1)){
    const ms=overlap(r,p.uid),row=el('div',p.name+' • مع المعلّم '+Math.floor(ms/60000)+' د و'+Math.floor(ms/1000%60)+' ث ');
    if(ms>=1000){
@@ -201,11 +201,11 @@ function report(r){
      const v=prompt('سعر الحصة بالجنيه للطالب '+p.name);
      if(!v?.trim()||!/^\d+(\.\d{1,2})?$/.test(v.trim())||!confirm('اعتماد حضور '+p.name+' بـ '+v+' جنيه وإضافة أجر المعلّم؟'))return;
      b.disabled=true;
-     try{await approve(r,p,Number(v),local(r.start).slice(0,10));b.textContent='تم الاعتماد'}
+     try{await approve(r,p,Number(v),local(r.start).slice(0,10));b.textContent='اعتمد في ميت'}
      catch(e){b.disabled=false;note(e.message)}
     },'primary');
     b.disabled=true;row.append(b);
-    approved(r,p).then(ok=>{b.textContent=ok?'تم الاعتماد':'اعتماد الحضور';b.disabled=ok}).catch(()=>b.textContent='تعذر التحقق')
+    approved(r,p).then(ok=>{b.textContent=ok?'اعتمد في ميت':'اعتماد الحضور';b.disabled=ok}).catch(()=>b.textContent='تعذر التحقق')
    }else row.append(el('small','لا يوجد حضور مشترك كافٍ'));
    box.append(row)
   }
@@ -214,9 +214,29 @@ function report(r){
  box.append(el('h3','محادثة الحصة'));send('history',{id:r.id});
  show('report',true);box.scrollIntoView()
 }
+async function loadRoster(){
+ const panel=$('roster');
+ panel.replaceChildren(el('h3','حسابات زاد ميت'),el('p','الصلاحيات هنا مستقلة. راجع البريد ومعرّف الحساب قبل التفعيل. لإيقاف حساب في ميت، اختَر إيقاف هنا.'),button('تحديث',loadRoster),button('إغلاق',()=>show('roster',false)));
+ show('roster',true);
+ try{
+  const list=await admin('list');
+  if(!list.length)panel.append(el('p','لا توجد طلبات. افتح زاد ميت بحساب الطالب أو المعلم، أو انسخ الحسابات من لوحة الإدارة ← المستخدمون.'));
+  for(const u of list.sort((a,b)=>Number(b.role==='pending')-Number(a.role==='pending'))){
+   const status={pending:'ينتظر الموافقة',blocked:'موقوف',student:'طالب',teacher:'معلّم'};
+   const row=el('div','','card');
+   row.append(el('strong',u.name+' • '+status[u.role]),el('p',(u.email||'بريد غير مؤكد')+' • '+u.uid));
+   for(const r of ['student','teacher','blocked'])if(r!==u.role)row.append(button(r==='blocked'?'إيقاف':status[r],async()=>{
+    if(!confirm('تغيير صلاحية '+(u.email||u.uid)+' إلى '+status[r]+'؟'))return;
+    try{await admin('role',{uid:u.uid,role:r});show('schedule',false);await loadRoster()}catch(e){note(e.message)}
+   }));
+   panel.append(row)
+  }
+ }catch(e){note(e.message)}
+}
+$('members').onclick=loadRoster;
 $('new').onclick=async()=>{
  try{
-  if(!users.length)users=await directory();
+  users=await directory();if(!users.length)note('افتح حسابات زاد ميت للموافقة على الطلبات، أو انسخ الحسابات من لوحة الإدارة ← المستخدمون.');
   for(const id of ['teacher','first','second']){
    const select=$(id);select.replaceChildren(new Option('اختر',''));
    for(const u of users.filter(u=>u.role===(id==='teacher'?'teacher':'student'))){
@@ -250,14 +270,14 @@ function received({data}){
  if(m.type==='history'){
   if(m.id===reportId)for(const x of m.chat)$('report').append(el('div',when(x.at)+' • '+x.name+' — '+x.body));
  }else if(m.type==='cancelReminders'){
-  cancelReminders(m).catch(()=>note('أُلغيت الحصة لكن تعذّر حذف التذكير'))
+  note('تم إلغاء الموعد. افتح لوحة الإدارة لتحديث تذكيرات المنصة.')
  }else if(m.type==='list'){
   rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
-  $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');render();handleFallback();
+  $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('members',role==='admin');render();handleFallback();
   if(reportId&&!rows.some(r=>r.id===reportId)){show('report',false);reportId=''}
  }else if(m.type==='scheduled'){
   $('save').disabled=false;show('schedule',false);note('تم حفظ المواعيد');
-  remind(m.rows).catch(()=>note('اتحفظت المواعيد لكن تعذر حفظ الإشعارات.'))
+  note('تم حفظ المواعيد. افتح لوحة الإدارة لاستلام تذكيرات المنصة.')
  }else if(m.type==='waiting')view('wait');
  else if(m.type==='room')room(m);
  else if(m.type==='signal'&&m.id===active)av.signal(m);
@@ -272,7 +292,7 @@ async function start(){
   $('cards').replaceChildren();note('');$('state').textContent='جارٍ الاتصال';
   socket=await openSocket(note);note('');socket.onmessage=received;
   socket.onopen=()=>{timer=setInterval(()=>{tick();if(!active&&!past&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()},1000);ping=setInterval(()=>send('ping'),24000)};
-  socket.onclose=()=>{clearInterval(timer);clearInterval(ping);exit('انقطع الاتصال. أعد تحميل الصفحة للدخول مجددًا.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));show('new',false)}
+  socket.onclose=()=>{clearInterval(timer);clearInterval(ping);exit('انقطع الاتصال. أعد تحميل الصفحة للدخول مجددًا.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));show('new',false);show('members',false);show('roster',false)}
  }catch(e){
   $('state').textContent='غير متصل';note(e.message);
   const retry=button('إعادة المحاولة',start);retry.disabled=true;
