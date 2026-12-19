@@ -81,3 +81,18 @@ body.night .meetSheet #end{color:#ffaaa4}
 #pad select,#guestBoard select,#systemSound,#guestColor{width:auto}
 #penStatus{font-weight:bold;color:#14836c}
 #downloads a{display:block;padding:10px;margin:5px;overflow-wrap:anywhere}
+
+.calendarDays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;align-items:start;margin-top:12px}
+.calendarDay{min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px}
+.calendarDay h3{font-size:14px;line-height:1.5;margin:0 0 10px}
+.calendarToday{border:2px solid var(--accent)}
+.calendarLesson{border:1px solid var(--line);border-right:3px solid var(--accent);border-radius:11px;padding:9px;margin:0 0 8px;display:grid;gap:5px;overflow-wrap:anywhere;background:var(--bg)}
+.calendarLesson strong{line-height:1.4;font-size:15px}
+.calendarLesson small,.calendarEmpty{font-size:12px;color:var(--sub)}
+.calendarStatus{font-size:12px;justify-self:start;padding:2px 7px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.calendarStatus.open{background:#006d62;color:white}
+.calendarTools{display:flex;flex-direction:column;gap:5px}
+.calendarTools button{padding:6px;font-size:12px;line-height:1.5;width:100%}
+#calendarNav label{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#calendarDate{width:auto}
+@media(max-width:1000px){.calendarDays{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.calendarDays{grid-template-columns:1fr}.calendarDay{padding:12px}.calendarLesson{grid-template-columns:1fr auto;align-items:center;gap:8px}.calendarLesson strong{grid-row:1;grid-column:1}.calendarLesson small{grid-column:1}.calendarStatus{grid-column:2;grid-row:1}.calendarTools{grid-column:2;grid-row:2 / span 2;min-width:100px}}

@@ -1,3 +1,4 @@
+import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=28';
 import {openSocket,directory,admin,approved,approve} from './platform.js?v=record18';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=attendance20';
 import {media} from './media.js?v=noise27';
@@ -93,7 +94,7 @@ const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
 try{
- historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-27','android-0.27','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
+ historyRows=JSON.parse(localStorage.getItem(diagKey)||'[]').filter(x=>x&&typeof x.code==='string'&&Object.prototype.hasOwnProperty.call(faults,x.code)&&Number.isSafeInteger(x.time)&&x.time>Date.now()-604800000&&x.time<=Date.now()+60000&&['start','lobby','call'].includes(x.phase)&&['web-28','android-0.28','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-14','web-16','web-19','android-0.19','web-18','android-0.18','android-0.14','android-0.16'].includes(x.client)&&Number.isInteger(x.api)&&x.api>=0&&x.api<=100).slice(0,30);
  persistErrors();
  opt.checked=localStorage.getItem(shareKey)==='yes'
 }catch{}
@@ -118,7 +119,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
- const client=window.Zad?'android-0.27':'web-27';
+ const client=window.Zad?'android-0.28':'web-28';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
  historyRows=historyRows.filter(x=>x.time>Date.now()-604800000).slice(0,30);
@@ -457,6 +458,7 @@ function groupPanel(){
  }
 }
 function render(){
+ if(!$('calendarPane').hidden)drawCalendar();
  groupPanel();
  taskCenter();
  $('next').className=past?'':'primary';$('past').className=past?'primary':'';
@@ -493,11 +495,76 @@ function render(){
  }
 }
 let homeworkId='';
- function workTab(open){
-  show('workPane',open);show('lessonPane',!open);$('workTab').className=open?'primary':'';$('lessonTab').className=open?'':'primary';
-  if(!open){homeworkId='';show('workDetail',false)}else taskCenter()
+ let calendarDay='';
+ const calendarFormat=new Intl.DateTimeFormat('ar-EG',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'});
+ function calendarLabel(day){return calendarFormat.format(new Date(day+'T12:00:00Z'))}
+ function tab(name){
+  for(const [pane,control,key] of [['lessonPane','lessonTab','lesson'],['workPane','workTab','work'],['calendarPane','calendarTab','calendar']]){
+   show(pane,key===name);$(control).className=key===name?'primary':'';$(control).setAttribute('aria-pressed',String(key===name))
+  }
+  if(name!=='work'){homeworkId='';show('workDetail',false)}
+  if(name==='work')taskCenter();if(name==='calendar')drawCalendar()
  }
- $('workTab').onclick=()=>workTab(true);$('lessonTab').onclick=()=>workTab(false);
+ function workTab(open){tab(open?'work':'lesson')}
+ $('workTab').onclick=()=>tab('work');$('lessonTab').onclick=()=>tab('lesson');$('calendarTab').onclick=()=>tab('calendar');
+ function currentCalendar(){
+  if(!calendarDay)calendarDay=cairoDay(now());
+  return weekSchedule(rows,calendarDay)
+ }
+ function chooseCalendar(day){
+  try{weekSchedule([],day);calendarDay=day;drawCalendar()}catch{note('راجع تاريخ التقويم')}
+ }
+ $('calendarToday').onclick=()=>chooseCalendar(cairoDay(now()));
+ $('calendarDate').onchange=()=>chooseCalendar($('calendarDate').value);
+ $('calendarPrev').onclick=()=>chooseCalendar(shiftDay(currentCalendar().days[0],-7));
+ $('calendarNext').onclick=()=>chooseCalendar(shiftDay(currentCalendar().days[0],7));
+ async function exportCalendar(lessons){
+  const current=lessons.filter(x=>lessonStatus(x,now())!=='ended');
+  if(!current.length)return note('لا توجد مواعيد قادمة للحفظ.');
+  const blob=new Blob([calendarFile(current,now())],{type:'text/calendar;charset=utf-8'});
+  if(window.Zad)return saveAttachment(blob,'ics');
+  const a=el('a'),url=URL.createObjectURL(blob);a.href=url;a.download='Zad-Meet-'+cairoDay(now())+'.ics';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+ }
+ $('calendarExport').onclick=()=>exportCalendar(currentCalendar().rows);
+ function addCalendar(r){
+  if(lessonStatus(r,now())==='ended')return note('انتهى موعد الحصة.');
+  if(window.Zad?.calendar){
+   try{Zad.calendar('زاد ميت • '+r.title,r.start,r.end);return}catch{}
+  }
+  exportCalendar([r])
+ }
+ function drawCalendar(){
+  const {days,rows:weekRows,byDay}=currentCalendar(),stamp=now(),today=cairoDay(stamp);
+  $('calendarDate').value=calendarDay;
+  $('calendarRange').textContent=calendarLabel(days[0])+' — '+calendarLabel(days[6]);
+  const upcoming=weekRows.filter(r=>lessonStatus(r,stamp)!=='ended').length;
+  $('calendarSummary').textContent=weekRows.length+' حصة في هذا الأسبوع • '+upcoming+' متبقية';
+  $('calendarExport').disabled=!upcoming;
+  const box=$('calendarDays');box.replaceChildren();
+  for(let i=0;i<days.length;i++){
+   const day=days[i],section=el('section','','calendarDay'),heading=el('h3',calendarLabel(day));
+   if(day===today){heading.append(el('small',' • اليوم'));section.classList.add('calendarToday')}
+   section.append(heading);
+   if(!byDay[i].length)section.append(el('p','لا توجد حصص','calendarEmpty'));
+   for(const r of byDay[i]){
+    const state=lessonStatus(r,stamp),card=el('article','','calendarLesson');
+    const start=cairoDay(r.start)<day?'من اليوم السابق':local(r.start).slice(11),end=cairoDay(r.end-1)>day?'حتى اليوم التالي':local(r.end).slice(11);
+    card.append(el('small',start+' — '+end),el('strong',r.title),el('small','أ. '+r.teacher));
+    const status=el('span',state==='ended'?(r.started?'منتهية':'أُغلقت'):'open'===state?'متاحة للدخول':'مجدولة','calendarStatus '+state);
+    card.append(status);
+    if(state!=='ended'){
+     const tools=el('div','','calendarTools');
+     if(state==='open'){
+      const enter=button('دخول',()=>{const fresh=rows.find(x=>x.id===r.id);if(!authenticated||!fresh||lessonStatus(fresh,now())!=='open')return note('الحصة غير متاحة الآن.');launchLesson(fresh)},'primary');
+      enter.disabled=!authenticated;tools.append(enter)
+     }
+     tools.append(button(window.Zad?.calendar?'إضافة للتقويم':'حفظ الموعد',()=>addCalendar(r)));card.append(tools)
+    }
+    section.append(card)
+   }
+   box.append(section)
+  }
+ }
 function loadTasks(id,num=0){
  workTab(true);taskFocus=num;
  homeworkId=id;send('homework',{id,action:'list'})
@@ -738,7 +805,7 @@ async function start(){
   timer=setInterval(()=>{
    if(socket!==ws)return;
    if(Date.now()-lastReply>35000)return lost(ws);
-   tick();if(!active&&!past&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()
+   tick();if(!active&&(!past||!$('calendarPane').hidden)&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()
   },1000);
   ping=setInterval(()=>{if(authenticated&&ws.readyState===1){send('ping');flushErrors()}},12000)
  }catch(e){
