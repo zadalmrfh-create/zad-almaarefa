@@ -32,7 +32,7 @@ function offerInstall(id){
  d.style.cssText='width:min(92vw,410px);padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 20px 90px #0004';
  const actions=el('div','','tools');
  const link=el('a','تحميل أو تحديث زاد ميت','link');
- link.href=new URL('./Zad-Meet-0.4.apk',import.meta.url).href;link.download='Zad-Meet-0.4.apk';
+ link.href=new URL('./Zad-Meet-0.5.apk',import.meta.url).href;link.download='Zad-Meet-0.5.apk';
  link.style.cssText='background:var(--accent);color:white;border-radius:12px;padding:10px 16px;text-decoration:none';
  const retry=button('فتح التطبيق',()=>{d.close();launchLesson(r)});
  const browser=button('الدخول من المتصفح',()=>{
