@@ -44,8 +44,8 @@
 <form id="libraryForm" hidden class="card"><h3 id="libraryFormTitle">إضافة رابط</h3><label>النشر في<select id="libraryTarget" required></select></label><label>النوع<select id="libraryType"><option value="material">مادة تعليمية</option><option value="recording">تسجيل حصة</option></select></label><label>العنوان<input id="libraryTitle" maxlength="100" required></label><label>الرابط<input id="libraryURL" type="url" maxlength="1024" placeholder="https://" required></label><p id="libraryHint"></p><div class="tools"><button class="primary">حفظ الرابط</button><button id="libraryCancel" type="button">إلغاء</button></div></form>
 </div><div id="libraryCards" aria-live="polite"></div></section>
 </section>
-<section id="preview" class="card" hidden><p id="multiHelp" hidden>يمكن للمعلم دخول الحصة بجهازين بنفس الحساب. لتجنب الصدى، استخدم الميكروفون والسماعة في جهاز واحد.</p>
-<p id="ringStatus" role="status" hidden></p><h2 id="previewName"></h2><video id="local" autoplay muted playsinline></video><meter id="level" aria-label="مستوى الميكروفون" min="0" max="80"></meter>
+<section class="card" role="status" id="ringStatus" hidden style="border-inline-start:4px solid #159780;line-height:1.8;overflow-wrap:anywhere"></section><section id="preview" class="card" hidden><p id="multiHelp" hidden>يمكن للمعلم دخول الحصة بجهازين بنفس الحساب. لتجنب الصدى، استخدم الميكروفون والسماعة في جهاز واحد.</p>
+<h2 id="previewName"></h2><video id="local" autoplay muted playsinline></video><meter id="level" aria-label="مستوى الميكروفون" min="0" max="80"></meter>
 <p>اختبر الصوت والكاميرا. الميكروفون والكاميرا مقفولين لحد ما تشغّلهم. تقدر تدخل للاستماع فقط.</p>
 <div class="tools"><button id="preDevices" type="button">إعدادات الأجهزة</button><button id="testMic">تشغيل الميكروفون</button><button type="button" id="testNoise">إلغاء الضوضاء</button><button type="button" id="testNoiseFast">الصوت السريع</button><small id="testNoiseState" role="status"></small><button id="testCam">تشغيل الكاميرا</button><select aria-label="جودة الإرسال" id="quality"><option value="360">توفير · 360p</option><option value="720">واضح · 720p</option><option value="0">صوت فقط</option></select></div>
 <p>الشات جماعي. الإدارة تقدر تنضم باسمها وتراجع المحادثة وأوقات الحضور والتقييمات لمدة ٣٠ يوم. الاتصال المباشر قد يكشف عنوان الشبكة للمشاركين.</p>
@@ -110,5 +110,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="../../assets/push-settings.js?v=meet34"></script><script type="module" src="app.js?v=ring37"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
+</main><script type="module" src="../../assets/push-settings.js?v=meet34"></script><script type="module" src="app.js?v=ring38"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
 

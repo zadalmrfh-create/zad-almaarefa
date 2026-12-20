@@ -124,3 +124,11 @@ test('lost ring is retried within the same window, with no duplicate after recei
  await a.deliverNotices(r.start+46000);assert.equal(calls().length,4);
  r.ended=Date.now();a.ring(r,null,r.start+38000);assert.equal(calls().length,4);
 });
+test('admin directory distinguishes disconnected and unregistered phones without exporting connection state',async()=>{
+ const f=fixture(),a=f.a;
+ f.listen(f.t);a.issueNotices(f.s,randomUUID());
+ const people=await a.manage({action:'list'}).json();
+ assert.deepEqual(Object.fromEntries(people.map(p=>[p.uid,p.phoneStatus])),{t:'connected',s:'offline',other:'disabled'});
+ const sync=await a.manage({action:'list',platformSync:true}).json();
+ assert.ok(sync.members.every(p=>!('phoneStatus' in p)))
+});

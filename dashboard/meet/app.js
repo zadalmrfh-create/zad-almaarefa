@@ -154,6 +154,7 @@ try{
 }catch{}
 const av=media($,send,note,fault);
 function exit(why){
+ show('ringStatus',false);clearTimeout(receiptTimeout);
  
  currentQuiz=null;$('quizForm').reset();show('quizForm',false);
  resumeRoom=null;joining=false;
@@ -202,7 +203,7 @@ function launchLesson(r){
  const intent='intent://join/'+r.id+'#Intent;scheme=zadmeet;S.browser_fallback_url='+encodeURIComponent(fallback.href)+';end';
  try{location.assign(intent)}catch{offerInstall(r.id)}
 }
-let inviteTimer;
+let inviteTimer,receiptTimeout;
 const dismissedInvites=new Set();
 function syncInvitation(){
  const box=$('liveInvite');
@@ -224,7 +225,16 @@ function join(r){
  retryCount=0;
  note('');active=r.id;$('topic').textContent=$('previewName').textContent=r.title+' • '+r.teacher;
  $('enter').disabled=false;
- if(role==='admin'&&r.start<=now()&&now()-r.start<120000)send('ringStatus',{id:r.id});
+ clearTimeout(receiptTimeout);
+ if(role==='admin'&&r.instant){
+  const status=$('ringStatus');status.hidden=false;
+  status.textContent='تنبيهات الحصة • جارٍ مراجعة اتصال الهواتف…';
+  if(now()-r.start>=120000)status.textContent='انتهت مهلة عرض تنبيهات بدء الحصة.';
+  else{
+   receiptTimeout=setTimeout(()=>{if(active===r.id)status.textContent='لم تصل حالة الرنين من السيرفر. راجع اتصال الإدارة.'},7000);
+   send('ringStatus',{id:r.id})
+  }
+ }
  view('preview');show('recordHelp',role!=='student');show('multiHelp',role==='teacher');av.prepare()
 }
 $('enter').onclick=()=>{av.resume();$('enter').disabled=true;joining=true;send('join',joinOptions())};
@@ -861,7 +871,8 @@ let instantSchedule=false;
    const select=$(id);select.replaceChildren(new Option('اختر',''));
    for(const u of users.filter(u=>u.role===(id==='teacher'?'teacher':'student'))){
     const account=id!=='teacher'&&u.email?u.email:u.uid.slice(-5);
-    select.add(new Option('\u2068'+u.name+'\u2069 • \u2066'+account+'\u2069',u.uid))
+    const presence=({connected:'الهاتف متصل',offline:'الهاتف غير متصل',disabled:'التنبيهات غير مفعّلة'})[u.phoneStatus];
+    select.add(new Option('\u2068'+u.name+'\u2069 • \u2066'+account+'\u2069'+(presence?' • '+presence:''),u.uid))
    }
   }
   instantSchedule=instant;updatePrice();
@@ -902,7 +913,8 @@ function received({data}){
  const m=JSON.parse(data);
  if(m.type==='ringStatus'&&role==='admin'&&active===m.id){
   const states={posted:'أبلغ الجهاز بنشر الإشعار',sent:'أُرسل الطلب ولم يؤكده الجهاز بعد',offline:'لا يوجد هاتف متصل بالتنبيهات',blocked:'الإشعارات مغلقة',silent:'راجع صوت الرنين على الهاتف',failed:'تعذّر عرض الرنين'};
-  $('ringStatus').textContent=m.rows.map(p=>(p.role==='teacher'?'المعلم ':'الطالب ')+p.name+' — '+states[p.status]).join(' • ');
+  clearTimeout(receiptTimeout);
+  $('ringStatus').replaceChildren(el('strong','تنبيهات بدء الحصة'),...m.rows.map(p=>el('div',(p.role==='teacher'?'المعلم ':'الطالب ')+p.name+' — '+(states[p.status]||'غير معروف'))));
   show('ringStatus',true);return
  }
  if(m.type==='portrait')return showPortrait(m.photo,m.name);

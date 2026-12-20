@@ -97,7 +97,7 @@ export class Hub{
    if(c.role!=='admin'&&r.instant&&!ended&&!r.calendarHidden&&!r.blocked.includes(c.uid)&&
      this.clock()>=start&&this.clock()<Math.min(end,start+45000)&&!this.peers(r).some(p=>p.uid===c.uid))
     row.inviteUntil=Math.min(end,start+45000);
-   if(c.role==='admin')Object.assign(row,{people:r.people,logs:r.logs,reviews:r.reviews,price:r.price??suggestedPrice(r.title),roll:r.roll||[]});
+   if(c.role==='admin')Object.assign(row,{instant:!!r.instant,people:r.people,logs:r.logs,reviews:r.reviews,price:r.price??suggestedPrice(r.title),roll:r.roll||[]});
    if(ended&&ended>=start-early&&c.role!=='admin'){
     let data=completed.get(r);if(!data){data=attendance(r);completed.set(r,data)}
     row.attendance=c.role==='teacher'?data:data.filter(x=>x.uid===c.uid)
