@@ -94,6 +94,9 @@ export class Hub{
    if(c.role!=='admin'&&!r.people.some(x=>x.uid===c.uid&&x.role===c.role))continue;
    const {id,title,start,end,ended,teacher,recording,started}=r;
    const row={id,title,start,end,ended,teacher,recording,started,count:this.peers(r).filter(x=>x.live).length,rated:r.reviews.some(x=>x.uid===c.uid),attended:r.logs.some(x=>x.uid===c.uid)};
+   if(c.role!=='admin'&&r.instant&&!ended&&!r.calendarHidden&&!r.blocked.includes(c.uid)&&
+     this.clock()>=start&&this.clock()<Math.min(end,start+45000)&&!this.peers(r).some(p=>p.uid===c.uid))
+    row.inviteUntil=Math.min(end,start+45000);
    if(c.role==='admin')Object.assign(row,{people:r.people,logs:r.logs,reviews:r.reviews,price:r.price??suggestedPrice(r.title),roll:r.roll||[]});
    if(ended&&ended>=start-early&&c.role!=='admin'){
     let data=completed.get(r);if(!data){data=attendance(r);completed.set(r,data)}

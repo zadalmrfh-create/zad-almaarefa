@@ -23,7 +23,7 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Dispatch':'4','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Dispatch':'5','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(['/ticket','/manage'].includes(url.pathname)&&req.method==='POST'){
@@ -51,7 +51,7 @@ export function diagnostics(sql,rows,now=Date.now()){
  if(!Array.isArray(rows)||rows.length>10)return accepted;
  for(const x of rows){
   if(!x||!allowedErrors.has(x.code)||!Number.isSafeInteger(x.time)||x.time<now-604800000||x.time>now+60000||
-    !['android-0.36','web-35','android-0.35','web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
+    !['android-0.37','android-0.36','web-35','android-0.35','web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
     !Number.isInteger(x.api)||x.api<0||x.api>100)continue;
   sql.exec('INSERT OR IGNORE INTO diagnostics(time,code,client,api,phase) VALUES (?,?,?,?,?)',x.time,x.code,x.client,x.api,x.phase);
   accepted.push([x.time,x.code])
@@ -149,7 +149,13 @@ export class Academy{
  async planAlarm(force=false,immediate=false){
   if(!this.ctx.storage.getAlarm)return;
   const now=Date.now(),rooms=[...this.hub.rooms.values()];
-  const at=immediate&&dueRooms(rooms,now).length?now+1000:nextAlarm(rooms,now);
+  let at=immediate&&dueRooms(rooms,now).length?now+1000:nextAlarm(rooms,now);
+  // Revisit unanswered invitations while there is still time to pick up.
+  for(const r of rooms)if(r.instant&&!r.ended&&!r.calendarHidden&&now<Math.min(r.end,r.start+45000)){
+   for(const offset of [4500,12000,25000,37000])if(now<r.start+offset){
+    at=Math.min(at??Infinity,r.start+offset);break
+   }
+  }
   const previous=await this.ctx.storage.getAlarm();
   if(at!==null&&(force||previous===null||at<previous))await this.ctx.storage.setAlarm(at)
  }
@@ -185,7 +191,10 @@ export class Academy{
   this.sql.exec('DELETE FROM webNoticeDone WHERE expires<=?',now);
   this.sql.exec('DELETE FROM noticeKeys WHERE expires<=?',now);
   const due=dueRooms(this.hub.rooms.values(),now);
-  for(const r of due)this.notifyNative(r,null,now);
+  for(const r of due){
+   if(r.instant)this.ring(r,undefined,now);
+   this.notifyNative(r,null,now)
+  }
   if(!this.env.PUSH)return;
   // Only assigned participants, per-room delivery and bounded retry while useful.
   let count=0;
@@ -267,21 +276,24 @@ export class Academy{
   });
   for(const c of this.hub.clients)if(c.role==='admin'&&c.watchRing===r.id)c.send({type:'ringStatus',id:r.id,rows})
  }
- ring(r,only){
+ ring(r,only,now=Date.now()){
   // An instant invitation is independent of teacher attendance.
-  const start=r?.instant?r.start:r?.started,now=Date.now();
+  const start=r?.instant?r.start:r?.started;
   if(!start||r.ended||r.calendarHidden||now<start||now>=Math.min(r.end,start+45000))return;
   for(const [key,s] of this.listeners){
    if(only&&key!==only)continue;
    const role=s.role||'student';
    if(role!=='student'&&!(r.instant&&s.notice&&role==='teacher'))continue;
-   if(s.expires<=Date.now()||!r.people.some(p=>p.uid===s.uid&&p.role===role)||r.blocked.includes(s.uid)||this.hub.peers(r).some(p=>p.uid===s.uid))continue;
-   if(s.lastRing===r.id||this.lookup(s.uid)?.role!==role)continue;
+   if(s.expires<=now||!r.people.some(p=>p.uid===s.uid&&p.role===role)||r.blocked.includes(s.uid)||this.hub.peers(r).some(p=>p.uid===s.uid))continue;
+   const repeat=s.lastRing===r.id;
+   if(repeat&&(!r.instant||!s.notice||s.receipt&&s.receipt!=='failed'||now-s.rangAt<4000||s.attempts>=5))continue;
+   if(this.lookup(s.uid)?.role!==role)continue;
    try{
     s.ws.send(JSON.stringify({id:r.id,receipt:true,seconds:Math.ceil((Math.min(r.end,start+45000)-now)/1000)}));
+    s.attempts=repeat?s.attempts+1:1;s.rangAt=now;
     s.lastRing=r.id;s.receipt=null;
     // A successful socket write does not guarantee a visible notification.
-    if(only&&r.instant)this.reportRings(r)
+    if((only||repeat)&&r.instant)this.reportRings(r)
    }catch{}
   }
  }
@@ -435,6 +447,13 @@ export class Academy{
       if(u?.role!==(i?'student':'teacher'))throw Error('راجع صلاحيات المشاركين في زاد ميت');
       return u
      })
+    }
+    if(msg.op==='ringStatus'&&c.role==='admin'){
+     const room=this.hub.rooms.get(msg.id);
+     if(room?.instant&&!room.ended&&room.start+120000>Date.now()){
+      c.watchRing=room.id;this.reportRings(room)
+     }
+     return
     }
     if(msg.op==='testRing')return this.testRing(c,msg.device);
     if(msg.op==='enableNotices'){

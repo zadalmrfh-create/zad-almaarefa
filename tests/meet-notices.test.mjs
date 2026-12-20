@@ -98,3 +98,28 @@ test('only the initiating admin sees device status and only after a matching rec
  assert.deepEqual(events.at(-1).rows.map(p=>p.status),['offline','blocked']);
  assert.ok(!other.some(m=>m.type==='ringStatus'))
 });
+test('lost ring is retried within the same window, with no duplicate after receipt, join, end or expiry',async()=>{
+ const f=fixture(),a=f.a,key=f.listen(f.s),teacher=f.listen(f.t);
+ const c=a.hub.connect({uid:'admin',role:'admin',name:'A'},()=>{});
+ const views=[],outsider=[];
+ const student=a.hub.connect(f.s,m=>views.push(m));a.hub.connect(f.other,m=>outsider.push(m));
+ a.hub.act(c,{op:'schedule',instant:true,people:[f.t,f.s],title:'math',minutes:45});
+ const r=[...a.hub.rooms.values()][0];
+ assert.equal(views.at(-1).rows[0].inviteUntil,r.start+45000);
+ assert.equal(outsider.at(-1).rows.length,0);
+ const calls=()=>f.native.filter(([,m])=>m.seconds);
+ a.acceptReceipt(a.listeners.get(teacher),JSON.stringify({id:r.id,status:'posted'}));
+ await a.planAlarm(true);assert.equal(f.alarms.at(-1),r.start+4500);
+ await a.deliverNotices(r.start+5000);assert.deepEqual(calls().map(([u])=>u),['s','t','s']);
+ assert.equal(calls().at(-1)[1].seconds,40);
+ a.acceptReceipt(a.listeners.get(key),JSON.stringify({id:r.id,status:'failed'}));
+ await a.deliverNotices(r.start+12500);assert.equal(calls().length,4);
+ a.acceptReceipt(a.listeners.get(key),JSON.stringify({id:r.id,status:'posted'}));
+ await a.deliverNotices(r.start+25000);assert.equal(calls().length,4);
+ a.listeners.get(key).receipt=null;
+ a.hub.act(student,{op:'join',id:r.id,consent:true});
+ await a.deliverNotices(r.start+37000);assert.equal(calls().length,4);
+ a.hub.disconnect(student);
+ await a.deliverNotices(r.start+46000);assert.equal(calls().length,4);
+ r.ended=Date.now();a.ring(r,null,r.start+38000);assert.equal(calls().length,4);
+});
