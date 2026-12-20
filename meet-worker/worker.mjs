@@ -23,7 +23,7 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Dispatch':'2','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(['/ticket','/manage'].includes(url.pathname)&&req.method==='POST'){
@@ -87,6 +87,13 @@ export class Academy{
   this.tickets=new Map();this.hub.tick();
   this.ctx=ctx;
   this.lastTick=0;
+  this.hub.onScheduled=(rows,instant)=>{
+   // Send the native event in the scheduling turn, even when a web push is still running.
+   const now=Date.now(),due=dueRooms(rows,now);
+   for(const room of due)this.notifyNative(room,null,now);
+   if(instant&&due.length)this.ctx.waitUntil(this.deliverNotices(now).catch(()=>console.warn('MEET_PUSH_RETRY')));
+   this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}))
+  };
   let migrated=false;
   for(const r of this.hub.rooms.values())if(!r.ended&&r.end>Date.now())for(const u of r.people){
    if(!this.lookup(u.uid)){this.saveMember(member(u,u.role));migrated=true}
@@ -333,7 +340,7 @@ export class Academy{
   const send=data=>{
    if(t.user.role==='admin'||t.user.role==='teacher'&&data.type==='scheduled'){
     // Direct reminders are derived from persisted rooms; no administration transfer.
-    if(data.type==='scheduled')this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}));
+
     if(data.type==='cancelReminders'){
      this.sql.exec('DELETE FROM transfers WHERE id=?','remind-'+data.id);
      this.enqueue('cancel-'+data.id,{kind:'cancel',r:{id:data.id,people:data.people}})
@@ -400,7 +407,7 @@ export class Academy{
     }
     if(starting&&c.live)try{this.ring(this.hub.rooms.get(c.room))}catch{}
     if(msg.op==='end')for(const s of this.listeners.values())if(this.hub.rooms.get(msg.id)?.people.some(p=>p.uid===s.uid))try{s.ws.send(JSON.stringify({id:msg.id,seconds:0}))}catch{}
-    if(['schedule','end','calendarDelete'].includes(msg.op))this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}))
+    if(['end','calendarDelete'].includes(msg.op))this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}))
    }catch(err){send({type:'error',message:/[ء-ي]/.test(err.message)?err.message:'طلب غير صالح'})}
   });
   return new Response(null,{status:101,webSocket:browser,headers:{'Sec-WebSocket-Protocol':key}})

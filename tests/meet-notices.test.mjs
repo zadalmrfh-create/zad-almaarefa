@@ -48,3 +48,18 @@ test('notification keys are role checked, device renewal revokes old token, cron
  assert.deepEqual(request,['https://internal/notice-tick',{method:'POST'}]);
  const denied=await worker.fetch(new Request('https://example.com/notice-tick',{method:'POST',headers:{Origin:'https://site.com'}}),{SITE_ORIGIN:'https://site.com',MEET:{idFromName:x=>x,get:()=>({})}});assert.equal(denied.status,404);
 });
+test('admin instant session immediately notifies the assigned devices, even before teacher arrival or alarm',async()=>{
+ const f=fixture(),a=f.a;
+ f.listen(f.t);f.listen(f.s);f.listen(f.other);
+ const admin=a.hub.connect({uid:'admin',role:'admin',name:'A'},()=>{});
+ a.hub.act(admin,{op:'schedule',instant:true,people:[f.t,f.s],title:'رياضيات',minutes:45});
+ const r=[...a.hub.rooms.values()][0];
+ assert.equal(r.started,0);
+ assert.deepEqual(f.native.map(([uid])=>uid),['t','s']);
+ for(const [,m] of f.native){
+  assert.equal(m.kind,'reminder');assert.equal(m.id,r.id);
+  assert.equal(m.title,'رياضيات');assert.ok(m.start<=m.now&&m.until>m.now)
+ }
+ await a.deliverNotices();await a.alarm();
+ assert.equal(f.native.length,2);assert.equal(f.sent.length,2)
+});

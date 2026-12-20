@@ -228,6 +228,7 @@ export class Hub{
    });
    feasible([...this.rooms.values(),...rows]);
    for(const r of rows){this.rooms.set(r.id,r);this.persist(r)}
+   this.onScheduled?.(rows,!!m.instant);
    c.send({type:'scheduled',rows,...(m.instant?{instant:true}:{})});return this.lists()
   }
   const r=this.rooms.get(m.id);check(r,'الحصة غير موجودة');
