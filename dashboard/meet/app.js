@@ -202,11 +202,29 @@ function launchLesson(r){
  const intent='intent://join/'+r.id+'#Intent;scheme=zadmeet;S.browser_fallback_url='+encodeURIComponent(fallback.href)+';end';
  try{location.assign(intent)}catch{offerInstall(r.id)}
 }
+let inviteTimer;
+const dismissedInvites=new Set();
+function syncInvitation(){
+ const box=$('liveInvite');
+ clearTimeout(inviteTimer);
+ const room=!active&&rows.find(x=>x.inviteUntil>now()&&!x.ended&&!dismissedInvites.has(x.id));
+ if(!room){box.hidden=true;return}
+ const open=button('فتح الحصة',()=>{
+  if(!authenticated||room.inviteUntil<=now()||active)return syncInvitation();
+  dismissedInvites.add(room.id);box.hidden=true;join(room)
+ },'primary');
+ box.replaceChildren(el('strong','بدأت حصتك الآن'),el('p',room.title+' • '+room.teacher),open,document.createTextNode(' '),button('تجاهل',()=>{dismissedInvites.add(room.id);syncInvitation()}));
+ box.hidden=false;
+ inviteTimer=setTimeout(syncInvitation,Math.max(1,room.inviteUntil-now()))
+}
 function join(r){
+ $('liveInvite').hidden=true;clearTimeout(inviteTimer);
+ dismissedInvites.add(r.id);
  show('ringStatus',false);
  retryCount=0;
  note('');active=r.id;$('topic').textContent=$('previewName').textContent=r.title+' • '+r.teacher;
  $('enter').disabled=false;
+ if(role==='admin'&&r.start<=now()&&now()-r.start<120000)send('ringStatus',{id:r.id});
  view('preview');show('recordHelp',role!=='student');show('multiHelp',role==='teacher');av.prepare()
 }
 $('enter').onclick=()=>{av.resume();$('enter').disabled=true;joining=true;send('join',joinOptions())};
@@ -900,7 +918,7 @@ function received({data}){
  }else if(m.type==='cancelReminders'){
   note('تم إلغاء الموعد وإيقاف تذكيراته الجديدة.')
  }else if(m.type==='list'){
-  if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts)note('');attempts=0;groups=m.groups||[];rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
+  if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts)note('');attempts=0;groups=m.groups||[];rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;syncInvitation();
   $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('instant',role==='admin');show('members',role==='admin');show('adminDiagnostics',role==='admin');if(role!=='admin')$('adminFeed').replaceChildren();flushErrors();render();handleFallback();
   resume();
   if(homeworkId&&![...rows,...groups].some(r=>r.id===homeworkId)){homeworkId='';show('workDetail',false)}
