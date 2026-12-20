@@ -203,6 +203,7 @@ function launchLesson(r){
  try{location.assign(intent)}catch{offerInstall(r.id)}
 }
 function join(r){
+ show('ringStatus',false);
  retryCount=0;
  note('');active=r.id;$('topic').textContent=$('previewName').textContent=r.title+' • '+r.teacher;
  $('enter').disabled=false;
@@ -881,6 +882,11 @@ function tick(){
 }
 function received({data}){
  const m=JSON.parse(data);
+ if(m.type==='ringStatus'&&role==='admin'&&active===m.id){
+  const states={posted:'أبلغ الجهاز بنشر الإشعار',sent:'أُرسل الطلب ولم يؤكده الجهاز بعد',offline:'لا يوجد هاتف متصل بالتنبيهات',blocked:'الإشعارات مغلقة',silent:'راجع صوت الرنين على الهاتف',failed:'تعذّر عرض الرنين'};
+  $('ringStatus').textContent=m.rows.map(p=>(p.role==='teacher'?'المعلم ':'الطالب ')+p.name+' — '+states[p.status]).join(' • ');
+  show('ringStatus',true);return
+ }
  if(m.type==='portrait')return showPortrait(m.photo,m.name);
  if(['face','visual'].includes(m.type)&&m.id===active)return av.visual(m);
  if(['workAck','workData','workError'].includes(m.type))return receiveWork(m);
