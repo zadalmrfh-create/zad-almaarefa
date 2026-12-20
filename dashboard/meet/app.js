@@ -854,6 +854,87 @@ async function loadRoster(){
  }catch(e){note(e.message)}
 }
 $('members').onclick=loadRoster;
+// Search only the already-authorized roster. The selected value remains the account UID.
+function nameText(value){
+ return String(value||'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u064b-\u065f\u0670ـ\u200b-\u200f]/g,'').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^a-z0-9ء-ي]+/g,' ').trim()
+}
+const spellings=new Map();
+for(const group of [
+ 'محمد mohamed mohammed muhammad muhammad mohamad mohammad muhammed mohammed mohamed',
+ 'أحمد ahmed ahmad','مالك malek malik','سامح sameh samih','محمود mahmoud mahmud mahmood',
+ 'ضياء diaa deyaa dia deaa diyaa zia','الدين eldin aldin eddin eldeen aldeen','نبيل nabil nabeel',
+ 'عبد abd abdel abdul abdal','الله allah alla','عبدالله abdullah abdallah','الرحمن rahman rahmaan',
+ 'السلام salam salaam elsalam alsalam','إيمان eman iman imane','إسماعيل ismail ismael esmail',
+ 'أسماء asmaa asma','آية aya ayah aia','آيات ayat','نور nour noor nur','عمر omar omr umar',
+ 'فاطمة fatma fatima fatimah','مريم mariam maryam meriem','سارة sara sarah','سعد saad sad',
+ 'علي ali aly','علاء alaa ala','خالد khaled khalid','حسن hassan hasan','حسين hussein hussain husain',
+ 'يوسف youssef yousef yusuf yossef','مصطفى mostafa mustafa','طلعت talaat talat','أحلام ahlam',
+ 'سمية somia somaya sumaya soumaya','نرمين nermeen nermin nermein','رياحين rayaheen rayahen',
+ 'حواء hawaa hawa hawwa','عيد eid aid','حبيبة habiba habibah','عائشة aisha aesha ayesha',
+ 'مؤمن moamen momen moumen','مراد morad murad','أبو abo abu','ميس mayes mais','مي mai may',
+ 'يحيى yahya yehia','سلمى salma selma','زينب zeinab zainab','ياسين yassin yaseen yassine',
+ 'آلاء alaa ala','طارق tarek tariq','عمرو amr','شهد shahd shahed','مصعب mosab musab',
+ 'مروة marwa marwah','شيماء shaimaa shaima shimaa','رانيا rania ranya','إبراهيم ibrahim ebrahim'
+]){
+ const words=group.split(' '),key=words[1];
+ for(const w of words)spellings.set(nameText(w),key)
+}
+function soundKey(word){
+ const chars={'ا':'a','ب':'b','ت':'t','ث':'s','ج':'g','ح':'h','خ':'x','د':'d','ذ':'z','ر':'r','ز':'z','س':'s','ش':'c','ص':'s','ض':'d','ط':'t','ظ':'z','ع':'a','غ':'g','ف':'f','ق':'k','ك':'k','ل':'l','م':'m','ن':'n','ه':'h','و':'w','ي':'y','ء':''};
+ return word.replace(/[ء-ي]/g,c=>chars[c]??c).replace(/kh/g,'x').replace(/sh/g,'c').replace(/gh/g,'g').replace(/th/g,'s').replace(/ph/g,'f').replace(/[q]/g,'k').replace(/j/g,'g').replace(/3/g,'a').replace(/7/g,'h').replace(/5/g,'x').replace(/^[aeiou]/,'A').replace(/[aeiouwy]/g,'').replace(/(.)\1+/g,'$1')
+}
+function nameKeys(value){
+ const text=nameText(value);
+ const words=text.replace(/عبد\s*ال/g,'عبد ال').replace(/abd(?:el|al|ul)(?=[a-z])/g,'abd ').replace(/\b(?:el|al) (?=[a-z])/g,'').split(' ');
+ const canonical=words.map(w=>spellings.get(w)||w);
+ return {text,joined:text.replace(/ /g,''),exact:canonical.join(''),phone:canonical.map(soundKey).join(''),raw:soundKey(text.replace(/ /g,''))}
+}
+function nameRank(entry,q){
+ const n=entry.keys;
+ if(n.text===q.text)return 0;
+ if(n.joined.includes(q.joined))return 1;
+ if(n.exact.includes(q.exact))return 2;
+ if(q.joined.length<2)return 99;
+ if(q.phone.length>=2&&n.phone.includes(q.phone)||q.raw.length>=2&&n.raw.includes(q.raw))return 3;
+ if(q.text.includes(' ')&&q.text.split(' ').every(w=>{
+  const k=nameKeys(w);
+  return n.joined.includes(k.joined)||n.exact.includes(k.exact)||k.phone.length>=2&&n.phone.includes(k.phone)
+ }))return 4;
+ return 99
+}
+function initPeopleSearch(id,people){
+ const select=$(id),input=$(id+'Search'),list=$(id+'Matches'),hint=$(id+'Count');
+ const entries=people.map(u=>{
+  const account=id!=='teacher'&&u.email?u.email:u.uid.slice(-5);
+  const presence=({push:'جاهز لإشعارات جوجل',connected:'الهاتف متصل',offline:'خدمة الرنين مفصولة',disabled:'التنبيهات غير مفعّلة'})[u.phoneStatus];
+  return {uid:u.uid,keys:nameKeys(u.name),label:'\u2068'+u.name+'\u2069 • \u2066'+account+'\u2069'+(presence?' • '+presence:'')}
+ });
+ function display(matches,value=''){
+  select.replaceChildren(new Option(matches.length?'اختر':'لا توجد نتائج',''));
+  for(const item of matches)select.add(new Option(item.label,item.uid));
+  select.value=value;list.replaceChildren();hint.textContent='';
+ }
+ function choose(value){
+  input.value='';display(entries,value);select.focus()
+ }
+ input.value='';display(entries);
+ select.onchange=()=>choose(select.value);
+ input.oninput=()=>{
+  const q=nameKeys(input.value);
+  if(!q.text){display(entries);return}
+  const matches=entries.map(item=>({item,rank:nameRank(item,q)})).filter(x=>x.rank<99).sort((a,b)=>a.rank-b.rank).map(x=>x.item);
+  display(matches);
+  hint.textContent=matches.length?(matches.length>5?'أول ٥ نتائج من '+matches.length+' • باقي النتائج في القائمة':'اختَر الحساب • '+matches.length):'مفيش نتائج. جرّب جزء من الاسم.';
+  for(const item of matches.slice(0,5)){
+   const b=button(item.label,()=>choose(item.uid));b.style.cssText='width:100%;display:block;white-space:normal;text-align:start;overflow-wrap:anywhere;margin-block:4px;line-height:1.5;height:auto;padding:9px';
+   list.append(b)
+  }
+ };
+ input.onkeydown=e=>{
+  if(e.key==='Enter'||e.key==='ArrowDown'){e.preventDefault();list.firstElementChild?.focus()}
+  if(e.key==='Escape'){e.preventDefault();input.value='';display(entries,select.value)}
+ };
+}
 let instantSchedule=false;
  function scheduleHint(){
   $('scheduleHint').textContent=instantSchedule?'ستفتح الغرفة فور الحفظ بتوقيت القاهرة. اختر المعلم والطلاب والمدة.':$('date').value&&$('startTime').value?'وقت البداية بنظام ٢٤ ساعة • 00:00 منتصف الليل، 12:00 ظهرًا.':'00:00 منتصف الليل، 12:00 ظهرًا، 18:00 السادسة مساءً.';
@@ -868,14 +949,7 @@ let instantSchedule=false;
 
  try{
   users=await directory();if(!users.length)note('افتح حسابات زاد ميت للموافقة على الطلبات، أو انسخ الحسابات من لوحة الإدارة ← المستخدمون.');
-  for(const id of ['teacher','first','second']){
-   const select=$(id);select.replaceChildren(new Option('اختر',''));
-   for(const u of users.filter(u=>u.role===(id==='teacher'?'teacher':'student'))){
-    const account=id!=='teacher'&&u.email?u.email:u.uid.slice(-5);
-    const presence=({push:'جاهز لإشعارات جوجل',connected:'الهاتف متصل',offline:'خدمة الرنين مفصولة',disabled:'التنبيهات غير مفعّلة'})[u.phoneStatus];
-    select.add(new Option('\u2068'+u.name+'\u2069 • \u2066'+account+'\u2069'+(presence?' • '+presence:''),u.uid))
-   }
-  }
+  for(const id of ['teacher','first','second'])initPeopleSearch(id,users.filter(u=>u.role===(id==='teacher'?'teacher':'student')));
   instantSchedule=instant;updatePrice();
   $('scheduleTitle').textContent=instant?'بدء حصة الآن':'موعد جديد';
   for(const k of ['date','startTime','repeat']){const field=$(k);field.disabled=instant;field.closest('label').hidden=instant}

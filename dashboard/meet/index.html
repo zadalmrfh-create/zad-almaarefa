@@ -20,8 +20,8 @@
 <div class="card" id="roster" hidden></div>
 <form id="schedule"  hidden class="card">
 <h2 id="scheduleTitle">موعد جديد</h2><p id="scheduleHint" role="status"></p><div class="grid">
-<label>المادة<input id="title" maxlength="80" required></label><label>المعلّم<select id="teacher" required></select></label>
-<label>الطالب الأول<select id="first" required></select></label><label>الطالب الثاني • اختياري<select id="second"></select></label>
+<label>المادة<input id="title" maxlength="80" required></label><div style="min-width:0"><label for="teacherSearch">المعلّم</label><input id="teacherSearch" type="search" maxlength="90" autocomplete="off" placeholder="ابحث بالاسم عربي أو إنجليزي" aria-controls="teacherMatches" style="width:100%;margin-block:6px"><small id="teacherCount" role="status"></small><div id="teacherMatches"></div><select id="teacher" aria-label="اختيار المعلّم" style="width:100%;max-width:100%" required></select></div>
+<div style="min-width:0"><label for="firstSearch">الطالب الأول</label><input id="firstSearch" type="search" maxlength="90" autocomplete="off" placeholder="ابحث بالاسم عربي أو إنجليزي" aria-controls="firstMatches" style="width:100%;margin-block:6px"><small id="firstCount" role="status"></small><div id="firstMatches"></div><select id="first" aria-label="اختيار الطالب الأول" style="width:100%;max-width:100%" required></select></div><div style="min-width:0"><label for="secondSearch">الطالب الثاني • اختياري</label><input id="secondSearch" type="search" maxlength="90" autocomplete="off" placeholder="ابحث بالاسم عربي أو إنجليزي" aria-controls="secondMatches" style="width:100%;margin-block:6px"><small id="secondCount" role="status"></small><div id="secondMatches"></div><select id="second" aria-label="اختيار الطالب الثاني • اختياري" style="width:100%;max-width:100%"></select></div>
 <label>تاريخ الحصة بالقاهرة<input id="date" type="date" required></label><label>وقت البداية • بنظام ٢٤ ساعة<input id="startTime" type="text" dir="ltr" placeholder="مثال 18:30" maxlength="5" required></label>
 <label>سعر الحصة لكل طالب بالجنيه<input id="lessonPrice" type="number" required min="0" max="100000" step="0.01" placeholder="٠ للحصة المجانية"></label>
 <label>المدة بالدقائق<input id="duration" type="number" min="1" max="120" required value="60" list="lengths"><datalist id="lengths"><option value="60"><option value="75"><option value="90"></datalist></label>
@@ -115,5 +115,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="../../assets/push-settings.js?v=meet34"></script><script type="module" src="app.js?v=sound42"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
+</main><script type="module" src="../../assets/push-settings.js?v=meet34"></script><script type="module" src="app.js?v=search43"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
 
