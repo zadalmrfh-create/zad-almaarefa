@@ -23,7 +23,7 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Dispatch':'3','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Dispatch':'4','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(['/ticket','/manage'].includes(url.pathname)&&req.method==='POST'){
@@ -51,7 +51,7 @@ export function diagnostics(sql,rows,now=Date.now()){
  if(!Array.isArray(rows)||rows.length>10)return accepted;
  for(const x of rows){
   if(!x||!allowedErrors.has(x.code)||!Number.isSafeInteger(x.time)||x.time<now-604800000||x.time>now+60000||
-    !['web-35','android-0.35','web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
+    !['android-0.36','web-35','android-0.35','web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
     !Number.isInteger(x.api)||x.api<0||x.api>100)continue;
   sql.exec('INSERT OR IGNORE INTO diagnostics(time,code,client,api,phase) VALUES (?,?,?,?,?)',x.time,x.code,x.client,x.api,x.phase);
   accepted.push([x.time,x.code])
@@ -221,11 +221,51 @@ export class Academy{
   const old=this.listeners.get(token);if(old)old.ws.close(1000,'replaced');
   const remove=()=>{if(this.listeners.get(token)?.ws===ws)this.listeners.delete(token)};
   ws.addEventListener('close',remove);ws.addEventListener('error',remove);
-  ws.addEventListener('message',()=>ws.close(1008,'receive only'));
+  ws.addEventListener('message',e=>{
+   const s=this.listeners.get(token);
+   if(s?.ws!==ws)return;
+   if(!this.acceptReceipt(s,e.data))ws.close(1008,'invalid receipt')
+  });
   this.listeners.set(token,{...row,role:notice?.role||'student',notice:!!notice,ws,sent:new Set()});
   for(const r of this.hub.rooms.values())if(r.instant||this.hub.peers(r).some(p=>p.live&&p.role==='teacher'))this.ring(r,token);
   if(notice)for(const r of dueRooms(this.hub.rooms.values(),Date.now()))this.notifyNative(r,token);
   return new Response(null,{status:101,webSocket:client})
+ }
+ acceptReceipt(s,body){
+  if(typeof body!=='string'||body.length>110)return false;
+  let m;try{m=JSON.parse(body)}catch{return false}
+  if(!m?.id||!['posted','blocked','failed','silent'].includes(m.status))return false;
+  if(m.id===s.probe?.id){
+   const p=s.probe;delete s.probe;
+   if(p.until>Date.now())p.reply({type:'ringTest',status:m.status});
+   return true
+  }
+  if(m.id!==s.lastRing||s.receipt)return true;
+  const r=this.hub.rooms.get(m.id);
+  if(r?.instant&&!r.ended&&Date.now()<r.start+60000){
+   s.receipt=m.status;this.reportRings(r)
+  }
+  return true
+ }
+ testRing(c,device){
+  if(!['student','teacher'].includes(c.role)||typeof device!=='string'||device.length!==36)return;
+  const row=[...this.sql.exec('SELECT token FROM noticeKeys WHERE device=? AND uid=? AND role=? AND expires>?',device,c.uid,c.role,Date.now())][0];
+  const s=this.listeners.get(row?.token);
+  if(s&&s.uid===c.uid&&s.role===c.role&&this.lookup(c.uid)?.role===c.role){
+   if(s.testAfter>Date.now())return c.send({type:'ringTest',status:'busy'});
+   const id=crypto.randomUUID();s.testAfter=Date.now()+10000;
+   s.probe={id,reply:c.send,until:s.testAfter};
+   try{s.ws.send(JSON.stringify({kind:'probe',id,seconds:5}));return}catch{delete s.probe}
+  }
+  c.send({type:'ringTest',status:'offline'})
+ }
+ reportRings(r){
+  const rows=r.people.map(p=>{
+   const devices=[...this.listeners.values()].filter(s=>s.uid===p.uid&&s.lastRing===r.id);
+   const status=['posted','silent','blocked','failed'].find(k=>devices.some(s=>s.receipt===k))||(devices.length?'sent':'offline');
+   return {name:p.name,role:p.role,status}
+  });
+  for(const c of this.hub.clients)if(c.role==='admin'&&c.watchRing===r.id)c.send({type:'ringStatus',id:r.id,rows})
  }
  ring(r,only){
   // An instant invitation is independent of teacher attendance.
@@ -233,13 +273,15 @@ export class Academy{
   if(!start||r.ended||r.calendarHidden||now<start||now>=Math.min(r.end,start+45000))return;
   for(const [key,s] of this.listeners){
    if(only&&key!==only)continue;
-   if(s.role&&s.role!=='student')continue;
-   if(s.expires<=Date.now()||!r.people.some(p=>p.uid===s.uid&&p.role==='student')||r.blocked.includes(s.uid)||this.hub.peers(r).some(p=>p.uid===s.uid))continue;
-   if(s.lastRing===r.id||this.lookup(s.uid)?.role!=='student')continue;
+   const role=s.role||'student';
+   if(role!=='student'&&!(r.instant&&s.notice&&role==='teacher'))continue;
+   if(s.expires<=Date.now()||!r.people.some(p=>p.uid===s.uid&&p.role===role)||r.blocked.includes(s.uid)||this.hub.peers(r).some(p=>p.uid===s.uid))continue;
+   if(s.lastRing===r.id||this.lookup(s.uid)?.role!==role)continue;
    try{
-    s.ws.send(JSON.stringify({id:r.id,seconds:Math.ceil((Math.min(r.end,start+45000)-now)/1000)}));
-    s.lastRing=r.id;
-    if(r.instant&&s.notice)s.sent.add(r.id)
+    s.ws.send(JSON.stringify({id:r.id,receipt:true,seconds:Math.ceil((Math.min(r.end,start+45000)-now)/1000)}));
+    s.lastRing=r.id;s.receipt=null;
+    // A successful socket write does not guarantee a visible notification.
+    if(only&&r.instant)this.reportRings(r)
    }catch{}
   }
  }
@@ -344,7 +386,9 @@ export class Academy{
   const key=req.headers.get('Sec-WebSocket-Protocol'),t=this.tickets.get(key);this.tickets.delete(key);
   if(!t||t.until<Date.now())return new Response(null,{status:403});
   const [browser,ws]=Object.values(new WebSocketPair());ws.accept();
+  let scheduledId;
   const send=data=>{
+   if(data.type==='scheduled'&&data.instant)scheduledId=data.rows[0]?.id;
    if(t.user.role==='admin'||t.user.role==='teacher'&&data.type==='scheduled'){
     // Direct reminders are derived from persisted rooms; no administration transfer.
 
@@ -392,6 +436,7 @@ export class Academy{
       return u
      })
     }
+    if(msg.op==='testRing')return this.testRing(c,msg.device);
     if(msg.op==='enableNotices'){
      if(Date.now()<callAfter)return;
      callAfter=Date.now()+3000;
@@ -404,6 +449,10 @@ export class Academy{
     }
     const starting=msg.op==='join'&&c.role==='teacher'&&!this.hub.rooms.get(msg.id)?.started;
     this.hub.act(c,msg);
+    if(msg.op==='schedule'&&msg.instant&&c.role==='admin'){
+     const r=this.hub.rooms.get(scheduledId);scheduledId=null;
+     if(r?.instant){c.watchRing=r.id;this.reportRings(r)}
+    }
     if(c.live&&(msg.op==='join'||msg.op==='admit')){
      const live=this.hub.peers(this.hub.rooms.get(c.room)).filter(x=>x.live);
      const added=msg.op==='join'?c:live.find(x=>x.uid===msg.target);

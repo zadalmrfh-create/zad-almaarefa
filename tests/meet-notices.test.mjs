@@ -56,21 +56,45 @@ test('admin instant session immediately notifies the assigned devices, even befo
  const r=[...a.hub.rooms.values()][0];
  assert.equal(r.started,0);
  const calls=f.native.filter(([,m])=>m.seconds>0);
- assert.deepEqual(calls.map(([uid])=>uid),['s']);
+ assert.deepEqual(calls.map(([uid])=>uid),['t','s']);
  assert.equal(calls[0][1].id,r.id);assert.ok(calls[0][1].seconds<=45);
  const reminders=f.native.filter(([,m])=>m.kind==='reminder');
- assert.deepEqual(reminders.map(([uid])=>uid),['t']);
+ assert.deepEqual(reminders.map(([uid])=>uid),['t','s']);
  for(const [,m] of reminders){
   assert.equal(m.kind,'reminder');assert.equal(m.id,r.id);
   assert.equal(m.title,'رياضيات');assert.ok(m.start<=m.now&&m.until>m.now)
  }
  a.ring(r);
  await a.deliverNotices();await a.alarm();
- assert.equal(f.native.length,2);assert.equal(f.sent.length,2);
+ assert.equal(f.native.length,4);assert.equal(f.sent.length,2);
  const legacy=[];
  a.listeners.set('legacy',{uid:'s',expires:Date.now()+60000,ws:{send:data=>legacy.push(JSON.parse(data))}});
  a.ring(r,'legacy');assert.equal(legacy.length,1);
  r.start-=46000;r.started=Date.now();
  a.listeners.get('legacy').lastRing=null;
  a.ring(r,'legacy');assert.equal(legacy.length,1)
+});
+test('test call reaches only the signed-in device and reports its own result',()=>{
+ const f=fixture(),a=f.a,device=randomUUID(),responses=[],messages=[];
+ const key=a.issueNotices(f.s,device),s={...f.s,ws:{send:x=>messages.push(JSON.parse(x))}};
+ a.listeners.set(key,s);
+ const send=m=>responses.push(m.status);
+ a.testRing({...f.t,send},device);assert.deepEqual(responses,['offline']);assert.equal(messages.length,0);
+ a.testRing({...f.s,send},device);assert.equal(messages[0].kind,'probe');
+ assert.equal(a.acceptReceipt(s,'bad'),false);
+ a.acceptReceipt(s,JSON.stringify({id:messages[0].id,status:'posted'}));
+ a.testRing({...f.s,send},device);assert.deepEqual(responses,['offline','posted','busy']);
+ assert.equal(a.hub.rooms.size,0)
+});
+test('only the initiating admin sees device status and only after a matching receipt',()=>{
+ const f=fixture(),a=f.a,events=[],other=[];
+ const key=f.listen(f.s);
+ const c=a.hub.connect({uid:'admin',role:'admin',name:'A'},m=>events.push(m));
+ a.hub.connect({uid:'admin2',role:'admin',name:'B'},m=>other.push(m));
+ a.hub.act(c,{op:'schedule',instant:true,people:[f.t,f.s],title:'math',minutes:45});
+ const r=[...a.hub.rooms.values()][0];c.watchRing=r.id;a.reportRings(r);
+ assert.deepEqual(events.at(-1).rows.map(p=>p.status),['offline','sent']);
+ a.acceptReceipt(a.listeners.get(key),JSON.stringify({id:r.id,status:'blocked'}));
+ assert.deepEqual(events.at(-1).rows.map(p=>p.status),['offline','blocked']);
+ assert.ok(!other.some(m=>m.type==='ringStatus'))
 });
