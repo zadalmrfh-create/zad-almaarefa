@@ -92,7 +92,8 @@ test('only the initiating admin sees device status and only after a matching rec
  const c=a.hub.connect({uid:'admin',role:'admin',name:'A'},m=>events.push(m));
  a.hub.connect({uid:'admin2',role:'admin',name:'B'},m=>other.push(m));
  a.hub.act(c,{op:'schedule',instant:true,people:[f.t,f.s],title:'math',minutes:45});
- const r=[...a.hub.rooms.values()][0];c.watchRing=r.id;a.reportRings(r);
+ const r=[...a.hub.rooms.values()][0];a.hub.act(c,{op:'ringStatus',id:r.id});
+ assert.throws(()=>a.hub.act(a.hub.connect(f.s,()=>{}),{op:'ringStatus',id:r.id}));
  assert.deepEqual(events.at(-1).rows.map(p=>p.status),['offline','sent']);
  a.acceptReceipt(a.listeners.get(key),JSON.stringify({id:r.id,status:'blocked'}));
  assert.deepEqual(events.at(-1).rows.map(p=>p.status),['offline','blocked']);

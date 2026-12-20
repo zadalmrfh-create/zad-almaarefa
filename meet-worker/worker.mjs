@@ -87,6 +87,7 @@ export class Academy{
   this.tickets=new Map();this.hub.tick();
   this.ctx=ctx;
   this.lastTick=0;
+  this.hub.onRingStatus=r=>this.reportRings(r);
   this.hub.onScheduled=(rows,instant)=>{
    // Send the native event in the scheduling turn, even when a web push is still running.
    const now=Date.now(),due=dueRooms(rows,now);
@@ -447,13 +448,6 @@ export class Academy{
       if(u?.role!==(i?'student':'teacher'))throw Error('راجع صلاحيات المشاركين في زاد ميت');
       return u
      })
-    }
-    if(msg.op==='ringStatus'&&c.role==='admin'){
-     const room=this.hub.rooms.get(msg.id);
-     if(room?.instant&&!room.ended&&room.start+120000>Date.now()){
-      c.watchRing=room.id;this.reportRings(room)
-     }
-     return
     }
     if(msg.op==='testRing')return this.testRing(c,msg.device);
     if(msg.op==='enableNotices'){

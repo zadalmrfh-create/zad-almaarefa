@@ -170,6 +170,14 @@ export class Hub{
   check(this.clients.has(c));this.tick();
   const admin=c.role==='admin',now=this.clock(),op=m.op;
   if(op==='list')return this.list(c);
+  if(op==='ringStatus'){
+   check(admin);
+   const room=this.rooms.get(m.id);
+   if(room?.instant&&!room.ended&&room.start+120000>now){
+    c.watchRing=room.id;this.onRingStatus?.(room)
+   }
+   return
+  }
   const group=this.groups.get(m.id);
   const owner=g=>admin||c.role==='teacher'&&g.people[0].uid===c.uid;
   if(op==='makeGroup'){
