@@ -30,7 +30,7 @@ test('consent is withdrawn and late arrival stops recording',()=>{
  go(s,'consent',{on:true});go(t,'record',{on:true});go(a,'join');assert.ok(!t.recording);assert.throws(()=>go(a,'record',{on:true}))
 });
 test('server time, expiry, one feedback, overlap and cleanup',()=>{
- const {t,s,go,start,room,advance,h}=setup();start();advance(5420000);assert.equal(overlap(room(),'s'),5400000);assert.equal(t.room,null);
+ const {t,s,go,start,room,advance,h}=setup();start();advance(14420000);assert.equal(overlap(room(),'s'),14400000);assert.equal(t.room,null);
  assert.throws(()=>go(t,'join'));go(s,'review',{score:4});assert.throws(()=>go(s,'review',{score:2}));advance(31*86400000);assert.equal(h.rooms.size,0)
 });
 test('no early join or collisions on extension',()=>{
@@ -65,8 +65,46 @@ test('admin recording requires unanimity and stops on withdrawal',()=>{
  assert.throws(()=>go(s,'record',{on:true}));assert.throws(()=>go(t,'record',{on:true}));
  go(s,'consent',{on:false});assert.equal(a.recording,false);assert.throws(()=>go(a,'record',{on:true}))
 });
-test('custom minutes and two hour cap',()=>{
+test('custom minutes and four hour cap',()=>{
  const {a,h,plan,room,go}=setup();
- for(const minutes of [0,1.5,121])assert.throws(()=>h.act(a,{...plan,minutes}));
- h.act(a,{...plan,minutes:117});go(a,'extend');assert.equal(room().end-room().start,7200000)
+ for(const minutes of [0,1.5,241])assert.throws(()=>h.act(a,{...plan,minutes}));
+ h.act(a,{...plan,minutes:237});go(a,'extend');assert.equal(room().end-room().start,14400000)
+});
+
+
+test('automatic overtime with admitted student, reconnect and explicit teacher end',()=>{
+ const {t,s,a,go,start,room,advance}=setup();start();
+ assert.throws(()=>go(t,'extend'));assert.throws(()=>go(s,'extend'));
+ advance(90*60000);assert.equal(room().phase,'overtime');assert.equal(room().end-room().start,14400000);
+ go(s,'leave');assert.equal(room().phase,'grace');advance(9*60000);
+ go(s,'join');assert.equal(room().phase,'grace');go(t,'admit',{target:'s'});assert.equal(room().phase,'overtime');
+ advance(30*60000);go(t,'end');assert.ok(room().ended);assert.equal(overlap(room(),'s'),120*60000)
+});
+test('waiting or admin presence is not a student and grace never exceeds the cap',()=>{
+ const {h,plan,a,t,s,go,room,advance}=setup();
+ h.act(a,{...plan,minutes:235});go(t,'join');go(a,'join');go(s,'join');
+ advance(235*60000);assert.equal(room().phase,'grace');advance(5*60000);assert.ok(room().ended)
+});
+test('admin may choose fixed timing with ten minutes grace',()=>{
+ const {h,plan,a,t,s,go,room,advance}=setup();
+ h.act(a,{...plan,autoContinue:false});go(t,'join');go(s,'join');go(t,'admit',{target:'s'});
+ advance(90*60000);assert.equal(room().phase,'grace');advance(600000);assert.ok(room().ended)
+});
+test('one remaining admitted student sustains overtime and departure starts a single grace period',()=>{
+ const {start,go,t,s,p,advance,room}=setup();start();go(p,'join');go(t,'admit',{target:'p'});
+ advance(95*60000);go(s,'leave');assert.equal(room().phase,'overtime');go(p,'leave');
+ advance(599999);assert.equal(room().ended,0);advance(1);assert.ok(room().ended)
+});
+test('manual admin extension retains automatic continuation and respects later bookings',()=>{
+ const {start,go,a,t,s,advance,room,h,plan}=setup();start();
+ go(a,'extend');advance(105*60000);assert.equal(room().phase,'overtime');
+ assert.equal(t.room,room().id);assert.equal(s.room,room().id);
+ h.act(a,{...plan,starts:[room().start+120*60000]});assert.equal(h.rooms.size,2);
+ advance(20*60000);assert.equal(t.room,room().id);go(t,'end');assert.equal(h.rooms.size,2)
+});
+test('empty scheduled rooms expire normally; joining from grace requires admission',()=>{
+ const {a,h,plan,t,s,go,advance,room}=setup();
+ h.act(a,plan);go(t,'join');advance(90*60000);assert.equal(room().phase,'grace');
+ go(s,'join');assert.equal(room().phase,'grace');go(t,'admit',{target:'s'});assert.equal(room().phase,'overtime');
+ const empty=setup();empty.h.act(empty.a,empty.plan);empty.advance(90*60000);assert.ok(empty.room().ended)
 });

@@ -22,10 +22,12 @@
 <h2 id="scheduleTitle">موعد جديد</h2><p id="scheduleHint" role="status"></p><div class="grid">
 <label>المادة<input id="title" maxlength="80" required></label><div style="min-width:0"><label for="teacherSearch">المعلّم</label><input id="teacherSearch" type="search" maxlength="90" autocomplete="off" placeholder="ابحث بالاسم عربي أو إنجليزي" aria-controls="teacherMatches" style="width:100%;margin-block:6px"><small id="teacherCount" role="status"></small><div id="teacherMatches"></div><select id="teacher" aria-label="اختيار المعلّم" style="width:100%;max-width:100%" required></select></div>
 <div style="min-width:0"><label for="firstSearch">الطالب الأول</label><input id="firstSearch" type="search" maxlength="90" autocomplete="off" placeholder="ابحث بالاسم عربي أو إنجليزي" aria-controls="firstMatches" style="width:100%;margin-block:6px"><small id="firstCount" role="status"></small><div id="firstMatches"></div><select id="first" aria-label="اختيار الطالب الأول" style="width:100%;max-width:100%" required></select></div><div style="min-width:0"><label for="secondSearch">الطالب الثاني • اختياري</label><input id="secondSearch" type="search" maxlength="90" autocomplete="off" placeholder="ابحث بالاسم عربي أو إنجليزي" aria-controls="secondMatches" style="width:100%;margin-block:6px"><small id="secondCount" role="status"></small><div id="secondMatches"></div><select id="second" aria-label="اختيار الطالب الثاني • اختياري" style="width:100%;max-width:100%"></select></div>
-<label>تاريخ الحصة بالقاهرة<input id="date" type="date" required></label><label>وقت البداية • بنظام ٢٤ ساعة<input id="startTime" type="text" dir="ltr" placeholder="مثال 18:30" maxlength="5" required></label>
+<label>تاريخ الحصة بالقاهرة<input id="date" type="date" required></label><div id="startField" style="min-width:0">وقت البداية بتوقيت القاهرة<div id="startTime"></div></div>
 <label>سعر الحصة لكل طالب بالجنيه<input id="lessonPrice" type="number" required min="0" max="100000" step="0.01" placeholder="٠ للحصة المجانية"></label>
-<label>المدة بالدقائق<input id="duration" type="number" min="1" max="120" required value="60" list="lengths"><datalist id="lengths"><option value="60"><option value="75"><option value="90"></datalist></label>
+<label>المدة بالدقائق<input id="duration" type="number" min="1" max="240" required value="60" list="lengths"><datalist id="lengths"><option value="60"><option value="75"><option value="90"><option value="120"><option value="180"><option value="240"></datalist></label>
 <label>عدد الأسابيع شامل الأول<input type="number" min="1" max="12" value="1" id="repeat" required></label></div>
+<label style="display:flex;align-items:center;gap:8px"><input id="continuousLesson" type="checkbox" checked style="width:auto">استمرار تلقائي بوجود المعلّم وطالب حتى ٤ ساعات من البداية</label>
+<small>مهلة السماح ١٠ دقائق للحصة التي بدأت، ضمن حد الأربع ساعات. التمديد اليدوي للإدارة فقط.</small>
 <p>يفتح الدخول قبل الموعد بخمس دقائق. يُحجز مقعد مستقل للإدارة.</p><button id="makeGroup" type="button">حفظ كفصل دائم</button><button class="primary" id="save">حفظ وإرسال التذكيرات</button><button type="button" id="scheduleCancel">إلغاء</button></form>
 <div class="row tabs"><button id="next" class="primary">القادمة والجارية</button><button id="past">السجل والتقييمات</button></div>
 <details class="card" id="classes"><summary id="classHeading" style="cursor:pointer;font-weight:bold">الفصول الدائمة</summary><div id="classList"></div><form hidden id="groupSchedule" class="card"></form></details><div id="cards"></div>
@@ -58,7 +60,7 @@
 <div class="tools"><button id="enter" class="primary">دخول والسماح بالتسجيل</button><button id="cancel">رجوع</button></div></section>
 <section id="wait" hidden class="card"><h2>أنت في غرفة الانتظار</h2><p>الصوت والصورة مش بيتبعتوا قبل قبولك.</p><button id="withdraw">مغادرة</button></section>
 <section id="call" hidden><button id="playCallAudio" class="gold" hidden type="button">تشغيل صوت المشاركين</button><button id="deviceSound" hidden type="button">كتم سماعات هذا الجهاز</button>
-<div class="row"><h2 id="topic"></h2><div><strong id="rec" role="alert" style="background:#ac1828;color:white;padding:5px 10px;border-radius:10px" hidden>● جارٍ التسجيل</strong> <small id="sound" hidden></small> <b id="clock"></b></div></div>
+<div class="row"><h2 id="topic"></h2><div><strong id="rec" role="alert" style="background:#ac1828;color:white;padding:5px 10px;border-radius:10px" hidden>● جارٍ التسجيل</strong> <small id="sound" hidden></small> <b id="clock"></b></div></div><div id="lessonWarning" role="alert" hidden style="padding:10px 14px;background:#ffedb4;color:#513606;border-radius:12px;margin-bottom:8px"></div>
 <div id="handsLive" role="status" style="font-weight:bold;padding:4px"></div>
 <section id="liveQuiz" class="card" hidden style="margin:8px 0;overflow-wrap:anywhere">
 <button type="button" id="composeQuiz" hidden>＋ اختبار مباشر</button>
@@ -115,5 +117,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="../../assets/push-settings.js?v=meet34"></script><script type="module" src="app.js?v=search43"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
+</main><script type="module" src="../../assets/push-settings.js?v=meet34"></script><script type="module" src="app.js?v=hours44"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
 

@@ -31,7 +31,7 @@ test('recordings require ended attended room and trusted link; legacy recording 
  const {h,a,t,out,g,r,add,advance}=fixture();
  const rec={kind:'recording',url:'https://drive.google.com/file/d/example/view',title:'Recording'};
  assert.throws(()=>add(t,g,rec));assert.throws(()=>add(t,r,rec));
- h.act(t,{op:'join',id:r,consent:true});advance(3600001);h.tick();
+ h.act(t,{op:'join',id:r,consent:true});advance(3600001);h.tick();assert.throws(()=>add(t,r,rec));advance(600000);h.tick();
  assert.throws(()=>add(t,r,{...rec,url:'https://evil.example/video'}));
  h.act(t,{op:'resource',id:r,url:'https://mega.nz/file/abc'});
  add(t,r,rec);

@@ -20,7 +20,9 @@ async function run(){
  const btn=(d,t)=>[...d.querySelectorAll('button')].find(x=>x.innerText===t);
  await until(()=>pages.every(d=>el(d,'state')?.textContent.startsWith('متصل')),'four sign-ins');
  click(admin,'new');await until(()=>el(admin,'first').options.length>1,'directory');
- for(const [k,v] of Object.entries({title:'رياضيات',teacher:'u1',first:'u2',second:'u3',duration:'47',date:document.body.dataset.when.slice(0,10),startTime:document.body.dataset.when.slice(11)}))el(admin,k).value=v;
+ for(const [k,v] of Object.entries({title:'رياضيات',teacher:'u1',first:'u2',second:'u3',duration:'47',date:document.body.dataset.when.slice(0,10)}))el(admin,k).value=v;
+ const [hour,minute,period]=el(admin,'startTime').querySelectorAll('select'),hh=Number(document.body.dataset.when.slice(11,13));
+ hour.value=String(hh%12||12);minute.value=document.body.dataset.when.slice(14);period.value=hh>=12?'pm':'am';
  el(admin,'title').dispatchEvent(new Event('input'));
  if(el(admin,'lessonPrice').value!=='75')throw Error('lesson rate');
  click(admin,'save');

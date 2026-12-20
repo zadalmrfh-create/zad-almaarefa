@@ -58,7 +58,7 @@ qualityMenu.onchange=async()=>{
  }
 };
 
-const when=ms=>new Date(ms).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short',hour12:false});
+const when=ms=>new Date(ms).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'short',hour12:true});
 const names={student:'طالب',teacher:'معلّم',admin:'إدارة'};
  const deviceKey=(()=>{try{if(window.top!==window.self)return crypto.randomUUID();let key=sessionStorage.getItem('zad.meet.device');if(!key){key=crypto.randomUUID();sessionStorage.setItem('zad.meet.device',key)}return key}catch{return crypto.randomUUID()}})();
  const joinOptions=()=>({consent:true,visual:true,multiDevice:role==='teacher',deviceKey});
@@ -350,7 +350,7 @@ function drawQuiz(m){
 function room(m){
  retryCount=0;joining=false;
  if(m.id!==active)return;
- view('call');self=m.members.find(x=>x.uid===(m.selfId||uid));if(!self)return;closeTime=m.end;$('chat').hidden=role==='student'&&!self.permissions?.chat;
+ view('call');self=m.members.find(x=>x.uid===(m.selfId||uid));if(!self)return;closeTime=m.end;timingInfo={phase:m.phase,hardEnd:m.hardEnd,autoContinue:m.autoContinue};$('chat').hidden=role==='student'&&!self.permissions?.chat;
  const mine=m.rec&&(m.recorder?m.recorder===self.uid:role==='teacher');
  if(!mine)av.record(false);
  av.sync(m.members,self);recording=mine;
@@ -383,7 +383,7 @@ function room(m){
   }
   people.append(row)
  }
- if(role==='admin')people.append(button('تمديد حتى ١٥ دقيقة',()=>send('extend')));
+ if(role==='admin'&&m.end!==m.hardEnd)people.append(button('تمديد حتى ١٥ دقيقة',()=>send('extend')));
  $('messages').replaceChildren();m.chat.forEach(message);tick()
 }
 let taskFocus=0,taskFilter='all',taskLimit=12;
@@ -465,18 +465,20 @@ function scheduleGroup(g){
  function field(label,type,value){
   const l=el('label',label),input=el('input');input.type=type;input.required=true;input.value=value;l.append(input);panel.append(l);return input
  }
- const title=field('عنوان الحصة','text',g.title),date=field('أول يوم','date',local(now()+86400000).slice(0,10)),time=field('الساعة','time','18:00'),minutes=field('المدة بالدقائق','number','60'),repeat=field('عدد الأسابيع من ١ إلى ١٢','number','4');
+ const title=field('عنوان الحصة','text',g.title),date=field('أول يوم','date',local(now()+86400000).slice(0,10)),minutes=field('المدة بالدقائق','number','60'),repeat=field('عدد الأسابيع من ١ إلى ١٢','number','4');
  const price=field('سعر الحصة لكل طالب بالجنيه • ٠ للمجانية','number','');configurePrice(title,price);
- minutes.min=1;minutes.max=120;repeat.min=1;repeat.max=12;title.maxLength=80;
+ const timeBox=el('div'),holder=el('div','وقت البداية بتوقيت القاهرة');holder.append(timeBox);panel.append(holder);
+ const time=timePicker(timeBox,'18:00'),auto=el('input'),policy=el('label','استمرار تلقائي بوجود المعلّم وطالب حتى ٤ ساعات');auto.type='checkbox';auto.checked=true;auto.style.width='auto';policy.prepend(auto);panel.append(policy);
+ minutes.min=1;minutes.max=240;repeat.min=1;repeat.max=12;title.maxLength=80;
  const preview=el('p');
- function planned(){return weeks(date.value+'T'+time.value,Number(repeat.value))}
+ function planned(){return weeks(date.value+'T'+time.read(),Number(repeat.value))}
  panel.oninput=()=>{try{const list=planned();preview.textContent='آخر موعد • '+when(list.at(-1))}catch{preview.textContent='راجع التاريخ وعدد الأسابيع'}};
  const submit=el('button','حفظ المواعيد','primary');submit.type='submit';
  panel.append(preview,submit,button('إلغاء',()=>panel.hidden=true));panel.oninput();
  panel.onsubmit=e=>{
   e.preventDefault();try{
    const starts=planned();if(!starts.length)throw Error('راجع المواعيد');
-   if(send('schedule',{groupId:g.id,title:title.value,price:+price.value,minutes:+minutes.value,starts})){submit.disabled=true;setTimeout(()=>submit.disabled=false,2000)}
+   if(send('schedule',{groupId:g.id,autoContinue:auto.checked,title:title.value,price:+price.value,minutes:+minutes.value,starts})){submit.disabled=true;setTimeout(()=>submit.disabled=false,2000)}
   }catch(err){note(err.message)}
  };panel.scrollIntoView({block:'center'})
 }
@@ -535,7 +537,7 @@ function render(){
  if(!list.length)box.append(el('p',past?'لا توجد حصص سابقة خلال آخر ٣٠ يوم.':'مفيش حصص مجدولة حاليًا. هتظهر هنا لما الإدارة تحدّد موعدك.','card'));
  for(const r of list){
   const card=el('article','','card'),tools=el('div','','tools');
-  card.append(el('small',when(r.start)+' • '+Math.round((r.end-r.start)/60000)+' دقيقة'),el('h2',r.title),el('div','أ. '+r.teacher));
+  card.append(el('small',when(r.start)+' • '+Math.round(((r.plannedEnd||r.end)-r.start)/60000)+' دقيقة'+(!r.ended&&r.phase==='overtime'?' • وقت إضافي':!r.ended&&r.phase==='grace'?' • مهلة سماح':'')),el('h2',r.title),el('div','أ. '+r.teacher));
   if(!past){
    const live=now()>=r.start-300000&&now()<r.end;
    card.append(el('p',live?(r.count?'داخل الغرفة '+r.count+' جهاز':'الغرفة مفتوحة')+(r.started?' • منذ '+Math.floor((now()-r.started)/60000)+' دقيقة':''):'يفتح الدخول '+when(r.start-300000)+' (بتوقيت القاهرة)'));
@@ -547,7 +549,7 @@ function render(){
      if(!/^\d+(\.\d{1,2})?$/.test(n.trim())||+n>100000)return note('راجع سعر الحصة');
      send('setPrice',{id:r.id,price:+n})
     }));
-    if(live)tools.append(button('تمديد حتى ١٥ دقيقة',()=>send('extend',{id:r.id})));
+    if(live&&r.end!==r.hardEnd)tools.append(button('تمديد حتى ١٥ دقيقة',()=>send('extend',{id:r.id})));
     tools.append(button(live?'إنهاء':'إلغاء الموعد',()=>{if(confirm('تأكيد الإنهاء للجميع؟'))send('end',{id:r.id})},'danger'))
    }
   }else{
@@ -700,7 +702,7 @@ function drawLibrary(){
    for(const r of list){
     const state=lessonStatus(r,stamp),card=el('article','','calendarLesson '+(r.calendarHidden?'calendarRemoved':state));
     const actualEnd=r.ended&&r.ended>r.start?Math.min(r.end,r.ended):r.end;
-    const start=cairoDay(r.start)<day?'من اليوم السابق':local(r.start).slice(11),end=cairoDay(actualEnd-1)>day?'حتى اليوم التالي':local(actualEnd).slice(11);
+    const start=cairoDay(r.start)<day?'من اليوم السابق':clockLabel(r.start),end=cairoDay(actualEnd-1)>day?'حتى اليوم التالي':clockLabel(actualEnd);
     const top=el('div','','calendarLessonTop'),status=el('span',r.calendarHidden?'محذوفة من التقويم':state==='ended'?(r.started?'منتهية':'أُغلقت'):state==='open'?'متاحة للدخول':'مجدولة','calendarStatus '+state);
     top.append(el('small',start+' — '+end),status);
     card.append(top,el('strong',r.title),el('small','أ. '+r.teacher));
@@ -935,9 +937,50 @@ function initPeopleSearch(id,people){
   if(e.key==='Escape'){e.preventDefault();input.value='';display(entries,select.value)}
  };
 }
+function time12(value){
+ const [hour,minute]=value.split(':').map(Number);
+ return {hour:String(hour%12||12),minute:String(minute).padStart(2,'0'),period:hour>=12?'pm':'am'}
+}
+function clockLabel(ms){
+ const t=time12(local(ms).slice(11));
+ return t.hour+':'+t.minute+(t.period==='am'?' ص':' م')
+}
+function timePicker(host,initial){
+ const make=(label,options)=>{
+  const select=el('select');select.setAttribute('aria-label',label);select.style.cssText='width:100%;min-width:0;padding:8px 3px';select.required=true;
+  for(const [value,text] of options)select.add(new Option(text,value));
+  host.append(select);return select
+ };
+ host.style.cssText='display:grid;grid-template-columns:1fr 1fr 1.35fr;gap:5px;direction:ltr;margin-top:5px';
+ const hour=make('الساعة',Array.from({length:12},(_,i)=>[String(i+1),String(i+1)]));
+ const minute=make('الدقيقة',Array.from({length:60},(_,i)=>[String(i).padStart(2,'0'),String(i).padStart(2,'0')]));
+ const period=make('صباحًا أو مساءً',[['am','صباحًا'],['pm','مساءً']]);
+ const set=value=>{const t=time12(value);hour.value=t.hour;minute.value=t.minute;period.value=t.period};
+ set(initial);
+ return {set,read:()=>String(+hour.value%12+(period.value==='pm'?12:0)).padStart(2,'0')+':'+minute.value}
+}
+const scheduleTime=timePicker($('startTime'),'18:00');
+let timingInfo={};
+function lessonClock(){
+ const seconds=Math.max(0,Math.ceil((closeTime-now())/1000)),minutes=Math.ceil(seconds/60);
+ const phase=timingInfo.phase,cap=timingInfo.hardEnd===closeTime;
+ const stage=phase==='overtime'?'وقت إضافي • حتى '+clockLabel(closeTime):phase==='grace'?'مهلة سماح':'الوقت المتبقي';
+ $('clock').textContent=stage+' • '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+ const warn=$('lessonWarning'),host=role==='teacher'||role==='admin';
+ let text='';
+ if(minutes<=10&&minutes>0&&host){
+  const threshold=minutes<=1?1:minutes<=5?5:10;
+  const label=threshold===1?'دقيقة واحدة':threshold===5?'٥ دقائق':'١٠ دقائق';
+  text='متبقّي '+label+' أو أقل '+(cap?'للوصول للحد الأقصى • الحصة هتنتهي تلقائيًا':phase==='grace'?'لانتهاء المهلة':timingInfo.autoContinue?'على الموعد المحدد • الحصة هتستمر لو المعلّم وطالب موجودين':'على الموعد المحدد');
+ }
+ if(phase==='overtime'&&host&&rows.some(r=>r.id!==active&&!r.ended&&r.start>now()-300000&&r.start<=now()+600000))text+=(text?' • ':'')+'راجع الحصة التالية في جدولك';
+ if(phase==='grace'&&!text)text=timingInfo.autoContinue?'في انتظار رجوع المعلّم وطالب قبل انتهاء المهلة':'ستنتهي الحصة بانتهاء مهلة السماح';
+ if(warn.textContent!==text)warn.textContent=text;
+ warn.hidden=!text
+}
 let instantSchedule=false;
  function scheduleHint(){
-  $('scheduleHint').textContent=instantSchedule?'ستفتح الغرفة فور الحفظ بتوقيت القاهرة. اختر المعلم والطلاب والمدة.':$('date').value&&$('startTime').value?'وقت البداية بنظام ٢٤ ساعة • 00:00 منتصف الليل، 12:00 ظهرًا.':'00:00 منتصف الليل، 12:00 ظهرًا، 18:00 السادسة مساءً.';
+  $('scheduleHint').textContent=instantSchedule?'ستفتح الغرفة فور الحفظ. اختر المعلّم والطلاب والمدة.':'بتوقيت القاهرة • ١٢ صباحًا منتصف الليل، و١٢ مساءً الظهر.';
  }
  $('scheduleCancel').onclick=()=>show('schedule',false);
  $('schedule').addEventListener('input',scheduleHint);
@@ -952,10 +995,10 @@ let instantSchedule=false;
   for(const id of ['teacher','first','second'])initPeopleSearch(id,users.filter(u=>u.role===(id==='teacher'?'teacher':'student')));
   instantSchedule=instant;updatePrice();
   $('scheduleTitle').textContent=instant?'بدء حصة الآن':'موعد جديد';
-  for(const k of ['date','startTime','repeat']){const field=$(k);field.disabled=instant;field.closest('label').hidden=instant}
+  $('startField').hidden=instant;$('continuousLesson').checked=true;for(const k of ['date','repeat']){const field=$(k);field.disabled=instant;field.closest('label').hidden=instant}
   $('makeGroup').hidden=instant;
   $('save').textContent=instant?'بدء الحصة الآن':'حفظ وإرسال التذكيرات';$('save').disabled=false;
-  if(!instant){$('date').value=local(now()+300000).slice(0,10);$('startTime').value=local(now()+300000).slice(11)}
+  if(!instant){const start=local(now()+300000);$('date').value=start.slice(0,10);scheduleTime.set(start.slice(11))}
   scheduleHint();show('schedule',true);$('schedule').scrollIntoView({block:'center'})
  }catch{note('تعذّر تحميل الحسابات النشطة')}finally{$('new').disabled=$('instant').disabled=false}
 }
@@ -964,23 +1007,20 @@ $('schedule').onsubmit=e=>{
  e.preventDefault();try{
   let timing={instant:true};
   if(!instantSchedule){
-   const input=$('startTime').value.trim().replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632);
-   const match=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(input);
-   if(!match)throw Error('اكتب وقت البداية بنظام ٢٤ ساعة مثل 18:30');
-   timing={starts:weeks($('date').value+'T'+match[1].padStart(2,'0')+':'+match[2],+$('repeat').value)}
+   timing={starts:weeks($('date').value+'T'+scheduleTime.read(),+$('repeat').value)}
   }
   const people=['teacher','first','second'].map(k=>users.find(u=>u.uid===$(k).value)).filter(Boolean)
    .map(({uid,name,role,status})=>({uid,name,role,status}));
   if(!$('lessonPrice').value)updatePrice();
   if(!$('lessonPrice').value)throw Error('حدّد سعر الحصة أو اكتب صفرًا للحصة المجانية');
-  if(send('schedule',{...timing,people,price:+$('lessonPrice').value,title:$('title').value,minutes:+$('duration').value}))$('save').disabled=true
+  if(send('schedule',{...timing,autoContinue:$('continuousLesson').checked,people,price:+$('lessonPrice').value,title:$('title').value,minutes:+$('duration').value}))$('save').disabled=true
  }catch(e){note(e.message)}
 };
 const reminded=new Set();
 function tick(){
  quizTick();
  if(active&&closeTime){
-  const t=Math.max(0,Math.ceil((closeTime-now())/1000));$('clock').textContent=Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
+  lessonClock()
  }
  for(const r of rows)if(!r.ended&&r.start>now()&&r.start-now()<=900000&&!reminded.has(r.id)){reminded.add(r.id);note('اقتربت حصة '+r.title+' • '+when(r.start))}
 }
