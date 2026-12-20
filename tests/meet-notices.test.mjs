@@ -132,3 +132,18 @@ test('admin directory distinguishes disconnected and unregistered phones without
  const sync=await a.manage({action:'list',platformSync:true}).json();
  assert.ok(sync.members.every(p=>!('phoneStatus' in p)))
 });
+test('offline native phone can still get a browser push and the admin sees acceptance separately',async()=>{
+ const f=fixture(),a=f.a,events=[];
+ f.setResult({done:true,sent:1});
+ const admin=a.hub.connect({uid:'admin',role:'admin',name:'A'},m=>events.push(m));
+ a.hub.act(admin,{op:'schedule',instant:true,people:[f.t,f.s],title:'math',minutes:45});
+ const r=[...a.hub.rooms.values()][0];
+ a.hub.act(admin,{op:'ringStatus',id:r.id});
+ await a.deliverNotices();
+ assert.equal(f.native.length,0);
+ assert.deepEqual(f.sent.map(x=>x[0]),['t','s']);
+ assert.equal(events.at(-1).rows[1].status,'offline');
+ assert.equal(events.at(-1).rows[1].web,'accepted');
+ await a.alarm();assert.equal(f.sent.length,2);
+ assert.ok(!JSON.stringify(a.hub.rooms.get(r.id)).includes('accepted'))
+});

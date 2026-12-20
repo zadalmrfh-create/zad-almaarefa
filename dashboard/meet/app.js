@@ -871,7 +871,7 @@ let instantSchedule=false;
    const select=$(id);select.replaceChildren(new Option('اختر',''));
    for(const u of users.filter(u=>u.role===(id==='teacher'?'teacher':'student'))){
     const account=id!=='teacher'&&u.email?u.email:u.uid.slice(-5);
-    const presence=({connected:'الهاتف متصل',offline:'الهاتف غير متصل',disabled:'التنبيهات غير مفعّلة'})[u.phoneStatus];
+    const presence=({connected:'الهاتف متصل',offline:'خدمة الرنين مفصولة',disabled:'التنبيهات غير مفعّلة'})[u.phoneStatus];
     select.add(new Option('\u2068'+u.name+'\u2069 • \u2066'+account+'\u2069'+(presence?' • '+presence:''),u.uid))
    }
   }
@@ -912,9 +912,10 @@ function tick(){
 function received({data}){
  const m=JSON.parse(data);
  if(m.type==='ringStatus'&&role==='admin'&&active===m.id){
-  const states={posted:'أبلغ الجهاز بنشر الإشعار',sent:'أُرسل الطلب ولم يؤكده الجهاز بعد',offline:'لا يوجد هاتف متصل بالتنبيهات',blocked:'الإشعارات مغلقة',silent:'راجع صوت الرنين على الهاتف',failed:'تعذّر عرض الرنين'};
+  const states={posted:'أبلغ الجهاز بنشر الإشعار',sent:'أُرسل الطلب ولم يؤكده الجهاز بعد',offline:'خدمة الرنين مفصولة',blocked:'الإشعارات مغلقة',silent:'راجع صوت الرنين على الهاتف',failed:'تعذّر عرض الرنين'};
   clearTimeout(receiptTimeout);
-  $('ringStatus').replaceChildren(el('strong','تنبيهات بدء الحصة'),...m.rows.map(p=>el('div',(p.role==='teacher'?'المعلم ':'الطالب ')+p.name+' — '+(states[p.status]||'غير معروف'))));
+  const web={accepted:' • قبلت خدمة المتصفح الإرسال',none:' • لم يُرسل تنبيه المتصفح',retry:' • إعادة محاولة تنبيه المتصفح'};
+  $('ringStatus').replaceChildren(el('strong','تنبيهات بدء الحصة'),...m.rows.map(p=>el('div',(p.role==='teacher'?'المعلم ':'الطالب ')+p.name+' — '+(states[p.status]||'غير معروف')+(web[p.web]||''))));
   show('ringStatus',true);return
  }
  if(m.type==='portrait')return showPortrait(m.photo,m.name);
@@ -932,6 +933,12 @@ function received({data}){
  }else if(m.type==='list'){
   if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts)note('');attempts=0;groups=m.groups||[];rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;syncInvitation();
   $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('instant',role==='admin');show('members',role==='admin');show('adminDiagnostics',role==='admin');if(role!=='admin')$('adminFeed').replaceChildren();flushErrors();render();handleFallback();
+  if(new URLSearchParams(location.search).get('backgroundAlerts')==='1'&&!active){
+   const panel=$('meetPushSettings');
+   panel.open=true;panel.prepend(el('p','تأكد إن ده نفس حساب زاد ميت على التطبيق. فعّل إشعارات الجهاز هنا ثم جرّب الإشعار التجريبي. الاشتراك يخص إشعارات المنصة كلها.'));
+   panel.scrollIntoView({block:'center'});
+   const link=new URL(location.href);link.searchParams.delete('backgroundAlerts');history.replaceState(null,'',link)
+  }
   resume();
   if(homeworkId&&![...rows,...groups].some(r=>r.id===homeworkId)){homeworkId='';show('workDetail',false)}
   if(reportId&&![...rows,...groups].some(r=>r.id===reportId)){show('report',false);reportId=''}

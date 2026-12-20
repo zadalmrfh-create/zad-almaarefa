@@ -23,7 +23,7 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Dispatch':'6','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Dispatch':'7','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(['/ticket','/manage'].includes(url.pathname)&&req.method==='POST'){
@@ -51,7 +51,7 @@ export function diagnostics(sql,rows,now=Date.now()){
  if(!Array.isArray(rows)||rows.length>10)return accepted;
  for(const x of rows){
   if(!x||!allowedErrors.has(x.code)||!Number.isSafeInteger(x.time)||x.time<now-604800000||x.time>now+60000||
-    !['android-0.38','android-0.37','android-0.36','web-35','android-0.35','web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
+    !['android-0.39','android-0.38','android-0.37','android-0.36','web-35','android-0.35','web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
     !Number.isInteger(x.api)||x.api<0||x.api>100)continue;
   sql.exec('INSERT OR IGNORE INTO diagnostics(time,code,client,api,phase) VALUES (?,?,?,?,?)',x.time,x.code,x.client,x.api,x.phase);
   accepted.push([x.time,x.code])
@@ -80,7 +80,7 @@ export class Academy{
   this.workFiles=new WorkFiles(this.sql,this.hub);
   this.hub.fileFor=(r,c,key)=>this.workFiles.validate(r,c,key);
   this.hub.memberActive=p=>this.lookup(p.uid)?.role===p.role;
-  this.listeners=new Map();
+  this.listeners=new Map();this.webDelivery=new WeakMap();
   this.sql.exec('CREATE TABLE IF NOT EXISTS callKeys(token TEXT PRIMARY KEY,uid TEXT,expires INTEGER)');
   this.sql.exec('CREATE TABLE IF NOT EXISTS noticeKeys(token TEXT PRIMARY KEY,uid TEXT,role TEXT,device TEXT UNIQUE,expires INTEGER)');
   this.sql.exec('CREATE TABLE IF NOT EXISTS webNoticeDone(room TEXT,uid TEXT,expires INTEGER,PRIMARY KEY(room,uid))');
@@ -206,6 +206,12 @@ export class Academy{
    count++;
    try{
     const result=await this.env.PUSH.notifyMeet(p.uid,p.role,r.id,r.start,r.end,r.title);
+    if(r.instant){
+     let statuses=this.webDelivery.get(r);
+     if(!statuses)this.webDelivery.set(r,statuses=new Map());
+     if(statuses.get(p.uid)!=='accepted')statuses.set(p.uid,result?.sent>0?'accepted':result?.done?'none':'retry');
+     this.reportRings(r)
+    }
     if(result?.done)this.sql.exec('INSERT OR IGNORE INTO webNoticeDone VALUES (?,?,?)',r.id,p.uid,r.start+86400000)
    }catch{console.warn('MEET_PUSH_RETRY')}
   }
@@ -273,7 +279,7 @@ export class Academy{
   const rows=r.people.map(p=>{
    const devices=[...this.listeners.values()].filter(s=>s.uid===p.uid&&s.lastRing===r.id);
    const status=['posted','silent','blocked','failed'].find(k=>devices.some(s=>s.receipt===k))||(devices.length?'sent':'offline');
-   return {name:p.name,role:p.role,status}
+   return {name:p.name,role:p.role,status,web:this.webDelivery.get(r)?.get(p.uid)}
   });
   for(const c of this.hub.clients)if(c.role==='admin'&&c.watchRing===r.id)c.send({type:'ringStatus',id:r.id,rows})
  }
