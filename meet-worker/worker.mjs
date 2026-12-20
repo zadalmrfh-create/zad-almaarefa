@@ -11,7 +11,7 @@ async function identify(request,env){
  const u=(await r.json()).users?.[0];
  if(!u||u.disabled||!/^[-\w]{1,128}$/.test(u.localId))throw Error('invalid_or_disabled_account');
  const uid=u.localId;
- if(u.emailVerified===true&&u.email===(env.ADMIN_EMAIL||'maleksameh121@gmail.com'))
+ if(u.emailVerified===true&&env.ADMIN_EMAIL&&u.email===env.ADMIN_EMAIL)
   return {uid,role:'admin',name:(u.displayName||'الإدارة').slice(0,90)};
  return {uid,name:u.displayName||'مشارك',email:u.emailVerified===true?u.email:''}
 }
@@ -23,7 +23,7 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(['/ticket','/manage'].includes(url.pathname)&&req.method==='POST'){
@@ -51,7 +51,7 @@ export function diagnostics(sql,rows,now=Date.now()){
  if(!Array.isArray(rows)||rows.length>10)return accepted;
  for(const x of rows){
   if(!x||!allowedErrors.has(x.code)||!Number.isSafeInteger(x.time)||x.time<now-604800000||x.time>now+60000||
-    !['web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
+    !['web-35','android-0.35','web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
     !Number.isInteger(x.api)||x.api<0||x.api>100)continue;
   sql.exec('INSERT OR IGNORE INTO diagnostics(time,code,client,api,phase) VALUES (?,?,?,?,?)',x.time,x.code,x.client,x.api,x.phase);
   accepted.push([x.time,x.code])
@@ -74,6 +74,9 @@ export class Academy{
    else if(r)this.sql.exec('INSERT OR REPLACE INTO rooms VALUES (?,?)',r.id,JSON.stringify(r));
    else this.sql.exec('DELETE FROM rooms WHERE id=?',id)
   });
+  this.sql.exec('CREATE TABLE IF NOT EXISTS portraits(uid TEXT PRIMARY KEY,photo TEXT NOT NULL)');
+  this.sendingRoll=new Set();
+  this.hub.onAttendance=r=>ctx.waitUntil(this.flushAttendance([r]));
   this.workFiles=new WorkFiles(this.sql,this.hub);
   this.hub.fileFor=(r,c,key)=>this.workFiles.validate(r,c,key);
   this.hub.memberActive=p=>this.lookup(p.uid)?.role===p.role;
@@ -91,6 +94,50 @@ export class Academy{
   if(migrated)this.mirror();
   // Startup also picks up pending rooms saved by older clients.
   if(this.ctx.storage.getAlarm)this.ctx.waitUntil(this.planAlarm(true,true).catch(()=>{}));
+ }
+ async flushAttendance(rooms){
+  let count=0;
+  for(const r of rooms)for(const row of r.roll||[]){
+   const id='attendance-'+r.id+'-'+row.uid;
+   if(row.state!=='pending'||row.next>Date.now()||this.sendingRoll.has(id))continue;
+   if(++count>10)return;
+   this.sendingRoll.add(id);
+   const teacher=r.people[0],student=r.people.find(p=>p.role==='student'&&p.uid===row.uid);
+   try{
+    if(!student||!this.hub.memberActive(teacher)||!this.hub.memberActive(student))row.state='review';
+    else{
+     const job={room:r.id,title:r.title,start:r.start,price:row.price,needsPrice:row.needsPrice,
+      teacher:teacher.uid,teacherName:teacher.name,student:student.uid,studentName:student.name};
+     const result=await this.env.PUSH.recordAttendance(job);
+     if(result?.state==='denied'){
+      // Older installations with read-only service accounts can still use the authenticated admin bridge.
+      this.enqueue(id,{kind:'autoRoll',r:summary(r),p:student,price:row.price});
+      row.state='bridge'
+     }else if(['review','done'].includes(result?.state))row.state=result.state;
+     else throw Error('retry')
+    }
+    if(row.state==='done')this.sql.exec('INSERT OR IGNORE INTO approvals VALUES (?)',id)
+   }catch{
+    row.attempts=(row.attempts||0)+1;row.next=Date.now()+Math.min(1800000,30000*2**Math.min(6,row.attempts));
+   }finally{
+    this.sendingRoll.delete(id);
+    if(this.hub.rooms.get(r.id)===r){
+     this.hub.persist(r);
+     for(const c of this.hub.clients)if(c.role==='admin')this.hub.list(c)
+    }
+   }
+  }
+ }
+ photo(uid){return [...this.sql.exec('SELECT photo FROM portraits WHERE uid=?',uid)][0]?.photo||''}
+ savePhoto(c,photo){
+  if(typeof photo!=='string'||photo.length>24000||photo&&!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(photo))throw Error('الصورة غير صالحة');
+  if(photo)this.sql.exec('INSERT OR REPLACE INTO portraits VALUES (?,?)',c.uid,photo);
+  else this.sql.exec('DELETE FROM portraits WHERE uid=?',c.uid);
+  for(const x of this.hub.clients)if(x.uid===c.uid){
+   x.photo=photo;x.send({type:'portrait',photo,name:x.name});
+   if(x.live)for(const peer of this.hub.peers(this.hub.rooms.get(x.room)))if(peer.live)
+    peer.send({type:'face',id:x.room,uid:x.peerId||x.uid,photo})
+  }
  }
  async planAlarm(force=false,immediate=false){
   if(!this.ctx.storage.getAlarm)return;
@@ -231,13 +278,24 @@ export class Academy{
   }
   if(m.action==='pull')return ok([...this.sql.exec("SELECT id,payload FROM transfers WHERE id NOT LIKE 'remind-%' ORDER BY rowid LIMIT 40")].map(r=>({id:r.id,...JSON.parse(r.payload)})));
   if(m.action==='ack'){
-   for(const id of m.ids)this.sql.exec('DELETE FROM transfers WHERE id=?',id);
+   for(const id of m.ids){
+    const job=[...this.sql.exec('SELECT payload FROM transfers WHERE id=?',id)][0];
+    if(job){
+     const j=JSON.parse(job.payload);
+     if(j.kind==='autoRoll'){
+      const r=this.hub.rooms.get(j.r.id),row=r?.roll?.find(x=>x.uid===j.p.uid);
+      if(row){row.state='done';this.hub.persist(r);this.sql.exec('INSERT OR IGNORE INTO approvals VALUES (?)',id)}
+     }
+    }
+    this.sql.exec('DELETE FROM transfers WHERE id=?',id)
+   }
    return ok(true)
   }
   const r=this.hub.rooms.get(m.id),p=r?.people.find(x=>x.uid===m.uid&&x.role==='student');
   if(!r?.ended||!p)return bad();
   const id='attendance-'+r.id+'-'+p.uid;
   if(m.action==='approved')return ok(!![...this.sql.exec('SELECT id FROM approvals WHERE id=?',id)].length);
+  if(m.action==='approve'&&r.roll?.some(x=>x.uid===p.uid))return bad();
   if(m.action==='approve'&&Number.isFinite(m.price)&&m.price>=0&&m.price<=100000){
    if([...this.sql.exec('SELECT id FROM approvals WHERE id=?',id)].length)return bad();
    this.sql.exec('INSERT INTO approvals VALUES (?)',id);
@@ -248,7 +306,7 @@ export class Academy{
  async fetch(req){
   if(req.method==='POST'){
    if(new URL(req.url).pathname==='/notice-tick'){
-    this.hub.tick();await this.deliverNotices();await this.planAlarm(false);return Response.json({ok:true})
+    this.hub.tick();await Promise.all([this.flushAttendance(this.hub.rooms.values()),this.deliverNotices()]);await this.planAlarm(false);return Response.json({ok:true})
    }
    const data=await req.json();
    if(new URL(req.url).pathname==='/manage')return this.manage(data);
@@ -284,6 +342,8 @@ export class Academy{
    try{if(ws.readyState===1)ws.send(JSON.stringify(data))}catch{}};
   this.hub.tick();
   const c=this.hub.connect({uid:t.user.uid,name:t.user.name,role:t.user.role},send);
+  c.photo=this.photo(c.uid);send({type:'portrait',photo:c.photo,name:c.name});
+  let photoAfter=0;
   let callAfter=0,reportAfter=0,at=0,n=0,last=Date.now(),closed=false;
   const cleanup=()=>{if(closed)return;closed=true;clearInterval(timer);this.hub.disconnect(c)};
   c.revoke=()=>{cleanup();ws.close(1008,'access changed')};
@@ -297,6 +357,10 @@ export class Academy{
     const msg=JSON.parse(e.data);last=Date.now();
     if(msg.op==='ping')return send({type:'pong'});
     if(closed)return;
+    if(msg.op==='portrait'){
+     if(Date.now()<photoAfter)throw Error('انتظر لحظة ثم حاول مجددًا');
+     photoAfter=Date.now()+1000;return this.savePhoto(c,msg.photo)
+    }
     if(msg.op==='workUpload'||msg.op==='workRead'){
      try{if(msg.op==='workUpload')this.workFiles.upload(c,msg);else this.workFiles.read(c,msg)}catch(err){send({type:'workError',key:msg.key,message:err.message})}return
     }
@@ -326,6 +390,14 @@ export class Academy{
     }
     const starting=msg.op==='join'&&c.role==='teacher'&&!this.hub.rooms.get(msg.id)?.started;
     this.hub.act(c,msg);
+    if(c.live&&(msg.op==='join'||msg.op==='admit')){
+     const live=this.hub.peers(this.hub.rooms.get(c.room)).filter(x=>x.live);
+     const added=msg.op==='join'?c:live.find(x=>x.uid===msg.target);
+     if(added)for(const x of live){
+      if(x.photo)added.send({type:'face',id:c.room,uid:x.peerId||x.uid,photo:x.photo});
+      if(added!==x&&added.photo)x.send({type:'face',id:c.room,uid:added.peerId||added.uid,photo:added.photo})
+     }
+    }
     if(starting&&c.live)try{this.ring(this.hub.rooms.get(c.room))}catch{}
     if(msg.op==='end')for(const s of this.listeners.values())if(this.hub.rooms.get(msg.id)?.people.some(p=>p.uid===s.uid))try{s.ws.send(JSON.stringify({id:msg.id,seconds:0}))}catch{}
     if(['schedule','end','calendarDelete'].includes(msg.op))this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}))

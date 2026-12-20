@@ -7,8 +7,8 @@ export async function sync(){
  for(const job of jobs){
   const {id,r,p,price,kind}=job;
   try{
-   if(kind==='attendance'){
-    if(!await approved(r,p))await approve(r,p,price,local(r.start).slice(0,10))
+   if(kind==='attendance'||kind==='autoRoll'){
+    if(!await approved(r,p))await approve(r,p,price,local(r.start).slice(0,10),kind==='autoRoll')
    }else if(kind==='remind'){
     if(r.start>Date.now())await remind([r])
    }else if(kind==='cancel')await cancelReminders(r);
@@ -29,14 +29,14 @@ export async function remind(rows){
 }
 const attendance=(r,p)=>doc(db,'lessonAttendance','meet-'+r.id+'-'+p.uid);
 export async function approved(r,p){return (await getDoc(attendance(r,p))).exists()}
-export async function approve(r,p,price,date){
- if(!Number.isSafeInteger(Math.round(price*100))||price<0||price>100000||!r.ended||p.role!=='student')throw Error('راجع بيانات الحضور');
+export async function approve(r,p,price,date,auto=false){
+ if(!Number.isSafeInteger(Math.round(price*100))||price<0||price>100000||(!r.ended&&!auto)||p.role!=='student')throw Error('راجع بيانات الحضور');
  const ref=attendance(r,p);
  await runTransaction(db,async tx=>{
   if((await tx.get(ref)).exists())throw Error('تم اعتماد هذا الطالب مسبقًا');
   const [teacher,student]=await Promise.all([tx.get(doc(db,'users',r.people[0].uid)),tx.get(doc(db,'users',p.uid))]);
   if(teacher.data()?.role!=='teacher'||student.data()?.role!=='student')throw Error('راجع حساب المعلّم والطالب');
-  tx.set(ref,{studentUid:p.uid,studentName:p.name,teacherUid:r.people[0].uid,teacherName:r.teacher,recordedByUid:auth.currentUser.uid,date,status:'حاضر',price:Math.round(price*100)/100,paid:false,advanceUseMode:'keep',currency:'EGP',note:'زاد ميت • '+r.id,source:'zad-meet',meetId:r.id,subjects:[r.title],subject:r.title,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})
+  tx.set(ref,{studentUid:p.uid,studentName:p.name,teacherUid:r.people[0].uid,teacherName:r.teacher,recordedByUid:auth.currentUser.uid,date,status:'حاضر',price:Math.round(price*100)/100,paid:false,advanceUseMode:auto?'deduct':'keep',currency:'EGP',note:'زاد ميت • '+r.id,source:'zad-meet',meetId:r.id,subjects:[r.title],subject:r.title,createdAt:serverTimestamp(),updatedAt:serverTimestamp()})
  })
 }
 

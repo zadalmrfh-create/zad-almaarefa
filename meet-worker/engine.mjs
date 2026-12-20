@@ -1,3 +1,4 @@
+import {suggestedPrice,validPrice} from '../dashboard/meet/rates.mjs';
 // One authoritative clock and scheduler for the entire academy.
 const minute=60000, early=5*minute, retention=30*86400000;
 function check(ok,msg='غير مسموح بهذا الإجراء'){if(!ok)throw Error(msg)}
@@ -93,7 +94,7 @@ export class Hub{
    if(c.role!=='admin'&&!r.people.some(x=>x.uid===c.uid&&x.role===c.role))continue;
    const {id,title,start,end,ended,teacher,recording,started}=r;
    const row={id,title,start,end,ended,teacher,recording,started,count:this.peers(r).filter(x=>x.live).length,rated:r.reviews.some(x=>x.uid===c.uid),attended:r.logs.some(x=>x.uid===c.uid)};
-   if(c.role==='admin')Object.assign(row,{people:r.people,logs:r.logs,reviews:r.reviews});
+   if(c.role==='admin')Object.assign(row,{people:r.people,logs:r.logs,reviews:r.reviews,price:r.price??suggestedPrice(r.title),roll:r.roll||[]});
    if(ended&&ended>=start-early&&c.role!=='admin'){
     let data=completed.get(r);if(!data){data=attendance(r);completed.set(r,data)}
     row.attendance=c.role==='teacher'?data:data.filter(x=>x.uid===c.uid)
@@ -114,7 +115,7 @@ export class Hub{
  lists(){for(const c of this.clients)this.list(c)}
  broadcast(r){
   const clients=this.peers(r),live=clients.filter(x=>x.live);
-  const info=x=>({permissions:permissions(r,x),uid:x.peerId||x.uid,accountUid:x.uid,device:x.device||1,name:x.name,role:x.role,hand:x.hand,handAt:x.handAt||0,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
+  const info=x=>({visual:x.visual,permissions:permissions(r,x),uid:x.peerId||x.uid,accountUid:x.uid,device:x.device||1,name:x.name,role:x.role,hand:x.hand,handAt:x.handAt||0,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
   for(const x of clients)x.send(x.live?{type:'room',id:r.id,selfId:x.peerId||x.uid,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.peerId||live.find(y=>y.recording)?.uid||'',chat:r.chat}:{type:'waiting',id:r.id});
  }
  stopRec(r){for(const c of this.peers(r))c.recording=false}
@@ -123,7 +124,16 @@ export class Hub{
   if(!c.consent)this.stopRec(r);
   c.live=true;c.log={uid:c.uid,peerId:c.peerId||c.uid,name:c.name,role:c.role,device:c.device||1,in:this.clock(),out:0};r.logs.push(c.log);
   if(c.role==='teacher'&&!r.started)r.started=this.clock();
-  this.persist(r)
+  // Only admission establishes presence. A second teacher device and reconnects share the account key.
+  const live=this.peers(r).filter(x=>x.live);
+  if(this.onAttendance&&live.some(x=>x.role==='teacher'&&x.uid===r.people[0].uid)){
+   for(const p of r.people.slice(1))if(live.some(x=>x.role==='student'&&x.uid===p.uid)&&!r.roll?.some(x=>x.uid===p.uid)){
+    const price=r.price??suggestedPrice(r.title);
+    (r.roll??=[]).push({uid:p.uid,price:price??0,needsPrice:price==null,at:this.clock(),state:'pending'})
+   }
+  }
+  this.persist(r);
+  if(r.roll?.some(x=>x.state==='pending'))this.onAttendance?.(r)
  }
  persist(r){r.lastSeen=this.clock();this.save(r)}
  remove(c,r,why){
@@ -209,11 +219,12 @@ export class Hub{
    check(Array.isArray(m.people)&&m.people.length>=2&&m.people.length<=3);
    const people=m.people.map((x,i)=>{check(valid(x.uid)&&(x.uid!==c.uid||i===0&&m.groupId));return {uid:x.uid,name:line(x.name,90),role:i?'student':'teacher'}});
    check(new Set(people.map(x=>x.uid)).size===people.length);
+   check(m.price===undefined||validPrice(m.price),'راجع سعر الحصة');
    const title=line(m.title,80);check(Number.isInteger(m.minutes)&&m.minutes>=1&&m.minutes<=120,'اكتب مدة من ١ إلى ١٢٠ دقيقة');
    check(Array.isArray(m.starts)&&m.starts.length>=1&&m.starts.length<=12&&this.rooms.size+m.starts.length<=300,'راجع عدد المواعيد');
    const rows=m.starts.map(start=>{
     check(Number.isSafeInteger(start)&&start>=now-early&&start<=now+180*86400000,'اختر موعدًا خلال الستة أشهر القادمة');
-    return {id:crypto.randomUUID(),groupId:m.groupId||null,start,end:start+m.minutes*minute,title,teacher:people[0].name,people,logs:[],chat:[],reviews:[],blocked:[],ended:0,started:0,recording:''}
+    return {id:crypto.randomUUID(),price:m.price??suggestedPrice(title),groupId:m.groupId||null,start,end:start+m.minutes*minute,title,teacher:people[0].name,people,logs:[],chat:[],reviews:[],blocked:[],ended:0,started:0,recording:''}
    });
    feasible([...this.rooms.values(),...rows]);
    for(const r of rows){this.rooms.set(r.id,r);this.persist(r)}
@@ -222,6 +233,10 @@ export class Hub{
   const r=this.rooms.get(m.id);check(r,'الحصة غير موجودة');
   const person=r.people.find(x=>x.uid===c.uid&&x.role===c.role);
   check(admin||person);
+  if(op==='setPrice'){
+   check(admin&&!r.ended&&!r.roll?.length&&validPrice(m.price),'راجع السعر قبل تسجيل الحضور');
+   r.price=m.price;this.persist(r);return this.lists()
+  }
   if(op==='calendarDelete'||op==='calendarRestore'){
    check(admin&&!c.room,'حذف المواعيد واستعادتها للإدارة خارج الحصة فقط');
    if(op==='calendarRestore'){
@@ -275,7 +290,7 @@ export class Hub{
    c.device=second?2:1;c.deviceKey=deviceKey;
    check(!r.blocked.includes(c.uid),'بانتظار رفع المنع من المعلّم أو الإدارة');
    check(this.peers(r).length<5&&(!admin||!this.peers(r).some(x=>x.role==='admin')),'المقعد مشغول');
-   Object.assign(c,{room:r.id,live:false,hand:false,muted:false,videoOff:false,share:false,recording:false,consent:m.consent===true});
+   Object.assign(c,{room:r.id,visual:m.visual===true?'off':undefined,live:false,hand:false,muted:false,videoOff:false,share:false,recording:false,consent:m.consent===true});
    if(c.role!=='student')this.admit(c,r);
    this.broadcast(r);return this.lists()
   }
@@ -283,6 +298,15 @@ export class Hub{
   if(op==='leave'){this.remove(c,r,'غادرت الحصة');this.persist(r);this.broadcast(r);return this.lists()}
   check(c.live);
   const host=c.role!=='student',target=this.peers(r).find(x=>(x.peerId||x.uid)===m.target);
+  if(op==='visual'){
+   check(['camera','screen','board','off'].includes(m.value));
+   const value=(m.value==='camera'&&c.videoOff||['screen','board'].includes(m.value)&&!host&&!c.share)?'off':m.value;
+   if(c.visual!==value){
+    c.visual=value;
+    for(const other of this.peers(r))if(other.live&&other!==c)other.send({type:'visual',id:r.id,uid:c.peerId||c.uid,value})
+   }
+   return
+  }
   if(['quizStart','quizAnswer','quizEnd'].includes(op)){
    quizAction(r,c,m,now);this.persist(r);this.broadcast(r);return
   }

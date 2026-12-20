@@ -147,3 +147,19 @@ body.night .meetSheet #end{color:#ffaaa4}
 @media(max-width:430px){.calendarStrip{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.calendarChip{font-size:11px}.calendarTools button{font-size:12px}}
 #libraryCards>.libraryEmpty{padding:27px;text-align:center;border-style:dashed}
 .libraryEmpty strong{display:block;font-size:17px;color:var(--ink);margin-bottom:6px}
+
+/* Keep decoding while a poster covers the last decoded frame. */
+#tiles .viewPane{position:relative;background:#0a1c2b}
+#tiles .noFrame .viewPane{overflow:hidden}
+#tiles .noFrame video{opacity:0;pointer-events:none}
+#tiles .cameraFace{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#183a50,#0a1c2b 80%);pointer-events:none}
+.cameraFace span,.myPortrait{position:relative;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#117c73;color:white;outline:2px solid #ffffff38}
+.cameraFace span{width:clamp(52px,26%,134px);aspect-ratio:1;font:600 clamp(24px,5vw,54px)/1 Tahoma,Arial}
+.cameraFace img,.myPortrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#tiles .cameraFace[hidden],.cameraFace img[hidden],#profileBox [hidden],#profileBox[hidden]{display:none!important}
+#profileBox{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:10px 0 16px}
+.myPortrait{width:46px;height:46px;font-size:22px}
+#profileBox small{flex:1 1 180px}
+#profileBox label{cursor:pointer;font-weight:bold;color:var(--ink);padding:8px 4px}
+#profileBox label:focus-within{outline:2px solid var(--accent)}
+#photoFile{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden}

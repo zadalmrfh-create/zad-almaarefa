@@ -21,6 +21,8 @@ async function run(){
  await until(()=>pages.every(d=>el(d,'state')?.textContent.startsWith('متصل')),'four sign-ins');
  click(admin,'new');await until(()=>el(admin,'first').options.length>1,'directory');
  for(const [k,v] of Object.entries({title:'رياضيات',teacher:'u1',first:'u2',second:'u3',duration:'47',date:document.body.dataset.when.slice(0,10),startTime:document.body.dataset.when.slice(11)}))el(admin,k).value=v;
+ el(admin,'title').dispatchEvent(new Event('input'));
+ if(el(admin,'lessonPrice').value!=='75')throw Error('lesson rate');
  click(admin,'save');
  await until(()=>pages.every(d=>btn(d,'دخول الحصة')),'schedule');
  async function enter(d){
@@ -46,6 +48,16 @@ async function run(){
  }finally{audioNodes.forEach(n=>n.disconnect());await audioContext.close()}
  for(const d of pages)click(d,'cam');
  await until(()=>pages.every(d=>[...d.querySelectorAll('#tiles video')].filter(v=>v.videoWidth&&v.srcObject.getAudioTracks().length).length===4),'4x4 media');
+ const teacherTile=()=>[...student.querySelectorAll('#tiles figure')].find(x=>x.querySelector('figcaption').textContent.includes('مشارك 1'));
+ await until(()=>teacherTile()?.querySelector('.cameraFace').hidden,'teacher camera visible');
+ click(teacher,'cam');
+ await until(()=>teacherTile()?.classList.contains('noFrame')&&teacherTile().querySelector('.cameraFace b').textContent==='م','camera off with initial');
+ click(teacher,'board');
+ await until(()=>teacherTile()?.querySelector('.cameraFace').hidden,'board replaces initial');
+ click(teacher,'board');
+ await until(()=>teacherTile()?.classList.contains('noFrame'),'board stopped, no frozen frame');
+ click(teacher,'cam');
+ await until(()=>teacherTile()?.querySelector('.cameraFace').hidden,'camera resumed');
  if(mobile.documentElement.scrollWidth>mobile.documentElement.clientWidth+2)throw Error('mobile overflow');
  // Same authenticated teacher, another browsing session. The additional seat does
  // not evict the first, and its speakers are initially muted to avoid echo.
@@ -124,6 +136,8 @@ test('Zad Meet • four Chromium participants, A/V, waiting, chat, board, record
   if(f==='run.html')return res.end('<style>body{margin:0;display:grid;grid-template-columns:49% 49%}iframe{border:0;transform:scale(.4);transform-origin:top left;margin-bottom:-440px}</style><body data-when="'+local(Date.now())+'">'+users.slice(0,4).map((u,j)=>'<iframe width="'+(j===3?390:1050)+'" height="750" src="index.html?i='+j+'"></iframe>').join('')+'<script>window.onload=()=>('+run.toString()+')().then(()=>fetch("result"),e=>fetch("result?error="+encodeURIComponent(e.message)))</script>');
   if(f==='config.js')return res.end('export const iceServers=[];');
   if(f==='platform.js')return res.end('export const admin=async()=>[],directory=async()=>'+JSON.stringify(users.slice(0,4))+',cancelReminders=async()=>{},approved=async()=>false,approve=async()=>{},remind=async()=>{},openSocket=async()=>{const s=new EventSource("events"+location.search);let q=Promise.resolve();s.send=m=>q=q.then(()=>fetch("act"+location.search,{method:"POST",body:m}));return s}');
+  if(f==='booking-core.js')return res.end(readFileSync('sections/booking/booking-core.js'));
+  if(f==='rates.mjs')return res.end(readFileSync('dashboard/meet/rates.mjs','utf8').replace('../../sections/booking/','./'));
   if(!['app.js','time.mjs','calendar.mjs','index.html','board.js','media.js','meet.css'].includes(f))return res.end();
   return res.end(readFileSync('dashboard/meet/'+f))
  });

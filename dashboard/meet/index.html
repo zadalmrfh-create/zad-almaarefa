@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=notices34"><link rel="icon" href="meet26.png"></head>
+<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=roll35"><link rel="icon" href="meet26.png"></head>
 <body>
 <header><div class="brand"><img src="meet26.png" alt=""> <div>زاد ميت<small>زاد المعرفة · الفصول المباشرة</small></div></div><nav><span id="state" role="status">جارٍ الاتصال</span><button id="theme">تبديل المظهر</button><button id="siteLogout" hidden>تبديل الحساب</button><a id="home" href="../../index.html">لوحتي</a></nav></header>
 <main>
 <section id="siteLogin" class="card" hidden><h2>تسجيل الدخول إلى زاد ميت</h2><button id="siteGoogle" type="button">تسجيل الدخول باستخدام Google</button><form id="siteEmailLogin"><label>البريد الإلكتروني<input id="siteEmail" type="email" autocomplete="username" required dir="ltr"></label><label>كلمة المرور<input id="sitePassword" type="password" autocomplete="current-password" required dir="ltr"></label><button class="primary" type="submit">دخول</button></form><p id="siteLoginError" role="alert"></p></section><p id="notice" role="alert" hidden></p>
 <section id="lobby"><div class="meetNav"><button id="lessonTab" class="primary">الحصص والفصول</button><button id="calendarTab">تقويم الحصص</button><button id="workTab">الواجبات</button><button id="libraryTab">مكتبة الحصص</button><span id="platformChat"></span></div><section id="lessonPane"><div class="row"><div><small>بتوقيت القاهرة</small><h1>حصصي المباشرة</h1></div><div class="tools"><button id="instant" class="primary" hidden>بدء حصة الآن</button><button id="new" class="gold" hidden>＋ جدولة حصة</button></div></div>
 <details class="card" id="meetPushSettings"><summary>إشعارات مواعيد الحصص على هذا الجهاز</summary><p class="muted">فعّل إشعارات المتصفح لاستقبال تنبيهات السيرفر حتى عند إغلاق صفحة زاد ميت، حسب دعم جهازك.</p></details><button id="members" hidden>حسابات زاد ميت</button>
+<div id="profileBox" hidden><span class="myPortrait"><b id="myInitial"></b><img id="myPhoto" alt="" hidden></span><label><span id="photoLabel">إضافة صورة</span><input type="file" accept="image/jpeg,image/png,image/webp" id="photoFile"></label><button id="removePhoto" type="button" hidden>حذف الصورة</button><small>صورتك اختيارية. تُحفظ في زاد ميت وتظهر للحاضرين عند إغلاق الكاميرا.</small></div>
 <details class="card" id="diagBox"><summary style="cursor:pointer;font-weight:bold">تشخيص الاتصال وسجل الأعطال</summary>
 <p>آخر ٣٠ عطلًا على الجهاز خلال أسبوع. الفحص لا يشغّل الكاميرا أو الميكروفون.</p>
 <button type="button" id="checkDevice">فحص الاتصال والأجهزة</button><p id="deviceResult" role="status"></p>
@@ -22,6 +23,7 @@
 <label>المادة<input id="title" maxlength="80" required></label><label>المعلّم<select id="teacher" required></select></label>
 <label>الطالب الأول<select id="first" required></select></label><label>الطالب الثاني • اختياري<select id="second"></select></label>
 <label>تاريخ الحصة بالقاهرة<input id="date" type="date" required></label><label>وقت البداية • بنظام ٢٤ ساعة<input id="startTime" type="text" dir="ltr" placeholder="مثال 18:30" maxlength="5" required></label>
+<label>سعر الحصة لكل طالب بالجنيه<input id="lessonPrice" type="number" required min="0" max="100000" step="0.01" placeholder="٠ للحصة المجانية"></label>
 <label>المدة بالدقائق<input id="duration" type="number" min="1" max="120" required value="60" list="lengths"><datalist id="lengths"><option value="60"><option value="75"><option value="90"></datalist></label>
 <label>عدد الأسابيع شامل الأول<input type="number" min="1" max="12" value="1" id="repeat" required></label></div>
 <p>يفتح الدخول قبل الموعد بخمس دقائق. يُحجز مقعد مستقل للإدارة.</p><button id="makeGroup" type="button">حفظ كفصل دائم</button><button class="primary" id="save">حفظ وإرسال التذكيرات</button><button type="button" id="scheduleCancel">إلغاء</button></form>
@@ -108,5 +110,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="../../assets/push-settings.js?v=meet34"></script><script type="module" src="app.js?v=notices34"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
+</main><script type="module" src="../../assets/push-settings.js?v=meet34"></script><script type="module" src="app.js?v=roll35"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
 
