@@ -23,9 +23,10 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Dispatch':'7','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Dispatch':'8','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
+  if(url.pathname==='/android-device'&&req.method==='POST')return hub.fetch(req);
   if(['/ticket','/manage'].includes(url.pathname)&&req.method==='POST'){
    try{
     const user=await identify(req,env);
@@ -51,7 +52,7 @@ export function diagnostics(sql,rows,now=Date.now()){
  if(!Array.isArray(rows)||rows.length>10)return accepted;
  for(const x of rows){
   if(!x||!allowedErrors.has(x.code)||!Number.isSafeInteger(x.time)||x.time<now-604800000||x.time>now+60000||
-    !['android-0.40','android-0.39','android-0.38','android-0.37','android-0.36','web-35','android-0.35','web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
+    !['android-0.41','android-0.40','android-0.39','android-0.38','android-0.37','android-0.36','web-35','android-0.35','web-34','android-0.34','web-33','android-0.33','web-32','android-0.32','web-31','android-0.31','web-30','android-0.30','web-29','android-0.29','web-28','android-0.28','web-27','android-0.27','web-26','android-0.26','web-14','web-16','web-25','android-0.25','web-24','android-0.24','web-23','android-0.23','web-22','android-0.22','web-21','android-0.21','web-19','android-0.20','android-0.19','web-18','android-0.18','android-0.14','android-0.15','android-0.16','android-0.17'].includes(x.client)||!['start','call','lobby'].includes(x.phase)||
     !Number.isInteger(x.api)||x.api<0||x.api>100)continue;
   sql.exec('INSERT OR IGNORE INTO diagnostics(time,code,client,api,phase) VALUES (?,?,?,?,?)',x.time,x.code,x.client,x.api,x.phase);
   accepted.push([x.time,x.code])
@@ -80,6 +81,8 @@ export class Academy{
   this.workFiles=new WorkFiles(this.sql,this.hub);
   this.hub.fileFor=(r,c,key)=>this.workFiles.validate(r,c,key);
   this.hub.memberActive=p=>this.lookup(p.uid)?.role===p.role;
+  this.sql.exec('CREATE TABLE IF NOT EXISTS androidPush(key TEXT PRIMARY KEY, address TEXT NOT NULL, tag TEXT NOT NULL, updated INTEGER NOT NULL)');
+  this.androidSent=new WeakMap();
   this.listeners=new Map();this.webDelivery=new WeakMap();
   this.sql.exec('CREATE TABLE IF NOT EXISTS callKeys(token TEXT PRIMARY KEY,uid TEXT,expires INTEGER)');
   this.sql.exec('CREATE TABLE IF NOT EXISTS noticeKeys(token TEXT PRIMARY KEY,uid TEXT,role TEXT,device TEXT UNIQUE,expires INTEGER)');
@@ -102,6 +105,51 @@ export class Academy{
   if(migrated)this.mirror();
   // Startup also picks up pending rooms saved by older clients.
   if(this.ctx.storage.getAlarm)this.ctx.waitUntil(this.planAlarm(true,true).catch(()=>{}));
+ }
+ async androidDevice(req){
+  const key=req.headers.get('Authorization')?.match(/^Bearer ([-a-f0-9]{72})$/)?.[1];
+  const n=Number(req.headers.get('content-length'));
+  if(!key||!n||n>4800)return new Response(null,{status:400});
+  const data=await req.json().catch(()=>null),now=Date.now();
+  const row=[...this.sql.exec('SELECT uid,role,device FROM noticeKeys WHERE token=? AND expires>?',key,now)][0];
+  if(!row||this.lookup(row.uid)?.role!==row.role)return new Response(null,{status:403});
+  if(data?.receipt){
+   if(!['posted','silent','blocked','failed'].includes(data.receipt))return new Response(null,{status:400});
+   const r=this.hub.rooms.get(data.id),job=r&&this.androidSent.get(r)?.get(key);
+   if(!job||job.uid!==row.uid||r.ended||r.calendarHidden||now>=Math.min(r.end,(r.instant?r.start:r.started)+60000))return new Response(null,{status:403});
+   if(!job.receipt){job.receipt=data.receipt;this.reportRings(r)}
+   return new Response(null,{status:204})
+  }
+  if(!data||typeof data.address!=='string'||!/^[A-Za-z0-9:_-]{30,4096}$/.test(data.address)||typeof data.tag!=='string'||!/^[-a-f0-9]{36}$/.test(data.tag))return new Response(null,{status:400});
+  const prior=[...this.sql.exec('SELECT updated,address,tag FROM androidPush WHERE key=?',key)][0];
+  if(prior?.address===data.address&&prior.tag===data.tag)return new Response(null,{status:204});
+  if(prior&&now-prior.updated<3000)return new Response(null,{status:429});
+  this.sql.exec('INSERT OR REPLACE INTO androidPush VALUES(?,?,?,?)',key,data.address,data.tag,now);
+  return new Response(null,{status:204})
+ }
+ async wakeAndroid(r,now){
+  const start=r.instant?r.start:r.started,until=Math.min(r.end,start+45000);
+  if(!start||now<start||now>=until||r.ended||r.calendarHidden||!this.env.PUSH?.wakeMeet)return;
+  let sent=this.androidSent.get(r);
+  if(!sent)this.androidSent.set(r,sent=new Map());
+  const deliveries=[];
+  for(const p of r.people){
+   if((!r.instant&&p.role!=='student')||!eligibleNotice(r,p,id=>this.lookup(id))||this.hub.peers(r).some(x=>x.uid===p.uid))continue;
+   for(const d of this.sql.exec('SELECT a.key,a.address,a.tag FROM androidPush a JOIN noticeKeys n ON a.key=n.token WHERE n.uid=? AND n.role=? AND n.expires>? LIMIT 5',p.uid,p.role,now)){
+    const listener=this.listeners.get(d.key);
+    if(listener?.lastRing===r.id&&(listener.receipt&&listener.receipt!=='failed'||now-start<900))continue;
+    const previous=sent.get(d.key);
+    if(previous&&(previous.receipt||previous.status!=='retry'))continue;
+    const job={uid:p.uid,status:'pending'};sent.set(d.key,job);
+    deliveries.push((async()=>{
+     try{
+      job.status=await this.env.PUSH.wakeMeet(d.address,r.id,d.tag,until);
+      if(job.status==='gone')this.sql.exec('DELETE FROM androidPush WHERE key=? AND address=?',d.key,d.address)
+     }catch{job.status='retry'}
+    })())
+   }
+  }
+  if(deliveries.length){await Promise.all(deliveries);this.reportRings(r)}
  }
  async flushAttendance(rooms){
   let count=0;
@@ -192,6 +240,10 @@ export class Academy{
   this.sql.exec('DELETE FROM webNoticeDone WHERE expires<=?',now);
   this.sql.exec('DELETE FROM noticeKeys WHERE expires<=?',now);
   const due=dueRooms(this.hub.rooms.values(),now);
+  this.sql.exec('DELETE FROM androidPush WHERE key NOT IN (SELECT token FROM noticeKeys)');
+  const wake=[];
+  for(const r of this.hub.rooms.values())if(!r.ended&&(r.instant||r.started)&&(r.instant?r.start:r.started)+45000>now)wake.push(this.wakeAndroid(r,now));
+  if(wake.length)this.ctx.waitUntil(Promise.allSettled(wake));
   for(const r of due){
    if(r.instant)this.ring(r,undefined,now);
    this.notifyNative(r,null,now)
@@ -278,8 +330,10 @@ export class Academy{
  reportRings(r){
   const rows=r.people.map(p=>{
    const devices=[...this.listeners.values()].filter(s=>s.uid===p.uid&&s.lastRing===r.id);
-   const status=['posted','silent','blocked','failed'].find(k=>devices.some(s=>s.receipt===k))||(devices.length?'sent':'offline');
-   return {name:p.name,role:p.role,status,web:this.webDelivery.get(r)?.get(p.uid)}
+   const results=[...(this.androidSent.get(r)?.values()||[])].filter(j=>j.uid===p.uid);
+   const status=['posted','silent','blocked','failed'].find(k=>devices.some(s=>s.receipt===k)||results.some(j=>j.receipt===k))||(devices.length?'sent':'offline');
+   const push=results.some(j=>j.status==='accepted')?'accepted':results.some(j=>j.status==='pending'||j.status==='retry')?'pending':results.length?'failed':undefined;
+   return {name:p.name,role:p.role,status,web:this.webDelivery.get(r)?.get(p.uid),push}
   });
   for(const c of this.hub.clients)if(c.role==='admin'&&c.watchRing===r.id)c.send({type:'ringStatus',id:r.id,rows})
  }
@@ -332,7 +386,8 @@ export class Academy{
    const online=new Set(),now=Date.now();
    for(const s of this.listeners.values())if(s.expires>now&&(s.ws.readyState===undefined||s.ws.readyState===1))online.add(s.uid);
    const enabled=new Set([...this.sql.exec('SELECT DISTINCT uid FROM noticeKeys WHERE expires>?',now)].map(x=>x.uid));
-   return ok(members.map(p=>({...p,phoneStatus:online.has(p.uid)?'connected':enabled.has(p.uid)?'offline':'disabled'})))
+   const push=new Set([...this.sql.exec('SELECT DISTINCT n.uid FROM androidPush a JOIN noticeKeys n ON a.key=n.token WHERE n.expires>?',now)].map(x=>x.uid));
+   return ok(members.map(p=>({...p,phoneStatus:online.has(p.uid)?'connected':push.has(p.uid)?'push':enabled.has(p.uid)?'offline':'disabled'})))
   }
   if(m.action==='import'){
    if(!Array.isArray(m.users)||m.users.length>1500)return bad();
@@ -388,6 +443,7 @@ export class Academy{
  }
  async fetch(req){
   if(req.method==='POST'){
+   if(new URL(req.url).pathname==='/android-device')return this.androidDevice(req);
    if(new URL(req.url).pathname==='/notice-tick'){
     this.hub.tick();await Promise.all([this.flushAttendance(this.hub.rooms.values()),this.deliverNotices()]);await this.planAlarm(false);return Response.json({ok:true})
    }
@@ -488,7 +544,7 @@ export class Academy{
       if(added!==x&&added.photo)x.send({type:'face',id:c.room,uid:added.peerId||added.uid,photo:added.photo})
      }
     }
-    if(starting&&c.live&&!this.hub.rooms.get(c.room)?.instant)try{this.ring(this.hub.rooms.get(c.room))}catch{}
+    if(starting&&c.live&&!this.hub.rooms.get(c.room)?.instant)try{const room=this.hub.rooms.get(c.room);this.ring(room);this.ctx.waitUntil(this.wakeAndroid(room,Date.now()))}catch{}
     if(msg.op==='end')for(const s of this.listeners.values())if(this.hub.rooms.get(msg.id)?.people.some(p=>p.uid===s.uid))try{s.ws.send(JSON.stringify({id:msg.id,seconds:0}))}catch{}
     if(['end','calendarDelete'].includes(msg.op))this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}))
    }catch(err){send({type:'error',message:/[ء-ي]/.test(err.message)?err.message:'طلب غير صالح'})}

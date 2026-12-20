@@ -147,3 +147,42 @@ test('offline native phone can still get a browser push and the admin sees accep
  await a.alarm();assert.equal(f.sent.length,2);
  assert.ok(!JSON.stringify(a.hub.rooms.get(r.id)).includes('accepted'))
 });
+test('authenticated FCM registration and offline invitation wake only eligible devices, once',async()=>{
+ const f=fixture(),a=f.a,deliveries=[];
+ a.env.PUSH.wakeMeet=async(...args)=>{deliveries.push(args);return 'accepted'};
+ const env={SITE_ORIGIN:'https://example.org',MEET:{idFromName:x=>x,get:()=>a}};
+ async function register(key,tag,address){
+  const body=JSON.stringify({address,tag});
+  return (await worker.fetch(new Request('https://example.org/android-device',{method:'POST',body,headers:{Origin:env.SITE_ORIGIN,'Content-Length':String(body.length),Authorization:'Bearer '+key}}),env)).status
+ }
+ assert.equal(await register(randomUUID()+randomUUID(),randomUUID(),'x'.repeat(80)),403);
+ const keys={},events=[];
+ for(const u of [f.s,f.t,f.other]){
+  const key=keys[u.uid]=a.issueNotices(u,randomUUID());
+  assert.equal(await register(key,randomUUID(),'invalid'),400);
+  assert.equal(await register(key,randomUUID(),u.uid.repeat(80)),204);
+ }
+ const admin=a.hub.connect({uid:'admin',role:'admin',name:'A'},m=>events.push(m));
+ a.hub.act(admin,{op:'schedule',instant:true,people:[f.t,f.s],title:'math',minutes:45});
+ const r=[...a.hub.rooms.values()][0];
+ await a.deliverNotices();await a.wakeAndroid(r,Date.now());
+ assert.deepEqual(deliveries.map(x=>x[0][0]),['t','s']);
+ assert.ok(deliveries.every(([,id,tag,until])=>id===r.id&&tag.length===36&&until===r.start+45000));
+ assert.deepEqual((await a.manage({action:'list'}).json()).map(p=>p.phoneStatus),['push','push','push']);
+ a.hub.act(admin,{op:'ringStatus',id:r.id});
+ async function receipt(key,id,receipt){
+  const body=JSON.stringify({id,receipt});
+  return (await worker.fetch(new Request('https://example.org/android-device',{method:'POST',body,headers:{Origin:env.SITE_ORIGIN,'Content-Length':String(body.length),Authorization:'Bearer '+key}}),env)).status
+ }
+ assert.equal(await receipt(keys.other,r.id,'posted'),403);
+ assert.equal(await receipt(keys.s,randomUUID(),'posted'),403);
+ assert.equal(await receipt(keys.s,r.id,'invalid'),400);
+ assert.equal(await receipt(keys.s,r.id,'posted'),204);
+ assert.equal(await receipt(keys.s,r.id,'failed'),204);
+ assert.equal(await receipt(keys.t,r.id,'silent'),204);
+ assert.deepEqual(events.at(-1).rows.map(p=>p.status),['silent','posted']);
+ assert.ok(!JSON.stringify(events).includes(keys.s));
+ a.androidSent.delete(r);a.saveMember({...f.s,role:'blocked'});r.blocked.push('t');
+ await a.wakeAndroid(r,Date.now());assert.equal(deliveries.length,2);
+ r.blocked=[];await a.wakeAndroid(r,r.start+45000);assert.equal(deliveries.length,2);
+});

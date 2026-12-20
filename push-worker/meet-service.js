@@ -8,7 +8,7 @@ export default {
  ...push,
  async fetch(request,env,ctx){
   const response=await push.fetch(request,env,ctx);
-  if(request.method==='OPTIONS'&&response.ok)response.headers.set('X-Zad-Roll','1');
+  if(request.method==='OPTIONS'&&response.ok){response.headers.set('X-Zad-Roll','1');response.headers.set('X-Zad-Android','1')}
   return response
  }
 };
@@ -20,7 +20,7 @@ async function datastoreToken(e){
  if(a.project_id!==e.PROJECT_ID)throw Error('PROJECT_MISMATCH');
  const key=await importPKCS8(a.private_key,'RS256');
  const url='https://oauth2.googleapis.com/token';
- const assertion=await new SignJWT({scope:'https://www.googleapis.com/auth/datastore'})
+ const assertion=await new SignJWT({scope:'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging'})
   .setProtectedHeader({alg:'RS256'}).setIssuer(a.client_email).setAudience(url).setIssuedAt().setExpirationTime('5m').sign(key);
  const res=await fetch(url,{method:'POST',body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion})});
  const data=await res.json();
@@ -39,6 +39,15 @@ async function profile(e,uid){
  return fields(j)
 }
 export class ChatNotifications extends Notifications {
+ async wakeMeet(token,id,tag,until){
+  const e=this.env,remaining=until-Date.now();
+  if(typeof token!=='string'||!/^[A-Za-z0-9:_-]{30,4096}$/.test(token)||!/^[-a-f0-9]{36}$/.test(id)||!/^[-a-f0-9]{36}$/.test(tag)||!Number.isSafeInteger(until)||remaining<1000||remaining>45000)return 'invalid';
+  const body={message:{token,android:{priority:'HIGH',ttl:Math.floor(remaining/1000)+'s',collapse_key:'zad-call'},data:{kind:'zad-call',id,tag,until:String(until)}}};
+  const {r,j}=await google(e,'https://fcm.googleapis.com/v1/projects/'+e.PROJECT_ID+'/messages:send',body);
+  if(r.ok)return 'accepted';
+  if(j.error?.details?.some(x=>x.errorCode==='UNREGISTERED'))return 'gone';
+  return r.status===429||r.status>=500?'retry':'failed'
+ }
  async notifyMeet(...args){return super.notifyMeet(...args)}
  async notifyChat(...args){return super.notifyChat(...args)}
  async recordAttendance(job){return recordMeetAttendance(this.env,job,{google,profile,base,cairoMinute})}

@@ -203,7 +203,7 @@ function launchLesson(r){
  const intent='intent://join/'+r.id+'#Intent;scheme=zadmeet;S.browser_fallback_url='+encodeURIComponent(fallback.href)+';end';
  try{location.assign(intent)}catch{offerInstall(r.id)}
 }
-let inviteTimer,receiptTimeout;
+let inviteTimer,receiptTimeout,hiddenRing='';
 const dismissedInvites=new Set();
 function syncInvitation(){
  const box=$('liveInvite');
@@ -227,6 +227,7 @@ function join(r){
  $('enter').disabled=false;
  clearTimeout(receiptTimeout);
  if(role==='admin'&&r.instant){
+  hiddenRing='';
   const status=$('ringStatus');status.hidden=false;
   status.textContent='تنبيهات الحصة • جارٍ مراجعة اتصال الهواتف…';
   if(now()-r.start>=120000)status.textContent='انتهت مهلة عرض تنبيهات بدء الحصة.';
@@ -871,7 +872,7 @@ let instantSchedule=false;
    const select=$(id);select.replaceChildren(new Option('اختر',''));
    for(const u of users.filter(u=>u.role===(id==='teacher'?'teacher':'student'))){
     const account=id!=='teacher'&&u.email?u.email:u.uid.slice(-5);
-    const presence=({connected:'الهاتف متصل',offline:'خدمة الرنين مفصولة',disabled:'التنبيهات غير مفعّلة'})[u.phoneStatus];
+    const presence=({push:'جاهز لإشعارات جوجل',connected:'الهاتف متصل',offline:'خدمة الرنين مفصولة',disabled:'التنبيهات غير مفعّلة'})[u.phoneStatus];
     select.add(new Option('\u2068'+u.name+'\u2069 • \u2066'+account+'\u2069'+(presence?' • '+presence:''),u.uid))
    }
   }
@@ -911,11 +912,28 @@ function tick(){
 }
 function received({data}){
  const m=JSON.parse(data);
- if(m.type==='ringStatus'&&role==='admin'&&active===m.id){
-  const states={posted:'أبلغ الجهاز بنشر الإشعار',sent:'أُرسل الطلب ولم يؤكده الجهاز بعد',offline:'خدمة الرنين مفصولة',blocked:'الإشعارات مغلقة',silent:'راجع صوت الرنين على الهاتف',failed:'تعذّر عرض الرنين'};
+ if(m.type==='ringStatus'&&m.id!==hiddenRing&&role==='admin'&&active===m.id){
   clearTimeout(receiptTimeout);
-  const web={accepted:' • قبلت خدمة المتصفح الإرسال',none:' • لم يُرسل تنبيه المتصفح',retry:' • إعادة محاولة تنبيه المتصفح'};
-  $('ringStatus').replaceChildren(el('strong','تنبيهات بدء الحصة'),...m.rows.map(p=>el('div',(p.role==='teacher'?'المعلم ':'الطالب ')+p.name+' — '+(states[p.status]||'غير معروف')+(web[p.web]||''))));
+  const box=$('ringStatus');
+  const cards=m.rows.map(p=>{
+   const messages={posted:'أكد الهاتف عرض الإشعار',silent:'ظهر الإشعار • راجع صوت الرنين',blocked:'الإشعارات مغلقة على الهاتف',failed:'تعذّر عرض الإشعار'};
+   const info=messages[p.status]||({accepted:'قبلت جوجل الطلب • في انتظار تأكيد الهاتف',pending:'جارٍ إرسال الدعوة عبر جوجل',failed:'تعذّر الإرسال عبر جوجل'})[p.push]||(p.status==='sent'?'في انتظار تأكيد الهاتف':'الهاتف غير متصل • لا يوجد تأكيد');
+   const card=el('div');
+   card.style.cssText='margin-block:8px;padding:8px 12px;border-radius:10px;background:rgba(128,128,128,.09);border-inline-start:4px solid '+(p.status==='posted'?'#169b81':['blocked','failed'].includes(p.status)?'#d45a67':'#d7a742');
+   card.append(el('strong',(p.role==='teacher'?'المعلم • ':'الطالب • ')+p.name),el('div',info));
+   if(p.web==='accepted')card.append(el('small','قبلت خدمة المتصفح إرسال تنبيه منفصل'));
+   return card
+  });
+  const confirmed=m.rows.filter(p=>['posted','silent'].includes(p.status)).length;
+  const refresh=button('تحديث الحالة',()=>{
+   if(active!==m.id||role!=='admin')return;
+   const lesson=rows.find(r=>r.id===m.id);
+   if(lesson&&now()-lesson.start>=120000){refresh.textContent='انتهت مهلة المتابعة';refresh.disabled=true;return}
+   if(!send('ringStatus',{id:m.id})){refresh.textContent='الاتصال انقطع • حاول مجددًا';return}
+   refresh.disabled=true;
+   receiptTimeout=setTimeout(()=>{refresh.disabled=false;refresh.textContent='لم يصل رد • حاول مجددًا'},7000)
+  });
+  box.replaceChildren(el('strong','تأكيد عرض إشعار الحصة • '+confirmed+' من '+cards.length),...cards,refresh,button('إخفاء',()=>{hiddenRing=m.id;box.hidden=true}));
   show('ringStatus',true);return
  }
  if(m.type==='portrait')return showPortrait(m.photo,m.name);
