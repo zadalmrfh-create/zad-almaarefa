@@ -55,11 +55,22 @@ test('admin instant session immediately notifies the assigned devices, even befo
  a.hub.act(admin,{op:'schedule',instant:true,people:[f.t,f.s],title:'رياضيات',minutes:45});
  const r=[...a.hub.rooms.values()][0];
  assert.equal(r.started,0);
- assert.deepEqual(f.native.map(([uid])=>uid),['t','s']);
- for(const [,m] of f.native){
+ const calls=f.native.filter(([,m])=>m.seconds>0);
+ assert.deepEqual(calls.map(([uid])=>uid),['s']);
+ assert.equal(calls[0][1].id,r.id);assert.ok(calls[0][1].seconds<=45);
+ const reminders=f.native.filter(([,m])=>m.kind==='reminder');
+ assert.deepEqual(reminders.map(([uid])=>uid),['t']);
+ for(const [,m] of reminders){
   assert.equal(m.kind,'reminder');assert.equal(m.id,r.id);
   assert.equal(m.title,'رياضيات');assert.ok(m.start<=m.now&&m.until>m.now)
  }
+ a.ring(r);
  await a.deliverNotices();await a.alarm();
- assert.equal(f.native.length,2);assert.equal(f.sent.length,2)
+ assert.equal(f.native.length,2);assert.equal(f.sent.length,2);
+ const legacy=[];
+ a.listeners.set('legacy',{uid:'s',expires:Date.now()+60000,ws:{send:data=>legacy.push(JSON.parse(data))}});
+ a.ring(r,'legacy');assert.equal(legacy.length,1);
+ r.start-=46000;r.started=Date.now();
+ a.listeners.get('legacy').lastRing=null;
+ a.ring(r,'legacy');assert.equal(legacy.length,1)
 });

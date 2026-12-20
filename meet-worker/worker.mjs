@@ -23,7 +23,7 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Dispatch':'2','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Dispatch':'3','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(['/ticket','/manage'].includes(url.pathname)&&req.method==='POST'){
@@ -90,7 +90,7 @@ export class Academy{
   this.hub.onScheduled=(rows,instant)=>{
    // Send the native event in the scheduling turn, even when a web push is still running.
    const now=Date.now(),due=dueRooms(rows,now);
-   for(const room of due)this.notifyNative(room,null,now);
+   for(const room of due){if(instant)this.ring(room);this.notifyNative(room,null,now)}
    if(instant&&due.length)this.ctx.waitUntil(this.deliverNotices(now).catch(()=>console.warn('MEET_PUSH_RETRY')));
    this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}))
   };
@@ -223,17 +223,24 @@ export class Academy{
   ws.addEventListener('close',remove);ws.addEventListener('error',remove);
   ws.addEventListener('message',()=>ws.close(1008,'receive only'));
   this.listeners.set(token,{...row,role:notice?.role||'student',notice:!!notice,ws,sent:new Set()});
+  for(const r of this.hub.rooms.values())if(r.instant||this.hub.peers(r).some(p=>p.live&&p.role==='teacher'))this.ring(r,token);
   if(notice)for(const r of dueRooms(this.hub.rooms.values(),Date.now()))this.notifyNative(r,token);
-  for(const r of this.hub.rooms.values())if(this.hub.peers(r).some(p=>p.live&&p.role==='teacher'))this.ring(r,token);
   return new Response(null,{status:101,webSocket:client})
  }
  ring(r,only){
-  if(!r?.started||r.ended||Date.now()>=Math.min(r.end,r.started+45000))return;
+  // An instant invitation is independent of teacher attendance.
+  const start=r?.instant?r.start:r?.started,now=Date.now();
+  if(!start||r.ended||r.calendarHidden||now<start||now>=Math.min(r.end,start+45000))return;
   for(const [key,s] of this.listeners){
    if(only&&key!==only)continue;
    if(s.role&&s.role!=='student')continue;
    if(s.expires<=Date.now()||!r.people.some(p=>p.uid===s.uid&&p.role==='student')||r.blocked.includes(s.uid)||this.hub.peers(r).some(p=>p.uid===s.uid))continue;
-   try{s.ws.send(JSON.stringify({id:r.id,seconds:Math.ceil((Math.min(r.end,r.started+45000)-Date.now())/1000)}))}catch{}
+   if(s.lastRing===r.id||this.lookup(s.uid)?.role!=='student')continue;
+   try{
+    s.ws.send(JSON.stringify({id:r.id,seconds:Math.ceil((Math.min(r.end,start+45000)-now)/1000)}));
+    s.lastRing=r.id;
+    if(r.instant&&s.notice)s.sent.add(r.id)
+   }catch{}
   }
  }
  saveMember(u){
@@ -405,7 +412,7 @@ export class Academy{
       if(added!==x&&added.photo)x.send({type:'face',id:c.room,uid:added.peerId||added.uid,photo:added.photo})
      }
     }
-    if(starting&&c.live)try{this.ring(this.hub.rooms.get(c.room))}catch{}
+    if(starting&&c.live&&!this.hub.rooms.get(c.room)?.instant)try{this.ring(this.hub.rooms.get(c.room))}catch{}
     if(msg.op==='end')for(const s of this.listeners.values())if(this.hub.rooms.get(msg.id)?.people.some(p=>p.uid===s.uid))try{s.ws.send(JSON.stringify({id:msg.id,seconds:0}))}catch{}
     if(['end','calendarDelete'].includes(msg.op))this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}))
    }catch(err){send({type:'error',message:/[ء-ي]/.test(err.message)?err.message:'طلب غير صالح'})}

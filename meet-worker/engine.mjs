@@ -224,7 +224,7 @@ export class Hub{
    check(Array.isArray(m.starts)&&m.starts.length>=1&&m.starts.length<=12&&this.rooms.size+m.starts.length<=300,'راجع عدد المواعيد');
    const rows=m.starts.map(start=>{
     check(Number.isSafeInteger(start)&&start>=now-early&&start<=now+180*86400000,'اختر موعدًا خلال الستة أشهر القادمة');
-    return {id:crypto.randomUUID(),price:m.price??suggestedPrice(title),groupId:m.groupId||null,start,end:start+m.minutes*minute,title,teacher:people[0].name,people,logs:[],chat:[],reviews:[],blocked:[],ended:0,started:0,recording:''}
+    return {id:crypto.randomUUID(),instant:!!m.instant,price:m.price??suggestedPrice(title),groupId:m.groupId||null,start,end:start+m.minutes*minute,title,teacher:people[0].name,people,logs:[],chat:[],reviews:[],blocked:[],ended:0,started:0,recording:''}
    });
    feasible([...this.rooms.values(),...rows]);
    for(const r of rows){this.rooms.set(r.id,r);this.persist(r)}
