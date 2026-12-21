@@ -709,8 +709,12 @@ export function media($,send,note,fault=()=>{}){
   let rtt=0,videoLoss=0,kbps=Infinity,known=false,remote=0;
   const stats=await p.pc.getStats();
   if(peers.get(id)!==p)return;
+  let route='';
   for(const s of stats.values()){
    if(s.type==='candidate-pair'&&s.state==='succeeded'&&s.nominated){
+    const a=stats.get?.(s.localCandidateId),b=stats.get?.(s.remoteCandidateId);
+    if(a?.candidateType==='relay'||b?.candidateType==='relay')route=' • TURN';
+    else if(a&&b&&!route)route=' • مباشر';
     if(s.currentRoundTripTime!=null){rtt=s.currentRoundTripTime*1000;known=true}
     if(s.availableOutgoingBitrate>0){kbps=s.availableOutgoingBitrate/1000;known=true}
    }
@@ -731,6 +735,7 @@ export function media($,send,note,fault=()=>{}){
   const tile=tiles.get(id),label=tile?.label;
   if(tile?.audio?.paused&&!tile.audio.muted&&!tile.audioBlocked&&s.receiving)playAudio(tile);
   p.health=p.failAt?(s.at-p.failAt>18000?'جرّب شبكة أخرى • إعادة الاتصال':'↻ إعادة الاتصال'):next===2?'أولوية الصوت':next?'جودة مخفّضة':!known?'قياس…':'جيد';
+  if(!p.failAt)p.health+=route;
   if(label){
    label.textContent=p.health+' • '+label.dataset.person;
    label.title=label.dataset.person+' • '+Math.round(rtt)+' ms'
@@ -749,7 +754,13 @@ export function media($,send,note,fault=()=>{}){
   }finally{scanning=false}
  }
  function peer(uid){
-  const pc=new RTCPeerConnection({iceServers}),stream=new MediaStream();
+  let pc;
+  try{pc=new RTCPeerConnection({iceServers:servers})}
+  catch(err){
+   if(servers===iceServers)throw err;
+   pc=new RTCPeerConnection({iceServers})
+  }
+  const stream=new MediaStream();
   const p={pc,stream,pending:[],queue:Promise.resolve(),created:Date.now()};
   peers.set(uid,p);paper.attach(uid,pc);listenForPressure(p);
   pc.ontrack=e=>{
@@ -827,7 +838,14 @@ export function media($,send,note,fault=()=>{}){
    }else if(p.pending.length<64)p.pending.push(data)
   }).catch(()=>note('تعذر إكمال الاتصال بأحد المشاركين. أعد الدخول.'))
  }
- function sync(members,self){
+ let servers=iceServers;
+ function sync(members,self,relay){
+  if(!me){
+   servers=iceServers;
+   if(relay?.username&&relay.credential&&Array.isArray(relay.urls)&&relay.urls.length){
+    servers=[...iceServers,{urls:relay.urls,username:relay.username,credential:relay.credential}]
+   }
+  }
   if(!me)deviceMuted=self.role==='teacher'&&self.device===2;me=self;paper.sync(members,self);if(!watch)watch=setInterval(scanLinks,1000);clearInterval(levelTimer);$('local').srcObject=null;
   $('mic').disabled=self.muted;$('cam').disabled=self.videoOff||!+$('quality').value;
   $('screen').hidden=$('board').hidden=self.role==='student'&&!self.share;
@@ -1043,7 +1061,7 @@ export function media($,send,note,fault=()=>{}){
   clearInterval(watch);watch=null;camera=null;captureKey="";
   if(nativeRoute&&selected.output){Zad.chooseRoute('');selected.output='';if(selected.audio.startsWith('pair:'))selected.audio=''}
  
-  announced="";generation++;record(false);clearInterval(levelTimer);me=null;deviceMuted=false;$('deviceSound').hidden=true;peers.forEach(x=>x.pc.close());peers.clear();tiles.forEach(removeAudio);tiles.clear();audioButton();$('tiles').replaceChildren();
+  announced="";generation++;record(false);clearInterval(levelTimer);me=null;deviceMuted=false;$('deviceSound').hidden=true;peers.forEach(x=>x.pc.close());peers.clear();servers=iceServers;tiles.forEach(removeAudio);tiles.clear();audioButton();$('tiles').replaceChildren();
   $('shareOptions').hidden=true;stopInput();unshare();paper.close();$('systemSound').checked=false;local.getTracks().forEach(t=>t.stop());local=new MediaStream();$('local').srcObject=null;
   audio?.close();audio=null;loader=null;$('level').value=0
  }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 50,
-  "version": "0.50",
+  "versionCode": 51,
+  "version": "0.51",
   "mandatory": true,
-  "sha256": "adcd12fe773b389ddcc481c2c37252db8f9bdba116af4a4e57da67aba3efc9a0",
-  "notes": "استعادة الاتصال والصوت تلقائيًا عند تعطل الاتصال بين طرفين بدون إنهاء الحصة."
+  "sha256": "47c847cfdfe34c55f20e9ef46298a415a1e8ddf2ffd6c90d2c5a085b33d1ceb3",
+  "notes": "دعم خادم TURN عند توفره في الحصة وإظهار مسار الاتصال الفعلي بجوار اسم المشارك."
 }

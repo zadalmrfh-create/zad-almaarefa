@@ -1,3 +1,4 @@
+import {withRelay} from './relay.mjs';
 import {initApple,registerApple,wakeApple} from './ios-calls.mjs';
 import {backup} from './access.mjs';
 import {member,resolve,jobs,summary} from './members.mjs';
@@ -475,7 +476,7 @@ export class Academy{
   const key=req.headers.get('Sec-WebSocket-Protocol'),t=this.tickets.get(key);this.tickets.delete(key);
   if(!t||t.until<Date.now())return new Response(null,{status:403});
   const [browser,ws]=Object.values(new WebSocketPair());ws.accept();
-  let scheduledId;
+  let scheduledId,c;
   const send=data=>{
    if(data.type==='scheduled'&&data.instant)scheduledId=data.rows[0]?.id;
    if(t.user.role==='admin'||t.user.role==='teacher'&&data.type==='scheduled'){
@@ -486,9 +487,9 @@ export class Academy{
      this.enqueue('cancel-'+data.id,{kind:'cancel',r:{id:data.id,people:data.people}})
     }
    }
-   try{if(ws.readyState===1)ws.send(JSON.stringify(data))}catch{}};
+   try{if(ws.readyState===1)ws.send(JSON.stringify(withRelay(data,c,this.env)))}catch{}};
   this.hub.tick();
-  const c=this.hub.connect({uid:t.user.uid,name:t.user.name,role:t.user.role},send);
+  c=this.hub.connect({uid:t.user.uid,name:t.user.name,role:t.user.role},send);
   c.photo=this.photo(c.uid);send({type:'portrait',photo:c.photo,name:c.name});
   let photoAfter=0;
   let callAfter=0,reportAfter=0,at=0,n=0,last=Date.now(),closed=false;

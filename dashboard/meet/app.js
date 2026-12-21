@@ -2,7 +2,7 @@ import {suggestedPrice} from './rates.mjs';
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=33';
 import {openSocket,directory,admin,approved,approve} from './platform.js?v=47';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=33';
-import {media} from './media.js?v=recover50';
+import {media} from './media.js?v=relay51';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -404,7 +404,7 @@ function room(m){
  view('call');self=m.members.find(x=>x.uid===(m.selfId||uid));if(!self)return;closeTime=m.end;timingInfo={phase:m.phase,hardEnd:m.hardEnd,autoContinue:m.autoContinue};$('chat').hidden=role==='student'&&!self.permissions?.chat;
  const mine=m.rec&&(m.recorder?m.recorder===self.uid:role==='teacher');
  if(!mine)av.record(false);
- av.sync(m.members,self);recording=mine;
+ av.sync(m.members,self,m.relay);recording=mine;
  if(mine)av.record(true);
  const who=m.members.find(x=>x.uid===m.recorder);
  $('rec').textContent='● جارٍ التسجيل على جهاز '+(names[who?.role]||'المعلّم');
