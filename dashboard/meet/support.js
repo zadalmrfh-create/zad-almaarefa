@@ -26,8 +26,8 @@ function capture(e){
  seen.push(e);seen=seen.slice(-30);
  if(box.checked)enqueue(e);
 }
-export function report(code,detail=0){
- const e={code,time:Date.now(),detail:Number.isInteger(detail)?detail:0,device:device()};
+export function report(code,detail=0,duration){
+ const e={code,time:Date.now(),duration,detail:Number.isInteger(detail)?detail:0,device:device()};
  ready.then(()=>capture(e)).catch(()=>say('تعذّر حفظ التقرير على هذا الجهاز.'));
 }
 async function flush(){

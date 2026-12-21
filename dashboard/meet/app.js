@@ -67,7 +67,7 @@ let socket,uid,role,offset=0,rows=[],active='',past=false,users=[],self,recordin
 const now=()=>Date.now()+offset;
 function send(op,data={}){
  const ws=socket;
- if(ws?.readyState===1&&authenticated&&Date.now()-lastReply<35000){
+ if(ws?.readyState===1&&authenticated){
   try{ws.send(JSON.stringify({op,id:active,...data}));return true}catch{}
  }
  if(op==='join'&&joining&&active){
@@ -75,7 +75,7 @@ function send(op,data={}){
   joining=false;av.close();view('wait');
   note('جارٍ استعادة الاتصال لدخول الحصة…');
  }else if(op!=='ping'&&op!=='signal')note('جارٍ استعادة الاتصال. أعد المحاولة بعد الاتصال.');
- if(ws&&(ws.readyState>=2||Date.now()-lastReply>=35000||authenticated))lost(ws);
+ if(ws&&ws.readyState===1&&authenticated)lost(ws,-2);
  else if(!ws&&!connecting&&!stopped){clearTimeout(retryTimer);start()}
  return false
 }
@@ -94,8 +94,8 @@ const faults={
  native:['توقف تطبيق أندرويد','أعد فتح التطبيق وحدّثه إذا تكرر العطل.'],
  memory:['نفاد الذاكرة','أغلق التطبيقات الأخرى وأوقف الفيديو مؤقتًا.']
 };
-const support=import('./support.js?v=1').catch(()=>null);
-function reportMeetEvent(code,detail){support.then(mod=>mod?.report(code,detail)).catch(()=>{})}
+const support=import('./support.js?v=2').catch(()=>null);
+function reportMeetEvent(code,detail,duration){support.then(mod=>mod?.report(code,detail,duration)).catch(()=>{})}
 const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
@@ -142,7 +142,7 @@ $('adminDiagnostics').onclick=async()=>{
  try{displayErrors(target,await admin('diagnostics'))}catch{target.textContent='تعذّر تحميل السجل. راجع الاتصال وصلاحية الإدارة.'}
 };
 $('checkDevice').onclick=async()=>{
- const lines=[navigator.onLine?'الجهاز متصل بشبكة':'الجهاز غير متصل',socket?.readyState===1?'الخادم متصل':'الخادم غير متصل',typeof RTCPeerConnection==='function'?'المكالمات مدعومة':'المكالمات غير مدعومة'];
+ const lines=[navigator.onLine?'الجهاز متصل بشبكة':'الجهاز غير متصل',socket?.readyState===1&&authenticated?(performance.now()-lastReply<25000?'الخادم متصل':'جارٍ التحقق من الاتصال'):'الخادم غير متصل',typeof RTCPeerConnection==='function'?'المكالمات مدعومة':'المكالمات غير مدعومة'];
  try{
   const devices=await navigator.mediaDevices.enumerateDevices();
   for(const [kind,name] of [['audioinput','الميكروفون'],['videoinput','الكاميرا']])lines.push(name+(devices.some(d=>d.kind===kind)?' متاح للفحص':' غير ظاهر، راجع الأذونات'))
@@ -268,6 +268,7 @@ function syncInvitation(){
  inviteTimer=setTimeout(syncInvitation,Math.max(1,webInviteUntil(room)-now()))
 }
 function join(r){
+ discardBackup();
  stopChime();
  $('liveInvite').hidden=true;clearTimeout(inviteTimer);
  dismissedInvites.add(r.id);
@@ -1115,7 +1116,7 @@ function received({data}){
   note('تم إلغاء الموعد وإيقاف تذكيراته الجديدة.')
  }else if(m.type==='list'){
   if(!authenticated)reportMeetEvent('connected',m.rows?.length||0);
-  if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts)note('');attempts=0;groups=m.groups||[];rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;syncInvitation();
+  if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts||slowRetry)note('');attempts=0;slowRetry=false;groups=m.groups||[];rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;syncInvitation();
   $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('instant',role==='admin');show('members',role==='admin');show('adminDiagnostics',role==='admin');if(role!=='admin')$('adminFeed').replaceChildren();flushErrors();render();handleFallback();
   if(new URLSearchParams(location.search).get('backgroundAlerts')==='1'&&!active){
    const panel=$('meetPushSettings');
@@ -1137,14 +1138,124 @@ function received({data}){
  else if(m.type==='signal'&&m.id===active)av.signal(m);
  else if(m.type==='message')message(m.message);
  else if(m.type==='left'){exit(m.why);if(role==='student'&&m.why.includes('انته'))past=true}
- else if(m.type==='error'){if(joining&&active){joining=false;if(m.message.includes('الجلسة المفتوحة')&&retryCount++<10){const id=active,old=socket;setTimeout(()=>{if(active===id&&old===socket&&!self){joining=true;send('join',joinOptions())}},10000);note('جارٍ إغلاق الاتصال السابق…');return}return exit(m.message)}note(m.message);$('save').disabled=false;$('enter').disabled=false;if(!self&&active&&!$('preview').hidden)exit(m.message)}
+ else if(m.type==='error'){if(joining&&active){joining=false;if(m.message.includes('الجلسة المفتوحة')&&retryCount++<13){const id=active,old=socket;setTimeout(()=>{if(active===id&&old===socket&&!self){joining=true;send('join',joinOptions())}},Math.min(10000,500*2**retryCount));note('جارٍ إغلاق الاتصال السابق…');return}return exit(m.message)}note(m.message);$('save').disabled=false;$('enter').disabled=false;if(!self&&active&&!$('preview').hidden)exit(m.message)}
 }
 window.addEventListener('beforeunload',e=>{if(recording){e.preventDefault();e.returnValue=''}});
 let retryCount=0;
 let authenticated=false,stopped=false,connecting=false,retryTimer,attempts=0,resumeRoom=null,lastReply,joining=false;
+// Use elapsed time, independent of adjustments to the user's clock.
+let openedAt=0,probeAt=null,nextBackupAt=0,backup=null,lastDrop=null,pattern=false,shortDrops=0;
+let locked=false,slowRetry=false;
+function canPrepare(){
+ return authenticated&&role==='student'&&!active&&!fileTransfer&&!document.hidden&&!stopped&&navigator.onLine!==false;
+}
+function discardBackup(){
+ const b=backup;backup=null;
+ if(b){clearTimeout(b.timeout);clearInterval(b.ping);try{b.ws?.close()}catch{}}
+}
+function rememberDrop(code){
+ if(!authenticated||role!=='student'||code===1008||code===1009)return;
+ const t=performance.now(),gap=lastDrop===null?0:t-lastDrop;
+ lastDrop=t;
+ const age=t-openedAt;
+ pattern=(gap>=165000&&gap<=195000)||(pattern&&age>=165000&&age<=195000);
+ if(pattern)reportMeetEvent('periodic',Math.round(gap/1000));
+}
+// Only prepare a short-lived standby after observing the recurring interval.
+// It never joins a room, requests media, or replaces a healthy connection.
+async function prepareBackup(primary){
+ nextBackupAt=0;
+ const b=backup={};
+ b.timeout=setTimeout(()=>{if(backup===b)discardBackup()},45000);
+ try{
+  const ws=await openSocket();
+  if(backup!==b||socket!==primary||!canPrepare()){
+   ws.close();if(backup===b)discardBackup();return
+  }
+  b.ws=ws;b.opened=performance.now();
+  ws.onclose=()=>{if(backup===b)discardBackup()};
+  ws.onmessage=e=>{
+   if(backup!==b)return;
+   try{
+    const m=JSON.parse(e.data);
+    if(m.type==='list'){
+     if(m.uid!==uid||m.role!==role||!Array.isArray(m.rows))return discardBackup();
+     b.list=e;
+    }
+    b.last=performance.now();
+   }catch{discardBackup()}
+  };
+  b.ping=setInterval(()=>{
+   if(backup!==b)return;
+   if(!canPrepare()||ws.readyState!==1)return discardBackup();
+   try{ws.send('{"op":"ping"}')}catch{discardBackup()}
+  },6000);
+ }catch{if(backup===b)discardBackup()}
+}
+function useBackup(){
+ const b=backup;
+ if(!b?.list||!canPrepare()||b.ws.readyState!==1||performance.now()-b.last>9000)return false;
+ clearTimeout(b.timeout);clearInterval(b.ping);backup=null;
+ authenticated=false;transmitting=false;
+ attach(b.ws,b.opened);
+ received(b.list);
+ reportMeetEvent('standby');
+ return true
+}
+function probe(ws){
+ if(socket!==ws||stopped||!authenticated||ws.readyState!==1)return;
+ try{ws.send('{"op":"ping"}')}catch{return lost(ws,-2)}
+}
+// A throttled tab may resume after a long pause with a perfectly good socket.
+function inspectConnection(ws){
+ if(socket!==ws||stopped)return;
+ const t=performance.now();
+ if(ws.readyState>=2&&t-lastReply<35000)return; // allow the close event to provide the actual status
+ if(ws.readyState>=2)return lost(ws);
+ if(!authenticated){
+  if(t-openedAt>25000)lost(ws,-3);
+  return
+ }
+ if(probeAt!==null){
+  if(t-probeAt>=7000)lost(ws,-1);
+ }else if(t-lastReply>=25000){
+  probeAt=t;probe(ws)
+ }
+ if(socket===ws&&nextBackupAt&&t>=nextBackupAt&&canPrepare()&&!backup){
+  if(t-nextBackupAt<20000)prepareBackup(ws);
+  else nextBackupAt=0;
+ }
+}
+function attach(ws,started=performance.now()){
+ clearInterval(timer);clearInterval(ping);clearTimeout(retryTimer);
+ socket=ws;openedAt=started;lastReply=performance.now();probeAt=null;
+ nextBackupAt=pattern?Math.min(lastDrop,started)+162000:0;
+ ws.onmessage=e=>{
+  if(socket!==ws||stopped)return;
+  lastReply=performance.now();probeAt=null;received(e)
+ };
+ ws.onclose=e=>lost(ws,e.code);
+ if(ws.readyState>=2)return lost(ws);
+ timer=setInterval(()=>{
+  inspectConnection(ws);
+  if(socket!==ws||stopped)return;
+  tick();if(!active&&(!past||!$('calendarPane').hidden)&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()
+ },1000);
+ ping=setInterval(()=>{
+  if(socket!==ws||!authenticated||stopped)return;
+  probe(ws);flushErrors()
+ },8000)
+}
 function lost(ws,code){
  if(ws!==socket||stopped)return;
- reportMeetEvent(code===1008?'policy':code===1009?'size':code===-1?'heartbeat':'closed',code);
+ const terminal=code===1008||code===1009;
+ const wasConnected=authenticated;
+ if(wasConnected)shortDrops=performance.now()-openedAt<10000?shortDrops+1:0;
+ rememberDrop(code);
+ const duration=Math.floor((performance.now()-openedAt)/1000);
+ reportMeetEvent(code===1008?'policy':code===1009?'size':code===-1?'heartbeat':code===-2?'writeFailed':code===-3?'handshake':code===1001?'idleClose':'closed',code,duration);
+ if(!terminal&&code!==undefined&&useBackup()){try{ws.close()}catch{}return}
+ discardBackup();locked=terminal;
  authenticated=false;socket=null;transmitting=false;if(!$('lobby').hidden&&uid)render();failWork('انقطع الاتصال');if(code!==1008)fault("socket");clearInterval(timer);clearInterval(ping);
  try{ws.close()}catch{}
  if(!resumeRoom&&active&&(self||joining||!$('wait').hidden)){
@@ -1152,16 +1263,26 @@ function lost(ws,code){
   av.close();recording=false;self=null;closeTime=0;view('wait')
  }
  joining=false;
- if(code===1008||code===1009){resumeRoom=null;exit('انتهى الاتصال. راجع صلاحياتك.');$('state').textContent='غير متصل';return}
- retry()
+ if(terminal){resumeRoom=null;exit('انتهى الاتصال. راجع صلاحياتك.');$('state').textContent='غير متصل';return}
+ if(shortDrops>1)attempts=Math.max(attempts,Math.min(5,shortDrops-1));
+ retry(wasConnected&&shortDrops<2)
 }
-function retry(){
+function retry(fast=false){
  if(stopped)return;
  clearTimeout(retryTimer);
  $('state').textContent='جارٍ استعادة الاتصال';
  note(resumeRoom?'انقطع الاتصال. هنحاول نرجع تلقائيًا. الميكروفون والكاميرا مقفولين عند الرجوع.':'جارٍ إعادة الاتصال بجدول الحصص…');
- if(attempts>=9){reportMeetEvent("exhausted");resumeRoom=null;exit('تعذّرت العودة. افتح الحصة مرة أخرى.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));return}
- retryTimer=setTimeout(start,Math.min(20000,1000*2**attempts++))
+ if(attempts>=9){
+  if(!slowRetry)reportMeetEvent('exhausted');
+  slowRetry=true;
+  $('state').textContent='بانتظار عودة الاتصال';
+  note('الاتصال متعذّر مؤقتًا. هنحاول تلقائيًا كل دقيقة. المواعيد المعروضة قديمة لحين التحديث.');
+  retryTimer=setTimeout(()=>{if(!document.hidden&&navigator.onLine!==false)start();else retry()},60000);
+  return
+ }
+ const delay=fast?200:Math.min(20000,1000*2**attempts);
+ attempts++;
+ retryTimer=setTimeout(start,delay)
 }
 function resume(){
  const r=resumeRoom;if(!r)return;
@@ -1169,42 +1290,37 @@ function resume(){
  if(active!==r.id||uid!==r.uid||role!==r.role||!rows.some(x=>x.id===active&&!x.ended&&x.end>now()))return exit('لم يعد الدخول للحصة متاحًا');
  joining=true;if(send('join',joinOptions()))note('تم استعادة الاتصال. افتح الميكروفون والكاميرا عند الحاجة.')
 }
-document.addEventListener('visibilitychange',()=>{
- if(!document.hidden&&!stopped&&!connecting&&!socket&&attempts>0){clearTimeout(retryTimer);attempts=1;start();return}
- if(!document.hidden&&socket&&!stopped){
-  if(socket.readyState>=2||Date.now()-lastReply>=35000){lost(socket);clearTimeout(retryTimer);start()}
-  else if(authenticated)send('ping')
+function wakeConnection(){
+ if(stopped||connecting||locked||document.hidden)return;
+ if(!socket){if(attempts){clearTimeout(retryTimer);start()}return}
+ if(socket.readyState>=2)return;
+ if(authenticated){
+  if(performance.now()-lastReply>=25000)probeAt=performance.now();
+  probe(socket)
  }
-});
-window.addEventListener('online',()=>{if(!socket&&!connecting&&!stopped){clearTimeout(retryTimer);start()}});
-window.addEventListener('pagehide',()=>{stopped=true;clearTimeout(retryTimer);clearInterval(timer);clearInterval(ping);av.close();socket?.close()});
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)discardBackup();else wakeConnection()});
+window.addEventListener('online',wakeConnection);
+window.addEventListener('pagehide',()=>{stopped=true;discardBackup();clearTimeout(retryTimer);clearInterval(timer);clearInterval(ping);av.close();socket?.close()});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 async function start(){
- if(connecting||socket||stopped)return;
+ if(connecting||socket||stopped||locked)return;
+ clearTimeout(retryTimer);
  connecting=true;
  try{
   $('state').textContent='جارٍ الاتصال';
   reportMeetEvent('attempt');
   const ws=await openSocket(note);
   if(stopped){ws.close();return}
-  socket=ws;lastReply=Date.now();
-  ws.onmessage=e=>{if(socket===ws){lastReply=Date.now();received(e)}};
-  ws.onclose=e=>lost(ws,e.code);
-  if(ws.readyState>=2)return lost(ws);
-  timer=setInterval(()=>{
-   if(socket!==ws)return;
-   if(Date.now()-lastReply>35000)return lost(ws,-1);
-   tick();if(!active&&(!past||!$('calendarPane').hidden)&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()
-  },1000);
-  ping=setInterval(()=>{if(authenticated&&ws.readyState===1){send('ping');flushErrors()}},12000)
+  attach(ws)
  }catch(e){
   if(stopped)return;
   reportMeetEvent(e.reason||'unknown',e.status);
   if(e instanceof TypeError)fault('socket');
   if(/موقوف|موافقة|429|صلاحية|سجّل|اتغيّر|غير مفعّل/.test(e.message)){
-   resumeRoom=null;if(active)exit(e.message);
+   locked=true;resumeRoom=null;if(active)exit(e.message);
    $('state').textContent='غير متصل';note(e.message);
-   $('cards').replaceChildren(button('إعادة المحاولة',start))
+   $('cards').replaceChildren(button('إعادة المحاولة',()=>{locked=false;attempts=0;start()}))
   }else retry()
  }finally{connecting=false}
 }

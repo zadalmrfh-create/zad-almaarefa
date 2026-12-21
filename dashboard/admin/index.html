@@ -1922,7 +1922,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
   root.querySelector('[data-action="meet-report"]')?.addEventListener('click',async event=>{
     event.stopPropagation();
     try{
-      const {showReports}=await import('./meet-reports.js?v=1');
+      const {showReports}=await import('./meet-reports.js?v=2');
       showReports(db,userDoc.id,name || user.email || userDoc.id);
     }catch{alert('تعذّر فتح سجل زاد ميت. حدّث الصفحة وحاول مرة أخرى.')}
   });

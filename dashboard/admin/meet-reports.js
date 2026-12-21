@@ -1,9 +1,10 @@
 import {collection,query,where,orderBy,limit,getDocsFromServer} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 const labels={
+ periodic:'تكرر الانقطاع بعد عدد الثواني التالي',standby:'انتقل جدول الحصص للاتصال الاحتياطي',writeFailed:'تعذّر إرسال فحص الاتصال',handshake:'لم يصل جدول الحصص بعد فتح الاتصال',idleClose:'أغلق الطرف الآخر الاتصال أو غادر',
  attempt:'محاولة الاتصال بزاد ميت',connected:'نجح الاتصال ووصل جدول الحصص',
  PENDING:'الحساب ينتظر الموافقة',BLOCKED:'الحساب موقوف',AUTH_LIMIT:'تجاوز حد طلبات تسجيل الدخول',ADMIN_LIMIT:'تجاوز حد التحقق من الصلاحيات',PROFILE_LIMIT:'تجاوز حد التحقق من الحساب',ROOM_LIMIT:'طلبات دخول كثيرة',
  AUTH_TEMP:'خدمة الدخول غير متاحة مؤقتًا',ADMIN_TEMP:'تعذّر فحص الصلاحيات',PROFILE_TEMP:'تعذّر تحميل الحساب',ticket:'رفض خادم الدخول الطلب',token:'تعذّر تجديد جلسة المنصة',
- timeout:'انتهت مهلة طلب الدخول',network:'تعذّر الوصول لخدمة الدخول',socket:'انقطع الاتصال بالخادم',closed:'أُغلقت قناة الاتصال',policy:'رفض الخادم الاتصال وفق سياسة الوصول',size:'تجاوز حجم الرسالة الحد المسموح',heartbeat:'لم يرد الخادم في المهلة المحددة',exhausted:'انتهت محاولات إعادة الاتصال',unknown:'فشل بدء الاتصال دون سبب محدد',
+ timeout:'انتهت مهلة طلب الدخول',network:'تعذّر الوصول لخدمة الدخول',socket:'انقطع الاتصال بالخادم',closed:'أُغلقت قناة الاتصال',policy:'رفض الخادم الاتصال وفق سياسة الوصول',size:'تجاوز حجم الرسالة الحد المسموح',heartbeat:'لم يرد الخادم في المهلة المحددة',exhausted:'تستمر محاولة الاستعادة كل دقيقة',unknown:'فشل بدء الاتصال دون سبب محدد',
  script:'خطأ في التطبيق',offline:'انقطعت شبكة الجهاز',ice:'فشل اتصال الوسائط المباشر',weak:'جودة الشبكة ضعيفة',camera:'تعذّر تشغيل الكاميرا',mic:'تعذّر تشغيل الميكروفون',permission:'رفض إذن الصوت أو الصورة',record:'فشل التسجيل',renderer:'توقف عرض الصفحة',startup:'تعطّل عند الفتح',native:'توقف التطبيق',memory:'نفاد الذاكرة'
 };
 const when=t=>new Date(t).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'medium',timeStyle:'medium'});
@@ -44,7 +45,7 @@ export function showReports(db,uid,name){
     const detail=e.code==='connected'?(e.detail?' • عدد الحصص '+e.detail:' • الجدول فارغ'):Number.isInteger(e.detail)&&e.detail>0?' • '+e.detail:'';
     add(line,'strong',labels[e.code]+detail).style.color=e.code==='connected'?'#098875':'inherit';
     add(line,'div',when(e.time)+' • '+e.device.slice(0,90));
-    add(line,'small',e.code);
+    add(line,'small',e.code+(Number.isSafeInteger(e.duration)&&e.duration>=0?' • مدة الاتصال '+e.duration+' ثانية':''));
    }
   }catch{body.textContent='تعذّر تحميل التقارير. راجع اتصال المنصة وصلاحية الأدمن ثم اضغط تحديث.'}
   finally{refresh.disabled=false}
