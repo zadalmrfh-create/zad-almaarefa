@@ -1,0 +1,7 @@
+{
+  "versionCode": 46,
+  "version": "0.46",
+  "mandatory": true,
+  "sha256": "82975a6a80f5e4e7a4001af60956f285bffd914e8b0105f72e24cdcab1e4bcbf",
+  "notes": "إصدار توافق مستقل لأندرويد 7 فأحدث. حدّث Chrome أو Android System WebView لتشغيل الحصص."
+}
