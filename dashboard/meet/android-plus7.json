@@ -1,7 +1,7 @@
 {
-  "versionCode": 46,
-  "version": "0.46",
+  "versionCode": 47,
+  "version": "0.47",
   "mandatory": true,
-  "sha256": "82975a6a80f5e4e7a4001af60956f285bffd914e8b0105f72e24cdcab1e4bcbf",
-  "notes": "إصدار توافق مستقل لأندرويد 7 فأحدث. حدّث Chrome أو Android System WebView لتشغيل الحصص."
+  "sha256": "a593ec21bdf349f4a7f683e8d95a3eb13d6a186758f053bb7998a7a7f6c6c01a",
+  "notes": "استعادة التشغيل عند تعطل مكوّن العرض، وخيار فتح الحصص في المتصفح على الأجهزة القديمة."
 }
