@@ -5,8 +5,10 @@ import {createHash} from 'node:crypto';
 const version=process.env.CLIENT;
 const protocol=process.env.TRANSPORT;
 const localRun=process.env.LOCAL_TEST==='yes';
-const settings={MEET_TURN_HOST:'free.expressturn.com',MEET_TURN_USER:process.env.RTC_USER,MEET_TURN_PASSWORD:process.env.RTC_PASS};
-delete process.env.RTC_USER; delete process.env.RTC_PASS;
+const pair=(process.env.RTC_PAIR||'').trim().split(/\r?\n/).map(x=>x.trim());
+delete process.env.RTC_PAIR;
+if(pair.length!==2||pair.some(x=>!x||/redacted/i.test(x)))throw Error('Two valid relay settings required');
+const settings={MEET_TURN_HOST:'free.expressturn.com',MEET_TURN_USER:pair[0],MEET_TURN_PASSWORD:pair[1]};
 if(!['web','7','8','10'].includes(version)||!['udp','tcp'].includes(protocol)||!settings.MEET_TURN_USER||!settings.MEET_TURN_PASSWORD)throw Error('Missing test configuration');
 function deliver(m,c){
  const update=withRelay(m,c,settings);

@@ -8,7 +8,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     env:
-      CHECK_CALLS: "no"
+      CHECK_CALLS: "yes"
     timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
@@ -27,8 +27,7 @@ jobs:
       - name: Verify released meeting clients on a real relay
         if: env.CHECK_CALLS == 'yes'
         env:
-          RTC_USER: ${{ secrets.ZAD_TMP_RTC_USER_51 }}
-          RTC_PASS: ${{ secrets.ZAD_TMP_RTC_PASS_51 }}
+          RTC_PAIR: ${{ secrets.ZAD_TMP_RTC_51 }}
         run: |
           failed=0
           for client in web 7 8 10; do
