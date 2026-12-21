@@ -23,7 +23,7 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Dispatch':'9','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Dispatch':'10','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(url.pathname==='/android-device'&&req.method==='POST')return hub.fetch(req);
@@ -254,17 +254,20 @@ export class Academy{
   for(const r of due)for(const p of r.people){
    if(count>=12)return;
    if(r.ended||r.calendarHidden||Date.now()>=Math.min(r.end,r.start+grace))continue;
-   if(!eligibleNotice(r,p,uid=>this.lookup(uid))||[...this.sql.exec('SELECT 1 FROM webNoticeDone WHERE room=? AND uid=?',r.id,p.uid)].length)continue;
+   const phase=r.instant?'instant':now>=r.start?'start':'reminder';
+   const noticeKey=phase==='start'?'start:'+r.id:r.id;
+   if(!eligibleNotice(r,p,uid=>this.lookup(uid))||[...this.sql.exec('SELECT 1 FROM webNoticeDone WHERE room=? AND uid=?',noticeKey,p.uid)].length)continue;
+   if(phase==='start'&&this.hub.peers(r).some(x=>x.live&&x.uid===p.uid))continue;
    count++;
    try{
-    const result=await this.env.PUSH.notifyMeet(p.uid,p.role,r.id,r.start,r.end,r.title);
+    const result=await this.env.PUSH.notifyMeet(p.uid,p.role,r.id,r.start,r.end,r.title,phase);
     if(r.instant){
      let statuses=this.webDelivery.get(r);
      if(!statuses)this.webDelivery.set(r,statuses=new Map());
      if(statuses.get(p.uid)!=='accepted')statuses.set(p.uid,result?.sent>0?'accepted':result?.done?'none':'retry');
      this.reportRings(r)
     }
-    if(result?.done)this.sql.exec('INSERT OR IGNORE INTO webNoticeDone VALUES (?,?,?)',r.id,p.uid,r.start+86400000)
+    if(result?.done)this.sql.exec('INSERT OR IGNORE INTO webNoticeDone VALUES (?,?,?)',noticeKey,p.uid,r.start+86400000)
    }catch{console.warn('MEET_PUSH_RETRY')}
   }
  }

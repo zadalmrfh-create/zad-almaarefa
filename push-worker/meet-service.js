@@ -8,7 +8,7 @@ export default {
  ...push,
  async fetch(request,env,ctx){
   const response=await push.fetch(request,env,ctx);
-  if(request.method==='OPTIONS'&&response.ok){response.headers.set('X-Zad-Roll','1');response.headers.set('X-Zad-Android','1')}
+  if(request.method==='OPTIONS'&&response.ok){response.headers.set('X-Zad-Roll','1');response.headers.set('X-Zad-Android','1');response.headers.set('X-Zad-Web-Calls','1')}
   return response
  }
 };

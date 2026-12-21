@@ -41,3 +41,12 @@ test('private binding journals each opted-in device and retries only an unsent o
  assert.deepEqual(await notify(...args),{done:true,sent:0});
  assert.equal(calls.length,3);
 });
+test('iOS start notification is audible by default and respects hidden details',async()=>{
+ const handlers={},shown=[];
+ const self={addEventListener:(name,fn)=>handlers[name]=fn,registration:{scope:'https://example.test/zad-almaarefa/',showNotification:async(...args)=>shown.push(args)}};
+ runInNewContext(readFileSync('sw.js','utf8'),{self,URL,console:{warn(){}}});
+ const data={zad:'1',kind:'meet',section:'meet',role:'teacher',tag:'zad-call-f795e96d-b4ba-45fd-893e-417e5fe02c8a',title:'private title',body:'private content'};
+ let done;handlers.push({data:{json:()=>({data})},waitUntil:x=>done=x});await done;
+ assert.equal(shown.length,1);assert.equal(shown[0][1].silent,false);assert.equal(shown[0][1].renotify,true);
+ assert.equal(shown[0][1].data.section,'meet');assert.doesNotMatch(JSON.stringify(shown),/private/);
+});

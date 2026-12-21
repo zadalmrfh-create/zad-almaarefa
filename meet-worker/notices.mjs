@@ -10,7 +10,7 @@ export function nextAlarm(rooms,now){
   if(r.ended){next=Math.min(next,r.ended+30*86400000+1000);continue}
   if(r.end<=now)continue;
   if(r.start>now+lead)next=Math.min(next,r.start-lead);
-  else if(r.start+grace>now)next=Math.min(next,now+retry,r.start+grace);
+  else if(r.start+grace>now)next=Math.min(next,now+retry,now<r.start?r.start:r.start+grace);
   next=Math.min(next,r.end);
  }
  return Number.isFinite(next)?Math.max(now+1000,Math.min(next,now+86400000)):null

@@ -31,10 +31,12 @@ export default {async fetch(req,e){const origin=e.SITE_ORIGIN;const headers={'X-
 export class ChatNotifications extends WorkerEntrypoint {
  // The private Meet binding is the only caller. Reuse opted-in devices and FCM
  // without writing room data or notification documents into platform Firestore.
- async notifyMeet(uid,role,room,start,end,title){
+ async notifyMeet(uid,role,room,start,end,title,phase){
   const e=this.env,now=Date.now();
   if(typeof uid!=='string'||!/^[-\w]{1,128}$/.test(uid)||!['student','teacher'].includes(role)||!/^[-a-f0-9]{36}$/.test(room)||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end<=now||start+120000<=now||start>now+900000)return {done:true};
-  const notice='meet-direct:'+room,tag='zad-meet-'+room;
+  const starting=phase==='start',reminding=phase==='reminder';
+  if(reminding&&now>=start)return {done:true,sent:0};
+  const notice=(starting?'meet-start:':'meet-direct:')+room,tag=(starting||phase==='instant'?'zad-call-':'zad-meet-')+room;
   try{
    const {results}=await e.DB.prepare('SELECT d.id,d.token,d.created,COALESCE(p.details,0) AS details FROM push_devices d LEFT JOIN push_preferences p ON p.device=d.id AND p.uid=d.uid WHERE d.uid=? AND d.expires>? LIMIT 5').bind(uid,now).all();
    if(!results.length)return {done:true,sent:0};
@@ -43,7 +45,7 @@ export class ChatNotifications extends WorkerEntrypoint {
    let sent=0,pending=false;
    const safe=typeof title==='string'?title.replace(/[\x00-\x1f\x7f]/g,' ').trim().slice(0,80):'';
    const time=new Date(start).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',dateStyle:'short',timeStyle:'short'});
-   const content={title:'زاد ميت • '+(start<=now?'بدأ موعد الحصة':'اقترب موعد الحصة'),body:(safe?safe+' • ':'')+time,section:'meet'};
+   const content={title:'زاد ميت • '+(phase==='instant'?'بدأت الحصة الآن':start<=now?'بدأ موعد الحصة':'اقترب موعد الحصة'),body:(safe?safe+' • ':'')+time,section:'meet'};
    for(const d of devices){
     // Claim in the existing bounded journal. The periodic platform delivery job
     // selects only 'pending', so it cannot interpret this as a Firestore path.
@@ -57,7 +59,7 @@ export class ChatNotifications extends WorkerEntrypoint {
      const current=await e.DB.prepare('SELECT d.token,COALESCE(p.details,0) AS details FROM push_devices d LEFT JOIN push_preferences p ON p.device=d.id AND p.uid=d.uid WHERE d.id=? AND d.uid=? AND d.expires>?').bind(d.id,uid,Date.now()).first();
      if(!current||current.token!==d.token||Date.now()>=Math.min(end,start+120000))state='dropped';
      else{
-      const result=await send(e,d.token,tag,role,'meet',content,current.details===1,Math.max(1,Math.min(900,Math.floor((Math.min(end,start+120000)-Date.now())/1000))));
+      const result=await send(e,d.token,tag,role,'meet',content,current.details===1,Math.max(1,Math.min(900,Math.floor((Math.min(end,reminding?start:start+120000)-Date.now())/1000))));
       if(result.ok){sent++;state='sent';}
       else if(result.gone){await e.DB.prepare('DELETE FROM push_devices WHERE id=? AND uid=? AND token=?').bind(d.id,uid,d.token).run();state='dropped';}
       else if(result.status!==429&&result.status<500)state='dropped';

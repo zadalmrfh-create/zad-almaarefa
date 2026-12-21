@@ -186,3 +186,9 @@ test('authenticated FCM registration and offline invitation wake only eligible d
  await a.wakeAndroid(r,Date.now());assert.equal(deliveries.length,2);
  r.blocked=[];await a.wakeAndroid(r,r.start+45000);assert.equal(deliveries.length,2);
 });
+test('web push schedules start independently from advance reminders and suppresses repeats',async()=>{
+ const f=fixture(),now=Date.now(),r=f.schedule(now+35000);
+ assert.equal(nextAlarm([r],now),r.start);
+ await f.a.deliverNotices(now);await f.a.deliverNotices(r.start);await f.a.deliverNotices(r.start+100);
+ assert.deepEqual(f.sent.map(x=>[x[0],x[6]]),[['t','reminder'],['s','reminder'],['t','start'],['s','start']])
+});

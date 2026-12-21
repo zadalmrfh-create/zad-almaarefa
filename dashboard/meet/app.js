@@ -205,20 +205,67 @@ function launchLesson(r){
 }
 let inviteTimer,receiptTimeout,hiddenRing='';
 const dismissedInvites=new Set();
+// A foreground chime requires a user gesture. Background sound belongs to iOS.
+const appleDevice=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let chimeContext,chimeTimer,chimeRoom='',chimeGain;
+const chimed=new Set();
+function stopChime(){
+ clearInterval(chimeTimer);chimeTimer=null;chimeRoom='';
+ if(chimeGain){chimeGain.disconnect();chimeGain=null}
+}
+function unlockChime(){
+ if(!appleDevice||!window.AudioContext)return;
+ try{
+  chimeContext??=new AudioContext();
+  if(chimeContext.state!=='running')chimeContext.resume().catch(()=>{})
+ }catch{}
+}
+function chime(id,until,test=false){
+ if(!appleDevice||document.hidden||active||!chimeContext||chimeContext.state!=='running'||(!test&&(chimed.has(id)||!window.zadMeetAlertEnabled?.(uid))))return;
+ stopChime();chimeRoom=id;if(!test)chimed.add(id);
+ const ac=chimeContext;chimeGain=ac.createGain();chimeGain.gain.value=.12;chimeGain.connect(ac.destination);
+ const pulse=()=>{
+  if(active||document.hidden||now()>=until||(!test&&(!authenticated||!window.zadMeetAlertEnabled?.(uid))))return stopChime();
+  for(const [delta,hz] of [[0,660],[.25,880]]){
+   const at=ac.currentTime+delta,o=ac.createOscillator(),g=ac.createGain();
+   o.frequency.value=hz;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.8,at+.02);g.gain.linearRampToValueAtTime(0,at+.22);
+   o.connect(g);g.connect(chimeGain);o.start(at);o.stop(at+.24)
+  }
+ };
+ chimeTimer=setInterval(pulse,1600);pulse()
+}
+if(appleDevice){
+ document.addEventListener('click',unlockChime,{capture:true});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopChime()});
+ window.addEventListener('pagehide',stopChime);
+ const box=$('meetPushSettings'),test=button('اختبار رنين الحصة داخل التطبيق',async()=>{
+  unlockChime();try{await chimeContext?.resume()}catch{}
+  if(chimeContext?.state==='running')chime('test',now()+1400,true);
+  else note('تعذّر تشغيل الصوت. راجع مستوى الصوت وحاول تاني.')
+ });
+ box.append(test)
+}
+function webInviteUntil(r){
+ if(r.inviteUntil)return r.inviteUntil;
+ if(appleDevice&&['teacher','student'].includes(role)&&!r.attended&&r.start<=now())return Math.min(r.end,r.start+45000);
+ return 0
+}
 function syncInvitation(){
  const box=$('liveInvite');
  clearTimeout(inviteTimer);
- const room=!active&&rows.find(x=>x.inviteUntil>now()&&!x.ended&&!dismissedInvites.has(x.id));
- if(!room){box.hidden=true;return}
+ const room=!active&&rows.find(x=>webInviteUntil(x)>now()&&!x.ended&&!dismissedInvites.has(x.id));
+ if(!room){if(chimeRoom!=='test')stopChime();box.hidden=true;return}
+ chime(room.id,webInviteUntil(room));
  const open=button('فتح الحصة',()=>{
-  if(!authenticated||room.inviteUntil<=now()||active)return syncInvitation();
+  if(!authenticated||webInviteUntil(room)<=now()||active)return syncInvitation();
   dismissedInvites.add(room.id);box.hidden=true;join(room)
  },'primary');
  box.replaceChildren(el('strong','بدأت حصتك الآن'),el('p',room.title+' • '+room.teacher),open,document.createTextNode(' '),button('تجاهل',()=>{dismissedInvites.add(room.id);syncInvitation()}));
  box.hidden=false;
- inviteTimer=setTimeout(syncInvitation,Math.max(1,room.inviteUntil-now()))
+ inviteTimer=setTimeout(syncInvitation,Math.max(1,webInviteUntil(room)-now()))
 }
 function join(r){
+ stopChime();
  $('liveInvite').hidden=true;clearTimeout(inviteTimer);
  dismissedInvites.add(r.id);
  show('ringStatus',false);
@@ -1018,6 +1065,7 @@ $('schedule').onsubmit=e=>{
 };
 const reminded=new Set();
 function tick(){
+ if(appleDevice&&authenticated&&!active&&rows.some(r=>!r.ended&&webInviteUntil(r)>now()&&!dismissedInvites.has(r.id)&&!chimed.has(r.id)))syncInvitation();
  quizTick();
  if(active&&closeTime){
   lessonClock()
@@ -1106,7 +1154,7 @@ function retry(){
  if(stopped)return;
  clearTimeout(retryTimer);
  $('state').textContent='جارٍ استعادة الاتصال';
- note('انقطع الاتصال. هنحاول نرجع تلقائيًا. الميكروفون والكاميرا مقفولين عند الرجوع.');
+ note(resumeRoom?'انقطع الاتصال. هنحاول نرجع تلقائيًا. الميكروفون والكاميرا مقفولين عند الرجوع.':'جارٍ إعادة الاتصال بجدول الحصص…');
  if(attempts>=9){resumeRoom=null;exit('تعذّرت العودة. افتح الحصة مرة أخرى.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));return}
  retryTimer=setTimeout(start,Math.min(20000,1000*2**attempts++))
 }
@@ -1117,8 +1165,9 @@ function resume(){
  joining=true;if(send('join',joinOptions()))note('تم استعادة الاتصال. افتح الميكروفون والكاميرا عند الحاجة.')
 }
 document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&!stopped&&!connecting&&!socket&&attempts>0){clearTimeout(retryTimer);attempts=1;start();return}
  if(!document.hidden&&socket&&!stopped){
-  if(socket.readyState>=2||Date.now()-lastReply>=35000)lost(socket);
+  if(socket.readyState>=2||Date.now()-lastReply>=35000){lost(socket);clearTimeout(retryTimer);start()}
   else if(authenticated)send('ping')
  }
 });
