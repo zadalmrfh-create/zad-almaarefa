@@ -1,23 +1,24 @@
 import {auth} from './identity.js';
 import {GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import {endpoint} from './config.js';
-export async function openSocket(progress=()=>{}){
+export async function openSocket(progress=()=>{},onSchedule){
  if(!endpoint||!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(endpoint))throw Error('خادم زاد ميت غير مفعّل بعد. لم يتم إرسال أي بيانات.');
  await auth.authStateReady();
  const u=auth.currentUser;if(!u)throw Error('سجّل دخولك في زاد المعرفة أولًا');
- let res;
+ let res,refresh=false;
  const sameUser=()=>{if(auth.currentUser?.uid!==u.uid)throw Error('الحساب اتغيّر. افتح زاد ميت من حسابك الحالي.')};
  for(let attempt=0;attempt<2;attempt++){
   sameUser();
-  const token=await u.getIdToken().catch(()=>{throw Object.assign(Error('تعذّر تجديد الجلسة'),{reason:'token'})});
+  const token=await u.getIdToken(refresh).catch(()=>{throw Object.assign(Error('تعذّر تجديد الجلسة'),{reason:'token'})});
   sameUser();
   const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),15000);
-  try{res=await fetch(endpoint+'/ticket',{method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',cache:'no-store',signal:controller.signal})}catch(e){throw Object.assign(e,{reason:controller.signal.aborted?'timeout':'network'})}finally{clearTimeout(deadline)}
+  try{res=await fetch(endpoint+'/ticket'+(onSchedule?'?schedule=1':''),{method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',cache:'no-store',signal:controller.signal})}catch(e){throw Object.assign(e,{reason:controller.signal.aborted?'timeout':'network'})}finally{clearTimeout(deadline)}
   sameUser();
   if(res.status===403){
    const code=(await res.json().catch(()=>null))?.code;
    if(code==='PENDING')throw Object.assign(Error('حسابك في انتظار موافقة إدارة زاد ميت. بعد الموافقة اضغط إعادة المحاولة.'),{reason:code,status:403});
    if(code==='BLOCKED')throw Object.assign(Error('حساب زاد ميت موقوف. تواصل مع الإدارة.'),{reason:code,status:403});
+   if(attempt===0){refresh=true;continue}
    break
   }
   if(![429,502,503,504].includes(res.status))break;
@@ -39,7 +40,9 @@ export async function openSocket(progress=()=>{}){
   await new Promise(resolve=>setTimeout(resolve,3500+Math.random()*2500))
  }
  if(!res.ok)throw Object.assign(Error('تعذر إثبات صلاحية حسابك. تأكد من تفعيله وتسجيل الدخول.'),{reason:'ticket',status:res.status});
- const {ticket}=await res.json(),ws=new WebSocket(endpoint.replace('https:','wss:')+'/ws',ticket);
+ const {ticket,schedule}=await res.json();sameUser();
+ if(onSchedule&&schedule?.uid===u.uid&&Array.isArray(schedule.rows)&&Array.isArray(schedule.groups))onSchedule(schedule);
+ const ws=new WebSocket(endpoint.replace('https:','wss:')+'/ws',ticket);
  const off=onAuthStateChanged(auth,x=>{if(x?.uid!==u.uid)ws.close()});ws.addEventListener('close',off,{once:true});return ws
 }
 export async function directory(){return (await admin('list')).filter(x=>['teacher','student'].includes(x.role))}

@@ -25,7 +25,7 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Dispatch':'11','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Dispatch':'11','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'3','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(url.pathname==='/android-device'&&req.method==='POST')return hub.fetch(req);
@@ -35,7 +35,8 @@ export default {
     const manage=url.pathname==='/manage';
     if(manage&&user.role!=='admin')return new Response(null,{status:403,headers});
     const payload=manage?await req.json():url.pathname==='/ios-device'?{...await req.json(),uid:user.uid}:user;
-    const t=await hub.fetch('https://internal'+url.pathname,{method:'POST',body:JSON.stringify(payload)});
+    const includeSchedule=url.pathname==='/ticket'&&url.searchParams.get('schedule')==='1';
+    const t=await hub.fetch('https://internal'+url.pathname+(includeSchedule?'?schedule=1':''),{method:'POST',body:JSON.stringify(payload)});
     return new Response(t.body,{headers,status:t.status})
    }catch(e){
     if(/^identity_lookup_(429|5\d\d)$/.test(e.message))return Response.json({code:e.message.endsWith('429')?'AUTH_LIMIT':'AUTH_TEMP'},{status:503,headers});
@@ -469,8 +470,13 @@ export class Academy{
 
    for(const [k,t] of this.tickets)if(t.until<Date.now())this.tickets.delete(k);
    if(this.tickets.size>200)return new Response(null,{status:429});
+   // Reuse the exact role-filtered schedule from the socket after membership verification.
+   // Old clients still receive just a ticket; no extra identity lookup or socket required.
+   let schedule;
+   if(new URL(req.url).searchParams.get('schedule')==='1')
+    this.hub.list({...user,room:null,send:data=>{schedule=data}});
    const ticket=crypto.randomUUID();this.tickets.set(ticket,{user,until:Date.now()+30000});
-   return Response.json({ticket})
+   return Response.json(schedule?{ticket,schedule}:{ticket})
   }
   if(new URL(req.url).pathname==='/calls')return this.callStream(req);
   const key=req.headers.get('Sec-WebSocket-Protocol'),t=this.tickets.get(key);this.tickets.delete(key);

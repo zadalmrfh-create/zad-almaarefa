@@ -1,6 +1,6 @@
 import {suggestedPrice} from './rates.mjs';
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=33';
-import {openSocket,directory,admin,approved,approve} from './platform.js?v=47';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=schedule53';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=33';
 import {media} from './media.js?v=check52';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
@@ -64,6 +64,7 @@ const names={student:'طالب',teacher:'معلّم',admin:'إدارة'};
  const joinOptions=()=>({consent:true,visual:true,multiDevice:role==='teacher',deviceKey});
 
 let socket,uid,role,offset=0,rows=[],active='',past=false,users=[],self,recording=false,closeTime,reportId='',timer,ping;
+let scheduleLoaded=false;
 const now=()=>Date.now()+offset;
 function send(op,data={}){
  const ws=socket;
@@ -583,6 +584,8 @@ function render(){
  taskCenter();
  $('next').className=past?'':'primary';$('past').className=past?'primary':'';
  const box=$('cards');box.replaceChildren();
+ if(!scheduleLoaded){box.append(schedulePending());return}
+ if(!authenticated)box.append(scheduleReadOnly());
  const filter=groups.find(g=>g.id===selectedGroup);if(filter)box.append(el('h3',filter.title),button('عرض كل الحصص',()=>{selectedGroup='';render()}));
  const list=rows.filter(r=>(!selectedGroup||r.groupId===selectedGroup)&&!!r.ended===past).sort((a,b)=>(a.start-b.start)*(past?-1:1));
  if(!list.length)box.append(el('p',past?'لا توجد حصص سابقة خلال آخر ٣٠ يوم.':'مفيش حصص مجدولة حاليًا. هتظهر هنا لما الإدارة تحدّد موعدك.','card'));
@@ -730,6 +733,11 @@ function drawLibrary(){
   $('calendarRange').textContent=calendarLabel(days[0])+' — '+calendarLabel(days[6]);
   const filter=$('calendarFilter'),hiddenOption=filter.querySelector('option[value="hidden"]');
   hiddenOption.hidden=role!=='admin';if(role!=='admin'&&filter.value==='hidden')filter.value='all';
+  if(!scheduleLoaded){
+   $('calendarSummary').textContent='لم يتم تحميل جدول الحصص بعد';
+   $('calendarExport').disabled=true;$('calendarStrip').replaceChildren();
+   $('calendarDays').replaceChildren(schedulePending());return
+  }
   const mode=filter.value,visible=r=>mode==='hidden'?role==='admin'&&r.calendarHidden:!r.calendarHidden&&(mode==='all'||(mode==='ended')===(lessonStatus(r,stamp)==='ended'));
   const upcoming=weekRows.filter(r=>!r.calendarHidden&&lessonStatus(r,stamp)!=='ended').length;
   const completed=weekRows.filter(r=>!r.calendarHidden&&lessonStatus(r,stamp)==='ended').length;
@@ -743,6 +751,7 @@ function drawLibrary(){
    d.append(el('small',byDay[i].filter(visible).length+' حصة'+(day===today?' • اليوم':'')));d.setAttribute('aria-pressed',String(day===calendarPick));chips.append(d)
   }
   const box=$('calendarDays');box.replaceChildren();
+  if(!authenticated)box.append(scheduleReadOnly());
   for(let i=0;i<days.length;i++){
    const day=days[i];if(calendarPick&&day!==calendarPick)continue;
    const list=byDay[i].filter(visible),section=el('section','','calendarDay'),heading=el('h3',calendarLabel(day));
@@ -1078,7 +1087,7 @@ function tick(){
 }
 function received({data}){
  const m=JSON.parse(data);
- if(m.type==='pong')av.preflightPong();
+ if(m.type==='pong'){av.preflightPong?.();return}
  if(m.type==='ringStatus'&&m.id!==hiddenRing&&role==='admin'&&active===m.id){
   clearTimeout(receiptTimeout);
   const box=$('ringStatus');
@@ -1116,6 +1125,8 @@ function received({data}){
  }else if(m.type==='cancelReminders'){
   note('تم إلغاء الموعد وإيقاف تذكيراته الجديدة.')
  }else if(m.type==='list'){
+  if(!validSchedule(m))return;
+  scheduleLoaded=true;
   if(!authenticated)reportMeetEvent('connected',m.rows?.length||0);
   if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts||slowRetry)note('');attempts=0;slowRetry=false;groups=m.groups||[];rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;syncInvitation();
   $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('instant',role==='admin');show('members',role==='admin');show('adminDiagnostics',role==='admin');if(role!=='admin')$('adminFeed').replaceChildren();flushErrors();render();handleFallback();
@@ -1264,7 +1275,7 @@ function lost(ws,code){
   av.close();recording=false;self=null;closeTime=0;view('wait')
  }
  joining=false;
- if(terminal){resumeRoom=null;exit('انتهى الاتصال. راجع صلاحياتك.');$('state').textContent='غير متصل';return}
+ if(terminal){scheduleLoaded=false;rows=[];groups=[];render();resumeRoom=null;exit('انتهى الاتصال. راجع صلاحياتك.');$('state').textContent='غير متصل';return}
  if(shortDrops>1)attempts=Math.max(attempts,Math.min(5,shortDrops-1));
  retry(wasConnected&&shortDrops<2)
 }
@@ -1304,6 +1315,34 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)discardBack
 window.addEventListener('online',wakeConnection);
 window.addEventListener('pagehide',()=>{stopped=true;discardBackup();clearTimeout(retryTimer);clearInterval(timer);clearInterval(ping);av.close();socket?.close()});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+function validSchedule(m){
+ return !!m&&m.type==='list'&&typeof m.uid==='string'&&['student','teacher','admin'].includes(m.role)&&Number.isFinite(m.now)&&Array.isArray(m.rows)&&Array.isArray(m.groups)
+}
+function readSchedule(m){
+ if(stopped||authenticated||!validSchedule(m))return;
+ if(uid&&(uid!==m.uid||role!==m.role)){
+  if(active)exit('تغيّر الحساب، اختر الحصة من جديد');
+  selectedGroup='';calendarPick='';reportId='';homeworkId='';show('report',false);show('workDetail',false)
+ }
+ scheduleLoaded=true;groups=m.groups;rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;
+ $('state').textContent='الجدول متاح • جارٍ الاتصال';
+ $('home').href='../'+role+'/';
+ render()
+}
+function schedulePending(){
+ const panel=el('div','','card');
+ panel.append(el('p','تعذّر عرض جدول الحصص لحين الاتصال. لم يتم التأكد من المواعيد بعد.'),button('إعادة تحميل الحصص',retrySchedule,'primary'));return panel
+}
+function scheduleReadOnly(){
+ const panel=el('div','','card');
+ panel.append(el('p','آخر جدول تم تحميله. جارٍ استعادة اتصال المكالمات، وقد تكون بعض المواعيد تغيّرت.'),button('إعادة الاتصال',retrySchedule));return panel
+}
+function retrySchedule(){
+ if(stopped||connecting)return;
+ locked=false;attempts=0;slowRetry=false;clearTimeout(retryTimer);
+ if(socket&&!authenticated)lost(socket,-3);
+ if(!socket){clearTimeout(retryTimer);start()}
+}
 async function start(){
  if(connecting||socket||stopped||locked)return;
  clearTimeout(retryTimer);
@@ -1311,7 +1350,7 @@ async function start(){
  try{
   $('state').textContent='جارٍ الاتصال';
   reportMeetEvent('attempt');
-  const ws=await openSocket(note);
+  const ws=await openSocket(note,readSchedule);
   if(stopped){ws.close();return}
   attach(ws)
  }catch(e){
@@ -1319,10 +1358,10 @@ async function start(){
   reportMeetEvent(e.reason||'unknown',e.status);
   if(e instanceof TypeError)fault('socket');
   if(/موقوف|موافقة|429|صلاحية|سجّل|اتغيّر|غير مفعّل/.test(e.message)){
-   locked=true;resumeRoom=null;if(active)exit(e.message);
+   locked=true;resumeRoom=null;scheduleLoaded=false;rows=[];groups=[];render();if(active)exit(e.message);
    $('state').textContent='غير متصل';note(e.message);
    $('cards').replaceChildren(button('إعادة المحاولة',()=>{locked=false;attempts=0;start()}))
-  }else retry()
+  }else {if(!$('lobby').hidden)render();retry()}
  }finally{connecting=false}
 }
-start()
+render();start()
