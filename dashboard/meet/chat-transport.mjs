@@ -44,7 +44,7 @@ function nativeRequest(path,token,body,bridge){
   deliver().catch(e=>{try{bridge.chatCancel?.(id)}catch{}pending.delete(id);clearTimeout(timer);reject(e.status!==undefined?e:fault('CHAT_NETWORK'))})
  })
 }
-const relay='https://zad-almaarefa.vercel.app/api/chat';
+const relay='https://zad-almaarefa.vercel.app/api/meet-messages';
 const safeReads=new Set(['/sync','/inbox','/contacts','/messages','/file']);
 let useRelayUntil=0;
 async function routeRequest(base,path,token,body,fetcher,isCurrent){

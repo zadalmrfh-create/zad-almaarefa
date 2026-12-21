@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {allowChat,relayChat} from '../server/chat-relay.js';
-const pages='https://zadalmrfh-create.github.io',base='https://zad-chat.maleksameh121.workers.dev',relay='https://zad-almaarefa.vercel.app/api/chat';
+const pages='https://zadalmrfh-create.github.io',base='https://zad-chat.maleksameh121.workers.dev',relay='https://zad-almaarefa.vercel.app/api/meet-messages';
 const user={getIdToken:async()=>'test.token.value'};
 function req(){return {method:'POST',headers:{origin:pages,authorization:'Bearer test.token.value',cookie:'omit-me'},params:{op:'sync'},is:()=>true,body:{}}}
 function res(){return {headers:{},set(k,v){this.headers[k]=v},status(n){this.n=n;return this},type(){return this},json(v){this.value=v},send(v){this.value=v},end(){}}}
