@@ -1919,6 +1919,13 @@ function buildUserActionButtons({ isTeacher, isPending, isDisabled, isBanned, is
 }
 
 function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending, isDisabled, isBanned, isAdmin }) {
+  root.querySelector('[data-action="meet-report"]')?.addEventListener('click',async event=>{
+    event.stopPropagation();
+    try{
+      const {showReports}=await import('./meet-reports.js?v=1');
+      showReports(db,userDoc.id,name || user.email || userDoc.id);
+    }catch{alert('تعذّر فتح سجل زاد ميت. حدّث الصفحة وحاول مرة أخرى.')}
+  });
   root.querySelector('[data-action="view"]')?.addEventListener('click', () => showUser(user));
   root.querySelector('[data-action="comprehensive-report"]')?.addEventListener('click', async (event) => {
     event.stopPropagation();
@@ -2226,7 +2233,8 @@ async function loadUsers(meetAttempt=0) {
           statusClass = 'status status-banned';
         }
 
-        const buttons = buildUserActionButtons({ isTeacher, isPending, isDisabled, isBanned, isAdmin });
+        const buttons = buildUserActionButtons({ isTeacher, isPending, isDisabled, isBanned, isAdmin }) +
+          (isAdmin || isTeacher ? '' : '<button type="button" class="action-btn" data-action="meet-report">سجل أعطال زاد ميت</button>');
 
         const tr = document.createElement('tr');
 
@@ -2761,8 +2769,8 @@ async function loadLoginLogs() {
   loginLogRows.innerHTML = '<tr><td colspan="4">جارٍ تحميل سجل الدخول…</td></tr>';
 
   try {
-    // لا نستخدم orderBy هنا حتى لا تتأثر السجلات القديمة أو تحتاج إلى index إضافي.
-    const snap = await getDocs(query(collection(db, 'loginLogs'), limit(100)));
+    // Only sign-ins carry loginAt. Keep Meet reports out of login history.
+    const snap = await getDocs(query(collection(db, 'loginLogs'), orderBy('loginAt','desc'), limit(100)));
     const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     items.sort((a, b) => loginLogTime(b.loginAt) - loginLogTime(a.loginAt));
 

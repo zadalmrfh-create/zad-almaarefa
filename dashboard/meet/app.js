@@ -1,6 +1,6 @@
 import {suggestedPrice} from './rates.mjs';
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=33';
-import {openSocket,directory,admin,approved,approve} from './platform.js?v=34';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=47';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=33';
 import {media} from './media.js?v=iphone45';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
@@ -94,6 +94,8 @@ const faults={
  native:['توقف تطبيق أندرويد','أعد فتح التطبيق وحدّثه إذا تكرر العطل.'],
  memory:['نفاد الذاكرة','أغلق التطبيقات الأخرى وأوقف الفيديو مؤقتًا.']
 };
+const support=import('./support.js?v=1').catch(()=>null);
+function reportMeetEvent(code,detail){support.then(mod=>mod?.report(code,detail)).catch(()=>{})}
 const diagKey='zad.meet.diagnostics.1', shareKey=diagKey+'.share';
 let historyRows=[],transmitting=false;
 const opt=$('shareDiagnostics'),feed=$('diagFeed');
@@ -123,6 +125,7 @@ function flushErrors(){
 }
 function fault(code,phase=active?'call':'lobby',time=Date.now()){
  if(!Object.prototype.hasOwnProperty.call(faults,code)||historyRows.some(x=>x.code===code&&Math.abs(time-x.time)<60000))return;
+ if(code!=='socket'&&time>Date.now()-2000)reportMeetEvent(code);
  const client=window.Zad?'android-0.35':'web-35';
  const api=Number(window.Zad?.deviceApi?.()||0);
  historyRows.unshift({code,phase,time,api,client,sent:false});
@@ -1111,6 +1114,7 @@ function received({data}){
  }else if(m.type==='cancelReminders'){
   note('تم إلغاء الموعد وإيقاف تذكيراته الجديدة.')
  }else if(m.type==='list'){
+  if(!authenticated)reportMeetEvent('connected',m.rows?.length||0);
   if(active&&uid&&(m.uid!==uid||m.role!==role))exit('تغيّر الحساب، اختر الحصة من جديد');authenticated=true;if(attempts)note('');attempts=0;groups=m.groups||[];rows=m.rows;offset=m.now-Date.now();role=m.role;uid=m.uid;syncInvitation();
   $('state').textContent='متصل • '+names[role];$('home').href='../'+role+'/';show('new',role==='admin');show('instant',role==='admin');show('members',role==='admin');show('adminDiagnostics',role==='admin');if(role!=='admin')$('adminFeed').replaceChildren();flushErrors();render();handleFallback();
   if(new URLSearchParams(location.search).get('backgroundAlerts')==='1'&&!active){
@@ -1140,6 +1144,7 @@ let retryCount=0;
 let authenticated=false,stopped=false,connecting=false,retryTimer,attempts=0,resumeRoom=null,lastReply,joining=false;
 function lost(ws,code){
  if(ws!==socket||stopped)return;
+ reportMeetEvent(code===1008?'policy':code===1009?'size':code===-1?'heartbeat':'closed',code);
  authenticated=false;socket=null;transmitting=false;if(!$('lobby').hidden&&uid)render();failWork('انقطع الاتصال');if(code!==1008)fault("socket");clearInterval(timer);clearInterval(ping);
  try{ws.close()}catch{}
  if(!resumeRoom&&active&&(self||joining||!$('wait').hidden)){
@@ -1155,7 +1160,7 @@ function retry(){
  clearTimeout(retryTimer);
  $('state').textContent='جارٍ استعادة الاتصال';
  note(resumeRoom?'انقطع الاتصال. هنحاول نرجع تلقائيًا. الميكروفون والكاميرا مقفولين عند الرجوع.':'جارٍ إعادة الاتصال بجدول الحصص…');
- if(attempts>=9){resumeRoom=null;exit('تعذّرت العودة. افتح الحصة مرة أخرى.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));return}
+ if(attempts>=9){reportMeetEvent("exhausted");resumeRoom=null;exit('تعذّرت العودة. افتح الحصة مرة أخرى.');$('state').textContent='غير متصل';$('cards').replaceChildren(button('إعادة الاتصال',()=>location.reload()));return}
  retryTimer=setTimeout(start,Math.min(20000,1000*2**attempts++))
 }
 function resume(){
@@ -1179,6 +1184,7 @@ async function start(){
  connecting=true;
  try{
   $('state').textContent='جارٍ الاتصال';
+  reportMeetEvent('attempt');
   const ws=await openSocket(note);
   if(stopped){ws.close();return}
   socket=ws;lastReply=Date.now();
@@ -1187,12 +1193,13 @@ async function start(){
   if(ws.readyState>=2)return lost(ws);
   timer=setInterval(()=>{
    if(socket!==ws)return;
-   if(Date.now()-lastReply>35000)return lost(ws);
+   if(Date.now()-lastReply>35000)return lost(ws,-1);
    tick();if(!active&&(!past||!$('calendarPane').hidden)&&(rows.some(r=>Math.abs(r.start-now()-300000)<1500||Math.abs(r.end-now())<1500)||Math.floor(now()/1000)%60===0))render()
   },1000);
   ping=setInterval(()=>{if(authenticated&&ws.readyState===1){send('ping');flushErrors()}},12000)
  }catch(e){
   if(stopped)return;
+  reportMeetEvent(e.reason||'unknown',e.status);
   if(e instanceof TypeError)fault('socket');
   if(/موقوف|موافقة|429|صلاحية|سجّل|اتغيّر|غير مفعّل/.test(e.message)){
    resumeRoom=null;if(active)exit(e.message);

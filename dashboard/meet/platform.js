@@ -9,15 +9,15 @@ export async function openSocket(progress=()=>{}){
  const sameUser=()=>{if(auth.currentUser?.uid!==u.uid)throw Error('الحساب اتغيّر. افتح زاد ميت من حسابك الحالي.')};
  for(let attempt=0;attempt<2;attempt++){
   sameUser();
-  const token=await u.getIdToken();
+  const token=await u.getIdToken().catch(()=>{throw Object.assign(Error('تعذّر تجديد الجلسة'),{reason:'token'})});
   sameUser();
   const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),15000);
-  try{res=await fetch(endpoint+'/ticket',{method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',cache:'no-store',signal:controller.signal})}finally{clearTimeout(deadline)}
+  try{res=await fetch(endpoint+'/ticket',{method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',cache:'no-store',signal:controller.signal})}catch(e){throw Object.assign(e,{reason:controller.signal.aborted?'timeout':'network'})}finally{clearTimeout(deadline)}
   sameUser();
   if(res.status===403){
    const code=(await res.json().catch(()=>null))?.code;
-   if(code==='PENDING')throw Error('حسابك في انتظار موافقة إدارة زاد ميت. بعد الموافقة اضغط إعادة المحاولة.');
-   if(code==='BLOCKED')throw Error('حساب زاد ميت موقوف. تواصل مع الإدارة.');
+   if(code==='PENDING')throw Object.assign(Error('حسابك في انتظار موافقة إدارة زاد ميت. بعد الموافقة اضغط إعادة المحاولة.'),{reason:code,status:403});
+   if(code==='BLOCKED')throw Object.assign(Error('حساب زاد ميت موقوف. تواصل مع الإدارة.'),{reason:code,status:403});
    break
   }
   if(![429,502,503,504].includes(res.status))break;
@@ -32,12 +32,13 @@ export async function openSocket(progress=()=>{}){
    AUTH_TEMP:'خدمة تسجيل الدخول غير متاحة مؤقتًا.',
    ADMIN_TEMP:'تعذّر التحقق من الصلاحيات مؤقتًا.'
   }[code]||'خدمة الدخول غير متاحة مؤقتًا.';
-  if(code==='PROFILE_LIMIT')throw Error('خدمة التحقق مشغولة (429). جرّب لاحقًا.');
-  if(attempt||code==='ROOM_LIMIT')throw Error(message+' حاول بعد شوية.');
+  const info={reason:['PROFILE_LIMIT','ADMIN_LIMIT','AUTH_LIMIT','ROOM_LIMIT','PROFILE_TEMP','ADMIN_TEMP','AUTH_TEMP'].includes(code)?code:'ticket',status:res.status};
+  if(code==='PROFILE_LIMIT')throw Object.assign(Error('خدمة التحقق مشغولة (429). جرّب لاحقًا.'),info);
+  if(attempt||code==='ROOM_LIMIT')throw Object.assign(Error(message+' حاول بعد شوية.'),info);
   progress('تعذّر الاتصال مؤقتًا. بنحاول مرة تانية تلقائيًا…');
   await new Promise(resolve=>setTimeout(resolve,3500+Math.random()*2500))
  }
- if(!res.ok)throw Error('تعذر إثبات صلاحية حسابك. تأكد من تفعيله وتسجيل الدخول.');
+ if(!res.ok)throw Object.assign(Error('تعذر إثبات صلاحية حسابك. تأكد من تفعيله وتسجيل الدخول.'),{reason:'ticket',status:res.status});
  const {ticket}=await res.json(),ws=new WebSocket(endpoint.replace('https:','wss:')+'/ws',ticket);
  const off=onAuthStateChanged(auth,x=>{if(x?.uid!==u.uid)ws.close()});ws.addEventListener('close',off,{once:true});return ws
 }
