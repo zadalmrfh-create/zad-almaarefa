@@ -3,6 +3,84 @@ import {initBoard,pinch} from './board.js?v=19';
 export function media($,send,note,fault=()=>{}){
  const peers=new Map(),tiles=new Map(),paper=initBoard($,note,null);
  let local=new MediaStream(),display=null,mode='',audio=null,levelTimer,me=null,recorder=null,generation=0;
+ // Mirror only the selected video. The existing call remains the sole audio source.
+ const miniNative=!!window.Zad?.lessonMode;
+ let miniLive=false,miniShown=false,miniWin=null,miniTarget=null,miniVideo=null,miniLabel=null,miniFace=null,miniTrack=null;
+ function miniPick(){
+  let choice,score=-1;
+  for(const [id,t] of tiles){
+   const remote=id!==me?.uid;
+   const video=t.video.srcObject?.getVideoTracks().find(v=>v.readyState==='live'&&v.enabled&&!v.muted);
+   const visible=video&&t.visual!=='off'&&!t.el.classList.contains('noFrame');
+   const shared=visible&&(t.visual==='screen'||t.visual==='board');
+   const rank=(remote?100:0)+(shared?80:0)+(visible?30:0)+(t.role==='teacher'?12:0)+(t.el.classList.contains('theater')?20:0);
+   if(rank>score){score=rank;choice={tile:t,video:visible?video:null}}
+  }
+  return choice
+ }
+ function refreshMini(){
+  if(!miniShown||!miniTarget)return;
+  const item=miniLive&&miniPick(),t=item?.tile,v=item?.video||null;
+  if(v!==miniTrack){
+   miniTrack=v;miniVideo.srcObject=v?new MediaStream([v]):null;
+   if(v)miniVideo.play().catch(()=>{})
+  }
+  miniVideo.hidden=!v;miniFace.hidden=!!v;
+  miniFace.textContent=t?Array.from(t.name||'؟')[0]:'…';
+  miniLabel.textContent=(miniLive?(t?.name||'زاد ميت'):'جارٍ استعادة الاتصال')+($('rec').hidden?'':' • تسجيل')+(track('audio')?' • الميكروفون مفتوح':'')
+ }
+ function detachMini(){
+  miniShown=false;miniTrack=null;
+  if(miniVideo)miniVideo.srcObject=null;
+  miniTarget?.remove();miniTarget=miniVideo=miniLabel=miniFace=null;
+ }
+ function miniLayout(doc){
+  detachMini();miniShown=true;
+  if(doc===document){
+   for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+  }
+  const box=miniTarget=doc.createElement('div');
+  box.id='lessonMini';box.dir='rtl';
+  box.style.cssText='position:fixed;inset:0;z-index:2147483647;background:radial-gradient(ellipse,#18465b,#091c2b);color:white;font-family:Tahoma,Arial;display:grid;place-items:center;overflow:hidden;pointer-events:auto';
+  miniVideo=doc.createElement('video');miniVideo.autoplay=true;miniVideo.muted=true;miniVideo.playsInline=true;
+  miniVideo.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#081924;max-height:none;border-radius:0';
+  miniFace=doc.createElement('b');miniFace.style.cssText='padding:5vh 8vh;border-radius:50%;background:#087769;font-size:24vh';
+  miniLabel=doc.createElement('div');miniLabel.style.cssText='position:absolute;inset:auto 0 0;background:#051827bb;text-align:center;padding:2vh;font-size:clamp(10px,7vh,19px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  box.append(miniVideo,miniFace,miniLabel);doc.body.append(box);refreshMini()
+ }
+ function stopMini(){
+  if(miniWin){miniWin.close();miniWin=null}
+  if(document.pictureInPictureElement&&$('tiles').contains(document.pictureInPictureElement))document.exitPictureInPicture().catch(()=>{});
+  detachMini()
+ }
+ async function openMini(){
+  if(!miniLive)return;
+  if(miniNative)return Zad.openMini();
+  if(miniWin&&!miniWin.closed)return miniWin.focus();
+  if(window.documentPictureInPicture?.requestWindow){
+   try{
+    const w=await window.documentPictureInPicture.requestWindow({width:384,height:216});
+    if(!miniLive){w.close();return}
+    miniWin=w;miniLayout(w.document);
+    w.addEventListener('pagehide',()=>{if(miniWin===w){miniWin=null;detachMini()}},{once:true});return
+   }catch{}
+  }
+  const chosen=miniPick();
+  if(document.pictureInPictureEnabled&&chosen?.video){
+   try{await chosen.tile.video.requestPictureInPicture();return}catch{}
+  }
+  note('التصغير غير متاح حاليًا. تأكد من وجود فيديو شغّال ودعم المتصفح لصورة داخل صورة.')
+ }
+ $('miniLesson').onclick=openMini;
+ window.zadMiniChanged=shown=>{if(shown&&miniLive)miniLayout(document);else detachMini()};
+ function miniMode(live){
+  if(live===miniLive)return;
+  miniLive=live;
+  if(miniNative)Zad.lessonMode(live);
+  else try{navigator.mediaSession?.setActionHandler('enterpictureinpicture',live?openMini:null)}catch{}
+  if(!live)stopMini()
+ }
+ new MutationObserver(refreshMini).observe($('tiles'),{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden']});
  const streamFor=id=>id===me?.uid?local:peers.get(id)?.stream;
  const track=kind=>local.getTracks().find(t=>t.kind===kind&&t.readyState==='live')||null;
  // Never depend on a remote video frame for audio playback. Keep a dedicated
@@ -681,14 +759,14 @@ export function media($,send,note,fault=()=>{}){
      if(!nativeRoute&&selected.output&&sinkSupported)output.setSinkId(selected.output).catch(()=>note('تعذّر استخدام السماعة المختارة.'));
      el.append(output)
     }
-    el.append(video,label);$('tiles').append(el);const tile={el,video,label,audio:output,sameAccount,audioBlocked:false};tiles.set(x.uid,tile);video.play().catch(()=>{});playAudio(tile);
+    el.append(video,label);$('tiles').append(el);const tile={role:x.role,el,video,label,audio:output,sameAccount,audioBlocked:false};tiles.set(x.uid,tile);video.play().catch(()=>{});playAudio(tile);
     sizeControls(el,video,label,x.uid!==me.uid);addFace(tile,x);
     el.onclick=()=>{if(!el.classList.contains('theater')&&!el.classList.contains('portraitView'))el.classList.toggle('big');video.play().catch(()=>{});playAudio(tiles.get(x.uid))}
    }
    if(x.uid!==me.uid)renderVisual(x.uid,x.visual);
    const badge=tiles.get(x.uid).label;badge.dataset.person=x.name+(x.uid===self.uid?' • أنت':x.role==='teacher'&&members.filter(y=>(y.accountUid||y.uid)===(x.accountUid||x.uid)).length>1?' • جهاز '+x.device:'')+(x.hand?' ✋':'');badge.textContent=(peers.get(x.uid)?.health?peers.get(x.uid).health+' • ':'')+badge.dataset.person
   }
-  deviceSound();update();qualityPanel()
+  deviceSound();update();qualityPanel();miniMode(true);refreshMini()
  }
  // Record a local composite. Streams and files never enter the signalling server.
  function startRecording(){
@@ -866,6 +944,7 @@ export function media($,send,note,fault=()=>{}){
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&check)finishCheck()});
  window.addEventListener('pagehide',()=>finishCheck());
  function close(){
+  miniMode(false);
   finishCheck();
   $('qualityPanel').open=false;$('qualityRows').replaceChildren();
   clearInterval(watch);watch=null;camera=null;captureKey="";
