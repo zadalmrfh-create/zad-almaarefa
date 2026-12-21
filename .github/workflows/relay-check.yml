@@ -31,7 +31,7 @@ jobs:
         run: |
           failed=0
           for client in web 7 8 10; do
-            for transport in udp tcp; do
+            for transport in udp tcp both; do
               CLIENT="$client" TRANSPORT="$transport" node --test tests/relay-check.mjs || failed=1
             done
           done

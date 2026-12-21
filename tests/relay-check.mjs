@@ -9,11 +9,11 @@ const pair=(process.env.RTC_PAIR||'').trim().split(/\r?\n/).map(x=>x.trim());
 delete process.env.RTC_PAIR;
 if(pair.length!==2||pair.some(x=>!x||/redacted/i.test(x)))throw Error('Two valid relay settings required');
 const settings={MEET_TURN_HOST:'free.expressturn.com',MEET_TURN_USER:pair[0],MEET_TURN_PASSWORD:pair[1]};
-if(!['web','7','8','10'].includes(version)||!['udp','tcp'].includes(protocol)||!settings.MEET_TURN_USER||!settings.MEET_TURN_PASSWORD)throw Error('Missing test configuration');
+if(!['web','7','8','10'].includes(version)||!['udp','tcp','both'].includes(protocol)||!settings.MEET_TURN_USER||!settings.MEET_TURN_PASSWORD)throw Error('Missing test configuration');
 function deliver(m,c){
  const update=withRelay(m,c,settings);
  if(!update.relay)return update;
- update.relay.urls=update.relay.urls.filter(t=>t.endsWith('='+protocol)).map(t=>localRun?t.replace('free.expressturn.com','127.0.0.1'):t);
+ update.relay.urls=update.relay.urls.filter(t=>protocol==='both'||t.endsWith('='+protocol)).map(t=>localRun?t.replace('free.expressturn.com','127.0.0.1'):t);
  return update
 }
 import {test} from 'node:test';
@@ -67,11 +67,17 @@ async function run(){
   const src=ctx.createMediaStreamSource(audio.srcObject),an=ctx.createAnalyser();src.connect(an);
   const samples=new Float32Array(an.fftSize);
   await until(()=>{an.getFloatTimeDomainData(samples);return !audio.paused&&samples.some(x=>Math.abs(x)>.001)},'waveform');
-  const stats=await pc.getStats();
-  const pair=[...stats.values()].find(r=>r.type==='candidate-pair'&&r.nominated&&r.state==='succeeded');
-  if(!pair||stats.get(pair.localCandidateId)?.candidateType!=='relay')throw Error('route');
-  const voice=[...stats.values()].find(r=>r.type==='inbound-rtp'&&r.kind==='audio');
-  await until(async()=> (await pc.getStats()).get(voice.id)?.packetsReceived>voice.packetsReceived+5,'packets');
+  let initial=null;
+  await until(async()=>{
+   const stats=await pc.getStats(), rows=[...stats.values()];
+   const transport=rows.find(r=>r.type==='transport'&&r.selectedCandidatePairId);
+   const selected=transport?stats.get(transport.selectedCandidatePairId):rows.find(r=>r.type==='candidate-pair'&&r.nominated&&r.state==='succeeded');
+   const voice=rows.find(r=>r.type==='inbound-rtp'&&r.kind==='audio');
+   if(selected?.state!=='succeeded'||stats.get(selected.localCandidateId)?.candidateType!=='relay'||!voice){initial=null;return false}
+   if(!initial||initial.route!==selected.id)initial={route:selected.id,packets:voice.packetsReceived,bytes:selected.bytesReceived};
+   an.getFloatTimeDomainData(samples);
+   return voice.packetsReceived>initial.packets+25&&selected.bytesReceived>initial.bytes&&samples.some(x=>Math.abs(x)>.001)
+  },'route');
   await until(()=>page.getElementById('tiles').textContent.includes('TURN'),'indicator');
   src.disconnect()
  }
