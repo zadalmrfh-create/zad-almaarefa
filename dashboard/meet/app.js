@@ -2,7 +2,7 @@ import {suggestedPrice} from './rates.mjs';
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=33';
 import {openSocket,directory,admin,approved,approve} from './platform.js?v=47';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=33';
-import {media} from './media.js?v=relay51';
+import {media} from './media.js?v=check52';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -1078,6 +1078,7 @@ function tick(){
 }
 function received({data}){
  const m=JSON.parse(data);
+ if(m.type==='pong')av.preflightPong();
  if(m.type==='ringStatus'&&m.id!==hiddenRing&&role==='admin'&&active===m.id){
   clearTimeout(receiptTimeout);
   const box=$('ringStatus');

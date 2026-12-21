@@ -985,18 +985,120 @@ export function media($,send,note,fault=()=>{}){
   else if(on&&!recorder)try{startRecording()}catch{fault('record');note('التسجيل غير مدعوم في المتصفح الحالي');send('record',{on:false})}
  }
  // Local preview only: no peer, upload or persisted audio.
+ // Optional preflight. No room join, SDP exchange, media stream or TURN credentials.
+ let probe=null;
+ const panelCheck=document.createElement('div');
+ panelCheck.style.cssText='margin-top:12px;border-top:1px solid #829caa55;padding-top:12px;line-height:1.65';
+ const addCheck=(parent,tag,id,text)=>{
+  const e=document.createElement(tag);e.id=id;e.textContent=text;
+  if(tag==='button')e.type='button';
+  parent.append(e);return e
+ };
+ const testTools=addCheck(panelCheck,'div','preflightTools','');
+ testTools.className='tools';
+ const testNet=addCheck(testTools,'button','testNet','فحص الاتصال');
+ const economyBtn=addCheck(testTools,'button','quickSaver','تفعيل توفير الباقة');
+ const resultNet=addCheck(panelCheck,'div','resultNet','');
+ resultNet.setAttribute('role','status');
+ const netHint='اختبار اختياري لاستجابة السيرفر واتصال المكالمات من غير تشغيل الميكروفون أو الكاميرا.';
+ const responseTools=addCheck($('checkInfo').parentElement,'div','heardTools','');
+ responseTools.className='tools';responseTools.hidden=true;
+ const yes=addCheck(responseTools,'button','heardYes','سمعت النغمتين');
+ const no=addCheck(responseTools,'button','heardNo','مسمعتش');
+ yes.onclick=()=>{responseTools.hidden=true;$('checkInfo').textContent='✓ السماعة شغّالة حسب تجربتك.'};
+ no.onclick=()=>{responseTools.hidden=true;$('checkInfo').textContent='ارفع صوت الوسائط وراجع البلوتوث واختيار السماعة من إعدادات الأجهزة، وبعدين جرّب تاني.'};
+ $('checkInfo').parentElement.append(panelCheck);
+ function saverLabel(){
+  economyBtn.textContent=saver.checked?'إيقاف توفير الباقة':'تفعيل توفير الباقة';
+  economyBtn.setAttribute('aria-pressed',String(saver.checked))
+ }
+ economyBtn.onclick=()=>{saver.checked=!saver.checked;saver.onchange();saverLabel()};
+ function endProbe(message=netHint){
+  const p=probe;probe=null;
+  if(p){
+   clearTimeout(p.deadline);clearTimeout(p.next);
+   if(p.pc){p.pc.onicecandidate=null;p.pc.close()}
+  }
+  testNet.textContent='فحص الاتصال';resultNet.textContent=message
+ }
+ function reviewProbe(p){
+  if(probe!==p||p.samples.length<3||!p.path)return;
+  const sorted=[...p.samples].sort((a,b)=>a-b);
+  const shaky=sorted[1]>250||sorted[2]-sorted[0]>140;
+  const guide=shaky?'الاستجابة بطيئة أو متذبذبة. جرّب توفير الباقة أو الدخول بصوت فقط.':'استجابة السيرفر جيدة.';
+  endProbe(guide+' زمن الاستجابة التقريبي '+sorted[1]+' مللي ثانية. '+p.path)
+ }
+ function pingProbe(p){
+  if(probe!==p)return;
+  p.sent=performance.now();
+  if(!send('ping'))endProbe('الاتصال بالسيرفر غير متاح. راجع الشبكة وأعد الفحص.')
+ }
+ function preflightPong(){
+  const p=probe;if(!p||p.sent==null)return;
+  p.samples.push(Math.round(performance.now()-p.sent));p.sent=null;
+  if(p.samples.length<3)p.next=setTimeout(()=>pingProbe(p),300);
+  else reviewProbe(p)
+ }
+ testNet.onclick=async()=>{
+  if(probe)return endProbe('تم إيقاف الفحص.');
+  if(me||$('preview').hidden)return;
+  if(navigator.onLine===false)return endProbe('الجهاز غير متصل. شغّل الإنترنت وأعد الفحص.');
+  const p=probe={samples:[],sent:null,path:''};
+  testNet.textContent='إيقاف الفحص';resultNet.textContent='جارٍ فحص استجابة السيرفر ومسار المكالمات…';
+  const unknown='تعذّر تأكيد المسار المباشر. ممكن تدخل وتجرب الاتصال عبر TURN لو متاح.';
+  const finishPath=msg=>{
+   if(probe!==p||p.path)return;
+   p.path=msg;if(p.pc){p.pc.onicecandidate=null;p.pc.close();p.pc=null}reviewProbe(p)
+  };
+  p.deadline=setTimeout(()=>{
+   if(probe!==p)return;
+   if(p.samples.length<3)return endProbe('رد السيرفر اتأخر. جرّب تغيير الشبكة أو أعد الفحص.');
+   finishPath(unknown)
+  },6500);
+  pingProbe(p);if(probe!==p)return;
+  try{
+   const pc=p.pc=new RTCPeerConnection({iceServers});
+   pc.createDataChannel('check');
+   pc.onicecandidate=e=>{
+    if(!e.candidate)finishPath(unknown);
+    else if(e.candidate.type==='srflx'||/ typ srflx /.test(e.candidate.candidate))finishPath('خادم فحص الشبكة استجاب. جودة الصوت بتعتمد كمان على اتصال الطرف التاني.')
+   };
+   const offer=await pc.createOffer();if(probe===p)await pc.setLocalDescription(offer)
+  }catch{finishPath(unknown)}
+ };
+ function micReading(c){
+  if(!c.measured)return 'اسمع العينة وتأكد إن صوتك واضح.';
+  if(c.peak<0.002)return 'مفيش صوت واضح. راجع الكتم واختيار الميكروفون وجرّب تاني.';
+  if(c.peak<0.016)return 'الصوت ضعيف. قرّب الميكروفون واتكلم تاني.';
+  if(c.clipped>3)return 'الصوت عالي جدًا. ابعد الميكروفون شوية.';
+  return '✓ الميكروفون التقط صوت بمستوى مناسب. اسمع العينة للتأكد من الوضوح.'
+ }
+ function watchSample(c,stream){
+  try{
+   const ac=ctx(),source=c.source=ac.createMediaStreamSource(stream),an=c.an=ac.createAnalyser();
+   an.fftSize=1024;source.connect(an);const buf=new Float32Array(an.fftSize);
+   c.peak=0;c.clipped=0;
+   c.meter=setInterval(()=>{
+    if(check!==c||ac.state!=='running')return;
+    an.getFloatTimeDomainData(buf);let sum=0,high=0;
+    for(const sample of buf){sum+=sample*sample;if(Math.abs(sample)>=.99)high++}
+    c.measured=true;c.peak=Math.max(c.peak,Math.sqrt(sum/buf.length));if(high>8)c.clipped++
+   },65)
+  }catch{}
+ }
+ function stopMeter(c){clearInterval(c.meter);c.source?.disconnect();c.an?.disconnect();c.source=c.an=null}
  let check=null;
  function finishCheck(message=''){
   const c=check;check=null;
   if(c){
-   clearTimeout(c.timer);clearInterval(c.tick);
+   stopMeter(c);clearTimeout(c.timer);clearInterval(c.tick);
    if(c.rec?.state==='recording'){c.rec.onstop=null;c.rec.stop()}
    c.input?.getTracks().forEach(t=>t.stop());
    c.player.pause();c.player.removeAttribute('src');c.player.load();
    if(c.url)URL.revokeObjectURL(c.url)
   }
   $('voiceCheck').disabled=$('toneCheck').disabled=false;
-  $('stopCheck').hidden=true;$('checkInfo').textContent=message
+  responseTools.hidden=true;$('stopCheck').hidden=true;$('checkInfo').textContent=message
  }
  function toneBlob(){
   const rate=16000,n=rate,buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
@@ -1012,16 +1114,20 @@ export function media($,send,note,fault=()=>{}){
  }
  async function soundCheck(voice){
   if(check||me||$('preview').hidden)return;
+  responseTools.hidden=true;
   const c=check={player:new Audio()},info=$('checkInfo');
   $('voiceCheck').disabled=$('toneCheck').disabled=true;$('stopCheck').hidden=false;
   const fail=()=>{if(check===c)finishCheck('تعذّر تشغيل الصوت. راجع إعدادات السماعة وجرّب تاني.')};
   async function play(blob){
    if(check!==c)return;
-   clearInterval(c.tick);clearTimeout(c.timer);
+   stopMeter(c);clearInterval(c.tick);clearTimeout(c.timer);
    c.input?.getTracks().forEach(t=>t.stop());
    info.textContent=voice?'اسمع صوتك دلوقتي…':'هتسمع نغمتين…';
    c.player.src=c.url=URL.createObjectURL(blob);
-   c.player.onended=()=>{if(check===c)finishCheck(voice?'لو صوتك مش واضح، راجع الميكروفون من إعدادات الأجهزة.':'لو مسمعتش النغمتين، ارفع الصوت وراجع اختيار السماعة.')};
+   c.player.onended=()=>{
+    if(check!==c)return;
+    finishCheck(voice?micReading(c):'سمعت النغمتين؟');responseTools.hidden=voice
+   };
    c.player.onerror=fail;c.timer=setTimeout(fail,10000);
    try{
     if(!nativeRoute&&selected.output&&sinkSupported)await c.player.setSinkId(selected.output);
@@ -1035,7 +1141,7 @@ export function media($,send,note,fault=()=>{}){
    const live=track('audio');
    const stream=live?new MediaStream([live.clone()]):await navigator.mediaDevices.getUserMedia({audio:{...deviceOptions('audio'),...voiceOptions()},video:false});
    if(check!==c){stream.getTracks().forEach(t=>t.stop());return}
-   c.input=stream;
+   c.input=stream;watchSample(c,stream);
    const chunks=[],rec=c.rec=new MediaRecorder(stream);
    rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
    rec.onerror=()=>{if(check===c)finishCheck('تعذّر تسجيل العينة. جرّب ميكروفون تاني.')};
@@ -1052,11 +1158,11 @@ export function media($,send,note,fault=()=>{}){
  $('toneCheck').onclick=()=>soundCheck(false);
  $('voiceCheck').onclick=()=>soundCheck(true);
  $('stopCheck').onclick=()=>finishCheck('تم إيقاف الاختبار');
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&check)finishCheck()});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(check)finishCheck();if(probe)endProbe()}});
  window.addEventListener('pagehide',()=>finishCheck());
  function close(){
   miniMode(false);
-  finishCheck();
+  endProbe();saverLabel();finishCheck();
   $('qualityPanel').open=false;$('qualityRows').replaceChildren();
   clearInterval(watch);watch=null;camera=null;captureKey="";
   if(nativeRoute&&selected.output){Zad.chooseRoute('');selected.output='';if(selected.audio.startsWith('pair:'))selected.audio=''}
@@ -1065,7 +1171,7 @@ export function media($,send,note,fault=()=>{}){
   $('shareOptions').hidden=true;stopInput();unshare();paper.close();$('systemSound').checked=false;local.getTracks().forEach(t=>t.stop());local=new MediaStream();$('local').srcObject=null;
   audio?.close();audio=null;loader=null;$('level').value=0
  }
- return {signal,sync,visual,record,close,prepare(){close();$('local').srcObject=local;labels()},resume(){finishCheck();ctx();tiles.forEach(x=>{x.video.play().catch(()=>{});playAudio(x)})}}
+ return {preflightPong,signal,sync,visual,record,close,prepare(){close();$('local').srcObject=local;labels()},resume(){endProbe();finishCheck();ctx();tiles.forEach(x=>{x.video.play().catch(()=>{});playAudio(x)})}}
 }
 
 
