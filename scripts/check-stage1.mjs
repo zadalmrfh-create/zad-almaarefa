@@ -18,7 +18,8 @@ const ok = message => console.log('✓ ' + message);
 const entries = [
   'index.html', 'dashboard/admin/index.html', 'dashboard/student/index.html',
   'dashboard/teacher/index.html', 'sections/tests/code-exams.html',
-  'firestore.rules', 'dashboard/student/lesson-interactions.js'
+  'firestore.rules', 'dashboard/student/lesson-interactions.js',
+  'dashboard/student/lesson-meet.js', 'dashboard/student/lesson-page.js'
 ];
 for (const file of entries) {
   if (!present(file)) fail(`ملف أساسي مفقود: ${file}`);
@@ -30,7 +31,19 @@ if (present('dashboard/student/index.html')) {
   if (!student.includes("from './lesson-interactions.js'")) fail('لوحة الطالب لا تستدعي وحدة التقييم الجديدة');
   if (student.includes("addDoc(collection(db, 'lessonRatings')")) fail('يوجد تقييم سريع بمعرف عشوائي يسمح بالتكرار');
   if (student.includes("addDoc(collection(db, 'lessonAttendance')")) fail('محاولة دخول Meet ما زالت تكتب في الحضور الرسمي');
-  if (!student.includes("doc(db, 'lessonOpenEvents', lessonOpenId(uid, lesson.id))")) fail('سجل فتح Meet الجديد غير مربوط');
+  // Both entry points delegate visit logging to the same helper.
+  if (present('dashboard/student/lesson-meet.js') && present('dashboard/student/lesson-page.js')) {
+    const helper = read('dashboard/student/lesson-meet.js');
+    const page = read('dashboard/student/lesson-page.js');
+    const importsMeet = /import\s*\{\s*openLessonMeet\s*\}\s*from\s*['"]\.\/lesson-meet\.js(?:\?[^'"]*)?['"]/;
+    if (!importsMeet.test(student) || !importsMeet.test(page) ||
+        !student.includes('openLessonMeet(lesson, uid)') || !page.includes('openLessonMeet(lesson, viewer.uid)'))
+      fail('تأكد من ربط صفحتي الطالب بمساعد فتح المحاضرة');
+    if (!helper.includes("setDoc(doc(db, 'lessonOpenEvents', lessonOpenId(studentUid, lesson.id))") ||
+        !helper.includes('!lesson.privateSchedule && auth.currentUser?.uid === studentUid') ||
+        !helper.includes("action: 'meet_open'") || /['"]lessonAttendance['"]/.test(helper))
+      fail('يجب تسجيل فتح المحاضرة مرة واحدة باسم صاحب الحساب وبمعزل عن الحضور');
+  }
   if (!student.includes("doc(db, 'lessonRatings', lessonRatingId(uid, lesson.id))")) fail('التقييم لا يستخدم معرفًا ثابتًا');
   const modules = [...student.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
     .filter(match => /type\s*=\s*["']module["']/i.test(match[1]) && !/\bsrc\s*=/i.test(match[1]));
