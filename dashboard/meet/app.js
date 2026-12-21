@@ -1364,4 +1364,5 @@ async function start(){
   }else {if(!$('lobby').hidden)render();retry()}
  }finally{connecting=false}
 }
-render();start()
+render();
+start()

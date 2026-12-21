@@ -131,7 +131,8 @@ test('Zad Meet • four Chromium participants, A/V, waiting, chat, board, record
   }
   if(f==='act'){
    let body='';for await(const s of req)body+=s;
-   try{const m=JSON.parse(body);if(m.op!=='ping')hub.act(clients[i],m)}catch(e){fail(e)}return res.end()
+   // Like the production socket, ignore messages queued before a transport closed.
+   try{const m=JSON.parse(body);if(m.op!=='ping'&&hub.clients.has(clients[i]))hub.act(clients[i],m)}catch(e){fail(e)}return res.end()
   }
   if(f==='result'){const err=url.searchParams.get('error');if(err)fail(Error(err));else done();return res.end()}
   res.setHeader('Content-Type',(f.endsWith('html')?'text/html':f.endsWith('css')?'text/css':'text/javascript')+';charset=utf-8');

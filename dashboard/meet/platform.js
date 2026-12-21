@@ -5,11 +5,11 @@ export async function openSocket(progress=()=>{},onSchedule){
  if(!endpoint||!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(endpoint))throw Error('خادم زاد ميت غير مفعّل بعد. لم يتم إرسال أي بيانات.');
  await auth.authStateReady();
  const u=auth.currentUser;if(!u)throw Error('سجّل دخولك في زاد المعرفة أولًا');
- let res,refresh=false;
+ let res;
  const sameUser=()=>{if(auth.currentUser?.uid!==u.uid)throw Error('الحساب اتغيّر. افتح زاد ميت من حسابك الحالي.')};
  for(let attempt=0;attempt<2;attempt++){
   sameUser();
-  const token=await u.getIdToken(refresh).catch(()=>{throw Object.assign(Error('تعذّر تجديد الجلسة'),{reason:'token'})});
+  const token=await u.getIdToken().catch(()=>{throw Object.assign(Error('تعذّر تجديد الجلسة'),{reason:'token'})});
   sameUser();
   const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),15000);
   try{res=await fetch(endpoint+'/ticket'+(onSchedule?'?schedule=1':''),{method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',cache:'no-store',signal:controller.signal})}catch(e){throw Object.assign(e,{reason:controller.signal.aborted?'timeout':'network'})}finally{clearTimeout(deadline)}
@@ -18,7 +18,6 @@ export async function openSocket(progress=()=>{},onSchedule){
    const code=(await res.json().catch(()=>null))?.code;
    if(code==='PENDING')throw Object.assign(Error('حسابك في انتظار موافقة إدارة زاد ميت. بعد الموافقة اضغط إعادة المحاولة.'),{reason:code,status:403});
    if(code==='BLOCKED')throw Object.assign(Error('حساب زاد ميت موقوف. تواصل مع الإدارة.'),{reason:code,status:403});
-   if(attempt===0){refresh=true;continue}
    break
   }
   if(![429,502,503,504].includes(res.status))break;

@@ -55,16 +55,15 @@ test('public HTTP endpoint forwards the schedule flag only after token verificat
 });
 const platform=readFileSync('dashboard/meet/platform.js','utf8');
 const openSource=platform.slice(platform.indexOf('export async function openSocket'),platform.indexOf('export async function directory')).replace('export async','async');
-test('client renders authorized schedule before opening the WebSocket and refreshes expired identity once',async()=>{
+test('client renders authorized schedule before opening the WebSocket',async()=>{
  const refresh=[],steps=[];
  const auth={authStateReady:async()=>{},currentUser:{uid:'s',getIdToken:async force=>{refresh.push(force);return 'fake'}}};
  const schedule={uid:'s',role:'student',now:Date.now(),rows:[{id:'lesson'}],groups:[],type:'list'};
- let attempts=0;
- const fetch=async url=>{assert.ok(url.endsWith('/ticket?schedule=1'));if(!attempts++)return new Response(null,{status:403});return Response.json({ticket:'fake',schedule})};
+ const fetch=async url=>{assert.ok(url.endsWith('/ticket?schedule=1'));return Response.json({ticket:'fake',schedule})};
  class Socket{constructor(){steps.push('socket')}addEventListener(){}}
  const open=Function('auth','endpoint','fetch','WebSocket','onAuthStateChanged',openSource+';return openSocket')(auth,'https://api.example',fetch,Socket,()=>()=>{});
  await open(()=>{},m=>{assert.deepEqual(m,schedule);steps.push('schedule')});
- assert.deepEqual(steps,['schedule','socket']);assert.deepEqual(refresh,[false,true])
+ assert.deepEqual(steps,['schedule','socket']);assert.deepEqual(refresh,[undefined])
 });
 test('client does not render data for another user or bypass blocked membership',async()=>{
  const auth={authStateReady:async()=>{},currentUser:{uid:'s',getIdToken:async()=>''}};
