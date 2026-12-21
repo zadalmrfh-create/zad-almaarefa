@@ -44,8 +44,28 @@ function nativeRequest(path,token,body,bridge){
   deliver().catch(e=>{try{bridge.chatCancel?.(id)}catch{}pending.delete(id);clearTimeout(timer);reject(e.status!==undefined?e:fault('CHAT_NETWORK'))})
  })
 }
-async function webRequest(base,path,token,body,fetcher){
- const control=new AbortController(),timer=setTimeout(()=>control.abort(),60000);
+const relay='https://zad-almaarefa.vercel.app/api/chat';
+const safeReads=new Set(['/sync','/inbox','/contacts','/messages','/file']);
+let useRelayUntil=0;
+async function routeRequest(base,path,token,body,fetcher,isCurrent){
+ const eligible=globalThis.location?.origin==='https://zadalmrfh-create.github.io'&&base==='https://zad-chat.maleksameh121.workers.dev';
+ if(!eligible||body.length>4100000)return webRequest(base,path,token,body,fetcher);
+ const preferRelay=useRelayUntil>Date.now();
+ const readable=safeReads.has(path);
+ const initial=preferRelay?relay:base;
+ try{
+  return await webRequest(initial,path,token,body,fetcher,readable&&path!=='/file'?10000:60000)
+ }catch(e){
+  if(!isCurrent())throw fault('STALE_SESSION');
+  if(!['CHAT_TIMEOUT','CHAT_NETWORK','RELAY_SIZE'].includes(e.message)&&!(preferRelay&&e.status===502))throw e;
+  // Never replay a write whose acknowledgement may have been lost.
+  useRelayUntil=preferRelay?0:Date.now()+300000;
+  if(!readable||globalThis.navigator?.onLine===false)throw e;
+  return webRequest(preferRelay?base:relay,path,token,body,fetcher,30000)
+ }
+}
+async function webRequest(base,path,token,body,fetcher,timeout=60000){
+ const control=new AbortController(),timer=setTimeout(()=>control.abort(),timeout);
  try{
   let r;
   try{r=await fetcher(base+path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body,signal:control.signal,cache:'no-store',redirect:'error'})}
@@ -62,7 +82,7 @@ export async function chatRequest(base,path,data,user,isCurrent,{bridge=globalTh
   try{token=await user.getIdToken(refreshed)}catch{throw fault('CHAT_AUTH')}
   if(!isCurrent())throw fault('STALE_SESSION');
   try{
-   const result=bridge&&typeof bridge.chatRequest==='function'?await nativeRequest(path,token,body,bridge):await webRequest(base,path,token,body,fetcher);
+   const result=bridge&&typeof bridge.chatRequest==='function'?await nativeRequest(path,token,body,bridge):await routeRequest(base,path,token,body,fetcher,isCurrent);
    if(!isCurrent())throw fault('STALE_SESSION');
    return result
   }catch(e){
