@@ -50,6 +50,7 @@ export function media($,send,note,fault=()=>{}){
  }
  function stopMini(){
   if(miniWin){miniWin.close();miniWin=null}
+  for(const t of tiles.values())if(t.video.webkitPresentationMode==='picture-in-picture')try{t.video.webkitSetPresentationMode('inline')}catch{}
   if(document.pictureInPictureElement&&$('tiles').contains(document.pictureInPictureElement))document.exitPictureInPicture().catch(()=>{});
   detachMini()
  }
@@ -68,6 +69,9 @@ export function media($,send,note,fault=()=>{}){
   const chosen=miniPick();
   if(document.pictureInPictureEnabled&&chosen?.video){
    try{await chosen.tile.video.requestPictureInPicture();return}catch{}
+  }
+  if(chosen?.video&&chosen.tile.video.webkitSupportsPresentationMode?.('picture-in-picture')){
+   try{chosen.tile.video.webkitSetPresentationMode('picture-in-picture');return}catch{}
   }
   note('التصغير غير متاح حاليًا. تأكد من وجود فيديو شغّال ودعم المتصفح لصورة داخل صورة.')
  }

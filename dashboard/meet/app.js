@@ -2,12 +2,12 @@ import {suggestedPrice} from './rates.mjs';
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=33';
 import {openSocket,directory,admin,approved,approve} from './platform.js?v=34';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=33';
-import {media} from './media.js?v=mini45';
+import {media} from './media.js?v=iphone45';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
 function note(s){$('notice').textContent=s;show('notice',!!s)}
-function view(id){if(id!=='call')closeSheets();for(const v of ['lobby','preview','wait','call'])show(v,v===id)}
+function view(id){if(id!=='call')closeSheets();if(id!=='lobby'&&$('installApple'))$('installApple').hidden=true;for(const v of ['lobby','preview','wait','call'])show(v,v===id)}
 // Keep the original media controls and their permission checks.
 const dock=$('controls'),more=$('moreMeet'),menu=$('meetMenu'),prefs=$('meetSettings');
 function dockLabels(){

@@ -1,9 +1,31 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>زاد ميت | زاد المعرفة</title><link rel="stylesheet" href="meet.css?v=roll35"><link rel="icon" href="meet26.png"></head>
+<title>زاد ميت</title>
+<link rel="manifest" href="meet.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="زاد ميت">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#102b40">
+<script defer src="iphone.js"></script>
+<style>
+#installApple{border-inline-start:4px solid #079780;line-height:1.7}
+#installApple h2{font-size:1.08rem;margin:0}
+#installApple ol{padding-inline-start:1.4em;margin:8px 0}
+#installApple .appleTitle{display:flex;align-items:center;gap:10px}
+#installApple img{width:44px;height:44px;border-radius:11px}
+#hideApple{margin-inline-start:auto}
+@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}
+</style><link rel="stylesheet" href="meet.css?v=roll35"><link rel="icon" href="meet26.png"></head>
 <body>
 <header><div class="brand"><img src="meet26.png" alt=""> <div>زاد ميت<small>زاد المعرفة · الفصول المباشرة</small></div></div><nav><span id="state" role="status">جارٍ الاتصال</span><button id="theme">تبديل المظهر</button><button id="siteLogout" hidden>تبديل الحساب</button><a id="home" href="../../index.html">لوحتي</a></nav></header>
 <main>
+<aside id="installApple" class="card" hidden>
+<div class="appleTitle"><img src="apple-touch-icon.png" alt=""><h2>ثبّت زاد ميت على الآيفون</h2><button type="button" id="hideApple" aria-label="إخفاء خطوات التثبيت">×</button></div>
+<ol><li>افتح الصفحة في Safari واضغط على زر المشاركة <svg aria-hidden="true" width="18" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle"><path d="M12 15V2m-5 5 5-5 5 5M6 10H3v12h18V10h-3"/></svg>.</li><li>اختَر «إضافة إلى الشاشة الرئيسية».</li><li>فعّل «فتح كتطبيق ويب» لو ظهر، واضغط «إضافة».</li></ol>
+<small>افتح الأيقونة وسجّل الدخول بحساب زاد المعرفة. تقدر تدخل الحصة من هنا كمان.</small>
+</aside>
 <section id="siteLogin" class="card" hidden><h2>تسجيل الدخول إلى زاد ميت</h2><button id="siteGoogle" type="button">تسجيل الدخول باستخدام Google</button><form id="siteEmailLogin"><label>البريد الإلكتروني<input id="siteEmail" type="email" autocomplete="username" required dir="ltr"></label><label>كلمة المرور<input id="sitePassword" type="password" autocomplete="current-password" required dir="ltr"></label><button class="primary" type="submit">دخول</button></form><p id="siteLoginError" role="alert"></p></section><p id="notice" role="alert" hidden></p>
 <section id="lobby"><aside id="liveInvite" role="alert" class="card" style="position:fixed;top:12%;right:5%;left:5%;margin:auto;max-width:420px;z-index:5000;border:2px solid #159780;box-shadow:0 8px 40px #0005" hidden></aside><div class="meetNav"><button id="lessonTab" class="primary">الحصص والفصول</button><button id="calendarTab">تقويم الحصص</button><button id="workTab">الواجبات</button><button id="libraryTab">مكتبة الحصص</button><span id="platformChat"></span></div><section id="lessonPane"><div class="row"><div><small>بتوقيت القاهرة</small><h1>حصصي المباشرة</h1></div><div class="tools"><button id="instant" class="primary" hidden>بدء حصة الآن</button><button id="new" class="gold" hidden>＋ جدولة حصة</button></div></div>
 <details class="card" id="meetPushSettings"><summary>إشعارات مواعيد الحصص على هذا الجهاز</summary><p class="muted">فعّل إشعارات المتصفح لاستقبال تنبيهات السيرفر حتى عند إغلاق صفحة زاد ميت، حسب دعم جهازك.</p></details><button id="members" hidden>حسابات زاد ميت</button>
@@ -117,5 +139,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="../../assets/push-settings.js?v=meet34"></script><script type="module" src="app.js?v=mini45"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
+</main><script type="module" src="../../assets/push-settings.js?v=meet34"></script><script type="module" src="app.js?v=iphone45"></script><script type="module" src="meet-chat.js?v=29"></script></body></html>
 
