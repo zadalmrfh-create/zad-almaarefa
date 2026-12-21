@@ -1,3 +1,4 @@
+import {initApple,registerApple,wakeApple} from './ios-calls.mjs';
 import {backup} from './access.mjs';
 import {member,resolve,jobs,summary} from './members.mjs';
 import {Hub} from './engine.mjs';
@@ -23,16 +24,16 @@ export default {
  async fetch(req,env){
   const url=new URL(req.url);
   if(req.headers.get('Origin')!==env.SITE_ORIGIN)return new Response(null,{status:403});
-  const headers={'X-Zad-Dispatch':'10','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
+  const headers={'X-Zad-Dispatch':'11','X-Zad-Notices':'1','X-Zad-Devices':'2','X-Zad-Calendar':'2','X-Zad-Instant':'1','X-Zad-Resources':'1','X-Zad-Groups':'1','X-Zad-Sharing':'0','X-Zad-Homework':'3','X-Zad-Attendance':'2','X-Zad-Visual':'1','Access-Control-Allow-Origin':env.SITE_ORIGIN,'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store'};
   if(req.method==='OPTIONS')return new Response(null,{headers,status:204});
   const hub=env.MEET.get(env.MEET.idFromName('academy'));
   if(url.pathname==='/android-device'&&req.method==='POST')return hub.fetch(req);
-  if(['/ticket','/manage'].includes(url.pathname)&&req.method==='POST'){
+  if(['/ticket','/manage','/ios-device'].includes(url.pathname)&&req.method==='POST'){
    try{
     const user=await identify(req,env);
     const manage=url.pathname==='/manage';
     if(manage&&user.role!=='admin')return new Response(null,{status:403,headers});
-    const payload=manage?await req.json():user;
+    const payload=manage?await req.json():url.pathname==='/ios-device'?{...await req.json(),uid:user.uid}:user;
     const t=await hub.fetch('https://internal'+url.pathname,{method:'POST',body:JSON.stringify(payload)});
     return new Response(t.body,{headers,status:t.status})
    }catch(e){
@@ -64,7 +65,7 @@ export function diagnostics(sql,rows,now=Date.now()){
 export class Academy{
  constructor(ctx,env){
   this.env=env;
-  this.sql=ctx.storage.sql;
+  this.sql=ctx.storage.sql;initApple(this.sql);
   this.enqueue=jobs(this.sql);
   this.sql.exec('CREATE TABLE IF NOT EXISTS members (uid TEXT PRIMARY KEY, profile TEXT NOT NULL)');
   this.sql.exec('CREATE TABLE IF NOT EXISTS approvals (id TEXT PRIMARY KEY)');
@@ -242,7 +243,7 @@ export class Academy{
   const due=dueRooms(this.hub.rooms.values(),now);
   this.sql.exec('DELETE FROM androidPush WHERE key NOT IN (SELECT token FROM noticeKeys)');
   const wake=[];
-  for(const r of this.hub.rooms.values())if(!r.ended&&(r.instant||r.started)&&(r.instant?r.start:r.started)+45000>now)wake.push(this.wakeAndroid(r,now));
+  for(const r of this.hub.rooms.values())if(!r.ended&&(r.instant||r.started)&&(r.instant?r.start:r.started)+45000>now)wake.push(this.wakeAndroid(r,now),wakeApple(this,r,now));
   if(wake.length)this.ctx.waitUntil(Promise.allSettled(wake));
   for(const r of due){
    if(r.instant)this.ring(r,undefined,now);
@@ -363,6 +364,7 @@ export class Academy{
  }
  saveMember(u){
   if(this.lookup(u.uid)?.role!==u.role){
+   this.sql.exec('DELETE FROM iosDevices WHERE uid=?',u.uid);
    this.sql.exec('DELETE FROM noticeKeys WHERE uid=?',u.uid);
    for(const s of this.listeners.values())if(s.uid===u.uid&&s.notice)try{s.ws.close(1008,'role changed')}catch{}
   }
@@ -451,6 +453,7 @@ export class Academy{
     this.hub.tick();await Promise.all([this.flushAttendance(this.hub.rooms.values()),this.deliverNotices()]);await this.planAlarm(false);return Response.json({ok:true})
    }
    const data=await req.json();
+   if(new URL(req.url).pathname==='/ios-device')return registerApple(this,data);
    if(new URL(req.url).pathname==='/manage')return this.manage(data);
    const old=this.lookup(data.uid);
    const user=resolve(data,old,this.hub.rooms.values());
@@ -547,7 +550,7 @@ export class Academy{
       if(added!==x&&added.photo)x.send({type:'face',id:c.room,uid:added.peerId||added.uid,photo:added.photo})
      }
     }
-    if(starting&&c.live&&!this.hub.rooms.get(c.room)?.instant)try{const room=this.hub.rooms.get(c.room);this.ring(room);this.ctx.waitUntil(this.wakeAndroid(room,Date.now()))}catch{}
+    if(starting&&c.live&&!this.hub.rooms.get(c.room)?.instant)try{const room=this.hub.rooms.get(c.room);this.ring(room);this.ctx.waitUntil(this.wakeAndroid(room,Date.now()));this.ctx.waitUntil(wakeApple(this,room))}catch{}
     if(msg.op==='end')for(const s of this.listeners.values())if(this.hub.rooms.get(msg.id)?.people.some(p=>p.uid===s.uid))try{s.ws.send(JSON.stringify({id:msg.id,seconds:0}))}catch{}
     if(['end','calendarDelete'].includes(msg.op))this.ctx.waitUntil(this.planAlarm(false,true).catch(()=>{}))
    }catch(err){send({type:'error',message:/[ء-ي]/.test(err.message)?err.message:'طلب غير صالح'})}
