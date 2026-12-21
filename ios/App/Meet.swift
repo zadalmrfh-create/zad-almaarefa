@@ -4,7 +4,7 @@ import CallKit
 import AVFoundation
 import WebRTC
 
-@MainActor final class Meet: NSObject, UIApplicationDelegate, ObservableObject, PKPushRegistryDelegate, CXProviderDelegate {
+@MainActor final class Meet: NSObject, UIApplicationDelegate, ObservableObject, @preconcurrency PKPushRegistryDelegate, @preconcurrency CXProviderDelegate {
     @Published var binding = credentials()["binding"] ?? ""
     @Published var status = "جاري الاتصال"
     @Published var alerts = "الرنين غير مفعّل"
@@ -29,7 +29,7 @@ import WebRTC
     private var incoming = ""
     private let registry = PKPushRegistry(queue:.main)
     private let provider: CXProvider = {
-        let config = CXProviderConfiguration(localizedName:"زاد ميت")
+        let config = CXProviderConfiguration()
         config.supportsVideo = true
         config.maximumCallGroups = 1
         config.maximumCallsPerCallGroup = 1
@@ -119,6 +119,7 @@ import WebRTC
                 }
                 self.call = id
                 self.incoming = room
+                if self.ws == nil {self.connect()} else {self.send("list")}
                 DispatchQueue.main.asyncAfter(deadline:.now()+min(45,seconds)) { [weak self] in
                     if self?.call == id,self?.room.isEmpty == true {self?.finish(.unanswered)}
                 }
@@ -246,6 +247,7 @@ import WebRTC
         if let call {provider.reportCall(with:call,endedAt:Date(),reason:reason)}
         call = nil; incoming = ""
         if !room.isEmpty {
+            if ws == nil {request = UUID()}
             send("leave")
             live = false
             setMic(false)
@@ -262,6 +264,11 @@ import WebRTC
             teacher = d["role"] as? String != "student"
             rows = (d["rows"] as? [JSON] ?? []).filter { ($0["ended"] as? NSNumber)?.boolValue != true && (($0["end"] as? NSNumber)?.doubleValue ?? 0) > Date().timeIntervalSince1970*1000 }
             if room.isEmpty {status = "متصل"}
+            if let call,room.isEmpty,!rows.contains(where:{$0["id"] as? String == incoming}) {
+                provider.reportCall(with:call,endedAt:Date(),reason:.remoteEnded)
+                self.call = nil
+                incoming = ""
+            }
             return
         }
         if type == "error" {

@@ -28,3 +28,19 @@ jobs:
           name: ZadMeet-Simulator
           path: ios/Simulator.zip
           if-no-files-found: error
+      - name: Launch clean app on an iPhone simulator
+        timeout-minutes: 7
+        run: |
+          DEVICE=$(xcrun simctl list -j devices available | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/ZadMeet.app
+          RESULT=$(xcrun simctl launch "$DEVICE" com.zadalmarefa.meet.ios)
+          echo "$RESULT"
+          sleep 8
+          kill -0 "${RESULT##* }"
+          xcrun simctl io "$DEVICE" screenshot login.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iPhone-login
+          path: ios/login.png
+          if-no-files-found: error
