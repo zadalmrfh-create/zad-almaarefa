@@ -605,16 +605,26 @@ export function media($,send,note,fault=()=>{}){
    p.key=null
   }finally{p.adjusting=false}
  }
- function repair(id,p){
-  const pc=p.pc;
-  const bad=['failed','disconnected'].includes(pc.connectionState)||['failed','disconnected'].includes(pc.iceConnectionState);
-  if(!bad){if(pc.connectionState==='connected'){p.failAt=0;p.tries=0}return}
-  if(!p.failAt)p.failAt=Date.now();
-  if(me.uid>=id||Date.now()-p.failAt<4000||Date.now()<(p.next||0))return;
+ function repair(id,p,requested=false){
+  const pc=p.pc,now=Date.now();
+  if(!me||peers.get(id)!==p||pc.signalingState==='closed')return;
+  const failed=['failed','disconnected'].includes(pc.connectionState)||['failed','disconnected'].includes(pc.iceConnectionState);
+  const up=!failed&&(pc.connectionState==='connected'||(!pc.connectionState&&['connected','completed'].includes(pc.iceConnectionState)));
+  if(up&&!requested){p.failAt=0;p.tries=0;p.next=0;return}
+  // Initial SDP may have been lost, or a failed restart may stay in checking.
+  if(!p.failAt&&!requested&&!failed&&now-p.created<10000)return;
+  if(!p.failAt)p.failAt=now;
+  if(now<(p.next||0)||(!requested&&failed&&!p.tries&&now-p.failAt<3500))return;
+  p.tries=(p.tries||0)+1;p.next=now+Math.min(20000,6000*p.tries);
+  if(me.uid>id){
+   // Ask the designated offerer to restart, avoiding simultaneous offers.
+   send('signal',{target:id,data:{candidate:'',restartRequest:true}});
+   return
+  }
   fault("ice");
-  p.tries=(p.tries||0)+1;p.next=Date.now()+Math.min(30000,5000*p.tries);
   p.queue=p.queue.then(async()=>{
-   if(peers.get(id)!==p)return;
+   if(peers.get(id)!==p||!me||(!p.failAt&&!requested))return;
+   if(p.tries>=3){rebuild(id,p);return}
    if(pc.signalingState==='have-local-offer')await pc.setLocalDescription({type:'rollback'});
    if(pc.signalingState!=='stable')return;
    await pc.setLocalDescription(await pc.createOffer({iceRestart:true}));
@@ -720,7 +730,7 @@ export function media($,send,note,fault=()=>{}){
   limit(p);tuneVoice(p);
   const tile=tiles.get(id),label=tile?.label;
   if(tile?.audio?.paused&&!tile.audio.muted&&!tile.audioBlocked&&s.receiving)playAudio(tile);
-  p.health=p.failAt?'↻ إعادة الاتصال':next===2?'أولوية الصوت':next?'جودة مخفّضة':!known?'قياس…':'جيد';
+  p.health=p.failAt?(s.at-p.failAt>18000?'جرّب شبكة أخرى • إعادة الاتصال':'↻ إعادة الاتصال'):next===2?'أولوية الصوت':next?'جودة مخفّضة':!known?'قياس…':'جيد';
   if(label){
    label.textContent=p.health+' • '+label.dataset.person;
    label.title=label.dataset.person+' • '+Math.round(rtt)+' ms'
@@ -740,9 +750,10 @@ export function media($,send,note,fault=()=>{}){
  }
  function peer(uid){
   const pc=new RTCPeerConnection({iceServers}),stream=new MediaStream();
-  const p={pc,stream,pending:[],queue:Promise.resolve()};
+  const p={pc,stream,pending:[],queue:Promise.resolve(),created:Date.now()};
   peers.set(uid,p);paper.attach(uid,pc);listenForPressure(p);
   pc.ontrack=e=>{
+   if(peers.get(uid)!==p)return;
    if(e.track.kind==='audio'){p.receiver=e.receiver;p.bufferTarget=null;protectReceiver(p,0)}
    stream.addTrack(e.track);const tile=tiles.get(uid);if(!tile)return;
    if(e.track.kind==='audio'){
@@ -758,20 +769,44 @@ export function media($,send,note,fault=()=>{}){
    }
   };
   pc.onicecandidate=e=>{if(e.candidate&&peers.get(uid)===p)send('signal',{target:uid,data:e.candidate.toJSON()})};
-  pc.onconnectionstatechange=()=>{if(peers.get(uid)===p)repair(uid,p)};
+  pc.oniceconnectionstatechange=pc.onconnectionstatechange=()=>{if(peers.get(uid)===p)repair(uid,p)};
 
   if(me.uid<uid)for(const kind of ['audio','video']){
    p[kind]=pc.addTransceiver(kind,{direction:'sendrecv'}).sender;
    p[kind].replaceTrack(kind==='audio'?outbound():display||track('video')).catch(()=>note('تعذر تشغيل الوسائط'))
   }
-  if(me.uid<uid)p.queue=pc.createOffer().then(o=>pc.setLocalDescription(o)).then(()=>{if(peers.get(uid)===p)send('signal',{target:uid,data:pc.localDescription.toJSON()})}).catch(()=>note('تعذر بدء الاتصال'));
+  if(me.uid<uid)p.queue=pc.createOffer().then(o=>pc.setLocalDescription(o)).then(()=>{if(peers.get(uid)===p)send('signal',{target:uid,data:{...pc.localDescription.toJSON(),fresh:true}})}).catch(()=>note('تعذر بدء الاتصال'));
+ }
+ function rebuild(id,old){
+  if(!me||peers.get(id)!==old)return;
+  const tile=tiles.get(id);
+  peer(id);
+  const next=peers.get(id);
+  next.lastReset=Date.now();
+  old.pc.close();
+  if(tile){
+   removeAudio(tile);tile.video.srcObject=next.stream;
+   renderVisual(id,tile.visual,true)
+  }
+  return next
  }
  function signal({from,data}){
-  const p=peers.get(from);if(!p)return;
+  let p=peers.get(from);if(!p||!me)return;
+  if(data.restartRequest===true){
+   if(me.uid<from&&Date.now()-(p.lastRequest||0)>=6000){
+    p.lastRequest=Date.now();repair(from,p,true)
+   }
+   return
+  }
+  if(data.type==='offer'&&data.fresh===true&&me.uid>from&&p.pc.remoteDescription){
+   if(Date.now()-(p.lastReset||0)<5000)return;
+   p=rebuild(from,p);if(!p)return
+  }
   p.queue=p.queue.then(async()=>{
    const pc=p.pc;
    if(peers.get(from)!==p)return;
    if(data.type){
+    if(data.type==='answer'&&pc.signalingState!=='have-local-offer')return;
     await pc.setRemoteDescription(data);
     if(data.type==='offer'){
      for(const tx of pc.getTransceivers()){
@@ -782,8 +817,14 @@ export function media($,send,note,fault=()=>{}){
      await pc.setLocalDescription(await pc.createAnswer());
      if(peers.get(from)===p)send('signal',{target:from,data:pc.localDescription.toJSON()})
     }
-    for(const x of p.pending)await pc.addIceCandidate(x);p.pending=[]
-   }else if(pc.remoteDescription)await pc.addIceCandidate(data);else p.pending.push(data)
+    for(const x of p.pending.splice(0)){
+     try{await pc.addIceCandidate(x)}catch{} // stale candidate from a previous ICE generation
+    }
+   }else if(pc.remoteDescription){
+    try{await pc.addIceCandidate(data)}catch{
+     if(data.usernameFragment&&p.pending.length<32)p.pending.push(data)
+    }
+   }else if(p.pending.length<64)p.pending.push(data)
   }).catch(()=>note('تعذر إكمال الاتصال بأحد المشاركين. أعد الدخول.'))
  }
  function sync(members,self){
