@@ -17,7 +17,7 @@
 #installApple img{width:44px;height:44px;border-radius:11px}
 #hideApple{margin-inline-start:auto}
 @supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}
-</style><link rel="stylesheet" href="meet.css?v=roll35"><link rel="icon" href="meet26.png"></head>
+</style><link rel="stylesheet" href="meet.css?v=style54"><link rel="icon" href="meet26.png"></head>
 <body>
 <header><div class="brand"><img src="meet26.png" alt=""> <div>زاد ميت<small>زاد المعرفة · الفصول المباشرة</small></div></div><nav><span id="state" role="status">جارٍ الاتصال</span><button id="theme">تبديل المظهر</button><button id="siteLogout" hidden>تبديل الحساب</button><a id="home" href="../../index.html">لوحتي</a></nav></header>
 <main>
@@ -27,23 +27,11 @@
 <small>افتح الأيقونة وسجّل الدخول بحساب زاد المعرفة. تقدر تدخل الحصة من هنا كمان.</small>
 </aside>
 <section id="siteLogin" class="card" hidden><h2>تسجيل الدخول إلى زاد ميت</h2><button id="siteGoogle" type="button">تسجيل الدخول باستخدام Google</button><form id="siteEmailLogin"><label>البريد الإلكتروني<input id="siteEmail" type="email" autocomplete="username" required dir="ltr"></label><label>كلمة المرور<input id="sitePassword" type="password" autocomplete="current-password" required dir="ltr"></label><button class="primary" type="submit">دخول</button></form><p id="siteLoginError" role="alert"></p></section><p id="notice" role="alert" hidden></p>
-<details class="card" id="supportBox"><summary style="cursor:pointer;font-weight:bold">إرسال تقرير اتصال للإدارة</summary>
-<p>لو الحصص مش ظاهرة، تقدر تشارك محاولات الاتصال ونتائجها والأعطال ووقت حدوثها ونوع جهازك ونظامه مع إدارة المنصة باسم حسابك، حتى لو زاد ميت مش متصل.</p>
-<label><input id="supportOpt" type="checkbox" style="width:auto" disabled> أوافق على مشاركة تقارير الجلسة الحالية والجلسات القادمة لهذا الحساب على الجهاز ده</label>
-<p>عند انقطاع الشبكة نحتفظ محليًا بآخر ٣٠ حدثًا لمدة تصل لأسبوع لإعادة المحاولة عند فتح زاد ميت. إلغاء الاختيار يوقف الإرسال ويمسح المعلّق.</p>
-<small id="supportStatus" role="status">سجّل الدخول في المنصة لتفعيل المشاركة.</small></details>
+
 <section id="lobby"><aside id="liveInvite" role="alert" class="card" style="position:fixed;top:12%;right:5%;left:5%;margin:auto;max-width:420px;z-index:5000;border:2px solid #159780;box-shadow:0 8px 40px #0005" hidden></aside><div class="meetNav"><button id="lessonTab" class="primary">الحصص والفصول</button><button id="calendarTab">تقويم الحصص</button><button id="workTab">الواجبات</button><button id="libraryTab">مكتبة الحصص</button><span id="platformChat"></span></div><section id="lessonPane"><div class="row"><div><small>بتوقيت القاهرة</small><h1>حصصي المباشرة</h1></div><div class="tools"><button id="instant" class="primary" hidden>بدء حصة الآن</button><button id="new" class="gold" hidden>＋ جدولة حصة</button></div></div>
-<details class="card" id="meetPushSettings"><summary>إشعارات مواعيد الحصص على هذا الجهاز</summary><p class="muted">فعّل إشعارات المتصفح لاستقبال تنبيهات السيرفر حتى عند إغلاق صفحة زاد ميت، حسب دعم جهازك.</p></details><button id="members" hidden>حسابات زاد ميت</button>
+<button id="members" hidden>حسابات زاد ميت</button>
 <div id="profileBox" hidden><span class="myPortrait"><b id="myInitial"></b><img id="myPhoto" alt="" hidden></span><label><span id="photoLabel">إضافة صورة</span><input type="file" accept="image/jpeg,image/png,image/webp" id="photoFile"></label><button id="removePhoto" type="button" hidden>حذف الصورة</button><small>صورتك اختيارية. تُحفظ في زاد ميت وتظهر للحاضرين عند إغلاق الكاميرا.</small></div>
-<details class="card" id="diagBox"><summary style="cursor:pointer;font-weight:bold">تشخيص الاتصال وسجل الأعطال</summary>
-<p>آخر ٣٠ عطلًا على الجهاز خلال أسبوع. الفحص لا يشغّل الكاميرا أو الميكروفون.</p>
-<button type="button" id="checkDevice">فحص الاتصال والأجهزة</button><p id="deviceResult" role="status"></p>
-<label><input type="checkbox" style="width:auto" id="shareDiagnostics"> مشاركة الأعطال التقنية عبر خادم المكالمات عند اتصاله (السجل العام)</label>
-<p>تتضمن التقارير رمز العطل ووقته ومرحلة التشغيل وإصدار التطبيق ومستوى أندرويد فقط. مسح السجل المحلي لا يحذف التقارير المرسلة.</p>
-<button type="button" id="wipeLocal">مسح السجل المحلي</button>
-<div id="diagFeed" style="max-height:260px;overflow:auto"></div>
-<button type="button" id="adminDiagnostics" hidden>عرض تقارير المستخدمين وتحديثها</button>
-<div id="adminFeed" style="max-height:360px;overflow:auto"></div></details>
+
 <div class="card" id="roster" hidden></div>
 <form id="schedule"  hidden class="card">
 <h2 id="scheduleTitle">موعد جديد</h2><p id="scheduleHint" role="status"></p><div class="grid">
@@ -58,7 +46,19 @@
 <p>يفتح الدخول قبل الموعد بخمس دقائق. يُحجز مقعد مستقل للإدارة.</p><button id="makeGroup" type="button">حفظ كفصل دائم</button><button class="primary" id="save">حفظ وإرسال التذكيرات</button><button type="button" id="scheduleCancel">إلغاء</button></form>
 <div class="row tabs"><button id="next" class="primary">القادمة والجارية</button><button id="past">السجل والتقييمات</button></div>
 <details class="card" id="classes"><summary id="classHeading" style="cursor:pointer;font-weight:bold">الفصول الدائمة</summary><div id="classList"></div><form hidden id="groupSchedule" class="card"></form></details><div id="cards"></div>
-<div id="report" class="card" hidden></div></section><section id="calendarPane" hidden>
+<div id="report" class="card" hidden></div><details class="card" id="meetPushSettings"><summary>إشعارات مواعيد الحصص على هذا الجهاز</summary><p class="muted">فعّل إشعارات المتصفح لاستقبال تنبيهات السيرفر حتى عند إغلاق صفحة زاد ميت، حسب دعم جهازك.</p></details><details class="card" id="diagBox"><summary style="cursor:pointer;font-weight:bold">تشخيص الاتصال وسجل الأعطال</summary>
+<p>آخر ٣٠ عطلًا على الجهاز خلال أسبوع. الفحص لا يشغّل الكاميرا أو الميكروفون.</p>
+<button type="button" id="checkDevice">فحص الاتصال والأجهزة</button><p id="deviceResult" role="status"></p>
+<label><input type="checkbox" style="width:auto" id="shareDiagnostics"> مشاركة الأعطال التقنية عبر خادم المكالمات عند اتصاله (السجل العام)</label>
+<p>تتضمن التقارير رمز العطل ووقته ومرحلة التشغيل وإصدار التطبيق ومستوى أندرويد فقط. مسح السجل المحلي لا يحذف التقارير المرسلة.</p>
+<button type="button" id="wipeLocal">مسح السجل المحلي</button>
+<div id="diagFeed" style="max-height:260px;overflow:auto"></div>
+<button type="button" id="adminDiagnostics" hidden>عرض تقارير المستخدمين وتحديثها</button>
+<div id="adminFeed" style="max-height:360px;overflow:auto"></div></details><details class="card" id="supportBox"><summary style="cursor:pointer;font-weight:bold">إرسال تقرير اتصال للإدارة</summary>
+<p>لو الحصص مش ظاهرة، تقدر تشارك محاولات الاتصال ونتائجها والأعطال ووقت حدوثها ونوع جهازك ونظامه مع إدارة المنصة باسم حسابك، حتى لو زاد ميت مش متصل.</p>
+<label><input id="supportOpt" type="checkbox" style="width:auto" disabled> أوافق على مشاركة تقارير الجلسة الحالية والجلسات القادمة لهذا الحساب على الجهاز ده</label>
+<p>عند انقطاع الشبكة نحتفظ محليًا بآخر ٣٠ حدثًا لمدة تصل لأسبوع لإعادة المحاولة عند فتح زاد ميت. إلغاء الاختيار يوقف الإرسال ويمسح المعلّق.</p>
+<small id="supportStatus" role="status">سجّل الدخول في المنصة لتفعيل المشاركة.</small></details></section><section id="calendarPane" hidden>
  <div class="card">
  <div class="row"><div><h2>تقويم الحصص</h2><small>بتوقيت القاهرة • من السبت إلى الجمعة</small></div><button id="calendarToday">هذا الأسبوع</button></div>
  <div class="tools" id="calendarNav"><button id="calendarPrev">الأسبوع السابق</button><label>اختيار تاريخ <input id="calendarDate" type="date"></label><button id="calendarNext">الأسبوع التالي</button></div>
@@ -99,11 +99,11 @@
 </form>
 <div id="quizBody" aria-live="polite"></div><strong id="quizClock"></strong>
 </section>
-<div class="stage"><div><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;padding:5px"><label><input type="checkbox" style="width:auto" id="saveData"> توفير الباقة</label><label><input id="systemSound" type="checkbox"> تضمين صوت الشاشة إن سمح المتصفح</label><span id="linkStatus">جودة تلقائية</span></div><details id="qualityPanel" class="card" style="margin:8px 0"><summary style="cursor:pointer;font-weight:bold">جودة الاتصال والصوت</summary><small>تحديث كل ثانيتين أثناء الحصة. الشرطة تعني أن القياس غير متاح. زمن الشبكة ذهابًا وإيابًا لا يقيس تأخير صوتك بالكامل. القياسات هنا على جهازك فقط.</small><div id="qualityRows"></div></details><div id="tiles"></div><div id="controls" role="group" aria-label="أدوات الحصة">
-<button id="mic">الميكروفون</button><button id="cam">الكاميرا</button>
-<button id="screen">مشاركة الشاشة</button><button id="hand">رفع اليد</button>
-<button id="moreMeet" aria-haspopup="dialog" aria-controls="meetMenu" aria-expanded="false">المزيد من الخيارات</button>
-<button id="leave">مغادرة الحصة</button>
+<div class="stage"><div><div id="tiles"></div><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;padding:5px"><label><input type="checkbox" style="width:auto" id="saveData"> توفير الباقة</label><label><input id="systemSound" type="checkbox"> تضمين صوت الشاشة إن سمح المتصفح</label><span id="linkStatus">جودة تلقائية</span></div><details id="qualityPanel" class="card" style="margin:8px 0"><summary style="cursor:pointer;font-weight:bold">جودة الاتصال والصوت</summary><small>تحديث كل ثانيتين أثناء الحصة. الشرطة تعني أن القياس غير متاح. زمن الشبكة ذهابًا وإيابًا لا يقيس تأخير صوتك بالكامل. القياسات هنا على جهازك فقط.</small><div id="qualityRows"></div></details><div id="controls" role="group" aria-label="أدوات الحصة">
+<button id="mic" data-short="مايك">الميكروفون</button><button id="cam" data-short="كاميرا">الكاميرا</button>
+<button id="screen" data-short="مشاركة">مشاركة الشاشة</button><button id="hand" data-short="رفع اليد">رفع اليد</button>
+<button id="moreMeet" data-short="المزيد" aria-haspopup="dialog" aria-controls="meetMenu" aria-expanded="false">المزيد من الخيارات</button>
+<button id="leave" data-short="مغادرة">مغادرة الحصة</button>
 </div>
 <dialog id="meetMenu" class="meetSheet" aria-label="المزيد من الخيارات">
 <div class="sheetTitle">خيارات الحصة<button data-close aria-label="إغلاق">×</button></div>
@@ -144,5 +144,5 @@
 <label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
 <button class="doneMeet" data-close>تم</button>
 </dialog>
-</main><script type="module" src="../../assets/push-settings.js?v=apple46"></script><script type="module" src="app.js?v=schedule53"></script><script type="module" src="meet-chat.js?v=50"></script></body></html>
+</main><script type="module" src="../../assets/push-settings.js?v=apple46"></script><script type="module" src="app.js?v=screen54"></script><script type="module" src="meet-chat.js?v=50"></script></body></html>
 

@@ -17,6 +17,16 @@ export function linkPressure(p,local,remote,capacity,rtt,videoLoss,now){
  }
  return p.level
 }
+// Reserve voice and signaling bandwidth, and cap the combined screen streams.
+export function screenProfile(level,capacity=Infinity,viewers=1,saver=false){
+ if(level>=2)return {bitrate:0,fps:0,edge:640};
+ const n=Math.max(1,viewers);
+ const available=Number.isFinite(capacity)?Math.max(0,(capacity-90)*650):380000;
+ const budget=Math.min(available,Math.floor(960000/n),level||saver?160000:850000);
+ if(budget<180000)return {bitrate:Math.min(140000,Math.max(45000,Math.floor(budget/10000)*10000)),fps:4,edge:640};
+ if(budget<430000)return {bitrate:Math.floor(budget/20000)*20000,fps:8,edge:960};
+ return {bitrate:Math.floor(budget/50000)*50000,fps:12,edge:1280}
+}
 function listenForPressure(p){
  // Negotiated separately from the board. Older clients simply ignore this channel.
  try{
@@ -159,7 +169,7 @@ export function media($,send,note,fault=()=>{}){
   }
   audio.resume().catch(()=>{});return audio
  }
- let mixOut=null,micNode=null,micTrack=null,systemTrack=null,systemNode=null;
+ let mixOut=null,micNode=null,micTrack=null,systemTrack=null,systemNode=null,systemGain=null;
  function outbound(){
   if(!mixOut)return track('audio');
   if(micTrack!==track('audio')){
@@ -169,10 +179,10 @@ export function media($,send,note,fault=()=>{}){
   return me?.muted?null:mixOut.stream.getAudioTracks()[0]
  }
  function stopSound(){
-  systemNode?.disconnect();systemNode=null;systemTrack?.stop();systemTrack=null;
+  systemNode?.disconnect();systemNode=null;systemGain?.disconnect();systemGain=null;systemTrack?.stop();systemTrack=null;
   micNode?.disconnect();micNode=null;micTrack=null;mixOut?.stream.getTracks().forEach(t=>t.stop());mixOut=null
  }
- let stopMix=null,sharedFrame=null;
+ let stopMix=null,sharedFrame=null,refreshShare=null;
  function sizeControls(el,video,label,remote){
   const pane=document.createElement('div'),bar=document.createElement('div');
   pane.className='viewPane';bar.className='viewBar';
@@ -225,11 +235,20 @@ export function media($,send,note,fault=()=>{}){
   const makeVideo=()=>{const v=document.createElement('video');v.muted=true;v.playsInline=true;v.autoplay=true;return v};
   const camera=makeVideo(),screen=source instanceof HTMLCanvasElement?source:makeVideo();
   if(screen!==source){screen.srcObject=new MediaStream([source]);screen.play().catch(()=>{})}
-  let lastCamera=null;
+  let lastCamera=null,lastDraw=-Infinity;
+  const sourceCanvas=screen===source;
   function draw(){
+   const active=[...peers.values()].filter(p=>(p.level||0)<2);
+   const profiles=active.map(p=>screenProfile(p.level||0,p.shareCapacity,peers.size,saver.checked));
+   const edge=Math.max(640,...profiles.map(p=>p.edge),!peers.size?960:0);
+   const fps=Math.max(4,...profiles.map(p=>p.fps),!peers.size?8:0);
+   const now=performance.now();
+   if(now-lastDraw<1000/fps-3)return false;
+   if(!sourceCanvas&&screen.readyState<2)return false;
+   lastDraw=now;
    const cfg=source.getSettings?.()||{};
    const w=screen.videoWidth||screen.width||cfg.width||1280,h=screen.videoHeight||screen.height||cfg.height||720;
-   const scale=Math.min(1,1920/Math.max(w,h));
+   const scale=Math.min(1,edge/Math.max(w,h));
    const W=2*Math.ceil(w*scale/2),H=2*Math.ceil(h*scale/2);
    const cam=track('video'),side=H>W&&cam?2*Math.floor(Math.min(W*.45,(H-W-12)/2)):0;
    const wide=side>80?W+side:W;
@@ -241,19 +260,23 @@ export function media($,send,note,fault=()=>{}){
     lastCamera=cam;camera.srcObject=cam?new MediaStream([cam]):null;
     if(cam)camera.play().catch(()=>{})
    }
-   if(!cam||cam.muted||!cam.enabled||camera.readyState<2||!camera.videoWidth)return;
+   if(!cam||cam.muted||!cam.enabled||camera.readyState<2||!camera.videoWidth)return true;
    const width=wide>W?side-16:Math.round(Math.min(W*.38,H*.50)),height=Math.round(width*.75);
    const x=wide>W?W+8:W-width-12,y=wide>W?Math.round((H-height)/2):H-height-12;
    const s=Math.max(width/camera.videoWidth,height/camera.videoHeight);
    g.fillStyle='#fff';g.fillRect(x-3,y-3,width+6,height+6);
-   g.drawImage(camera,(camera.videoWidth-width/s)/2,(camera.videoHeight-height/s)/2,width/s,height/s,x,y,width,height)
+   g.drawImage(camera,(camera.videoWidth-width/s)/2,(camera.videoHeight-height/s)/2,width/s,height/s,x,y,width,height);
+   return true
   }
   draw();
-  const result=output.captureStream(15).getVideoTracks()[0];
-  const timer=setInterval(draw,67);
+  // Canvas capture on frame arrival, not a second asynchronous queue. In older
+  // WebViews without requestFrame, a bounded 12 fps stream remains supported.
+  const result=output.captureStream(12).getVideoTracks()[0];
+  refreshShare=()=>{if(draw())result.requestFrame?.()};
+  const timer=sourceCanvas?null:setInterval(refreshShare,83);
   if(screen!==source)source.onended=unshare;
   sharedFrame=output;
-  stopMix=()=>{sharedFrame=null;clearInterval(timer);camera.srcObject=null;if(screen!==source){source.onended=null;source.stop();screen.srcObject=null}};
+  stopMix=()=>{sharedFrame=null;refreshShare=null;clearInterval(timer);camera.srcObject=null;if(screen!==source){source.onended=null;source.stop();screen.srcObject=null}};
   result.contentHint='detail';return result
  }
  function labels(){
@@ -288,9 +311,21 @@ export function media($,send,note,fault=()=>{}){
    t.el.classList.remove('noFrame');t.face.hidden=true
   };
   video.play().catch(()=>{});
+  const decoded=()=>video.getVideoPlaybackQuality?.().totalVideoFrames??video.webkitDecodedFrameCount;
+  const first=decoded();
   if(video.requestVideoFrameCallback)video.requestVideoFrameCallback(show);
-  else if(video.readyState>=2)setTimeout(show,125);
-  else video.addEventListener('playing',show,{once:true})
+  if(!video.requestVideoFrameCallback&&first==null){
+   if(video.readyState>=2)setTimeout(show,125);
+   else video.addEventListener('playing',show,{once:true})
+  }else{
+   let attempts=0;
+   const check=()=>{
+    if(!live()||!t.el.classList.contains('noFrame')||++attempts>40)return;
+    if(Number.isFinite(first)&&decoded()>first&&video.readyState>=2)show();
+    else setTimeout(check,150)
+   };
+   setTimeout(check,150)
+  }
  }
  function visual(m){
   const t=tiles.get(m.uid);if(!t)return;
@@ -309,8 +344,13 @@ export function media($,send,note,fault=()=>{}){
   const value=display?mode:video?.enabled?'camera':'off';
   if(me&&value!==announced){announced=value;send('visual',{value})}
   for(const p of peers.values()){
-   p.video?.replaceTrack(p.level===2?null:video).catch(()=>note('تعذّر تغيير مصدر الصورة'));
-   p.audio?.replaceTrack(outbound()).then(()=>tuneVoice(p)).catch(()=>note('تعذّر تغيير مصدر الصوت'))
+   const outgoing=outbound();
+   if(p.video&&p.video.track!==(p.level===2?null:video))
+    p.video.replaceTrack(p.level===2?null:video).then(()=>limit(p)).catch(()=>note('تعذّر تغيير مصدر الصورة'));
+   else limit(p);
+   if(p.audio&&p.audio.track!==outgoing)
+    p.audio.replaceTrack(outgoing).then(()=>tuneVoice(p)).catch(()=>note('تعذّر تغيير مصدر الصوت'));
+   else tuneVoice(p)
   }
   if(me&&tiles.has(me.uid)){
    const v=tiles.get(me.uid).video;
@@ -523,13 +563,13 @@ export function media($,send,note,fault=()=>{}){
   try{
    const wantSound=which==='screen'&&$('systemSound').checked&&!me.muted;
    if(wantSound)ctx();
-   const stream=which==='board'?$('paper').captureStream(15):await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:15}},audio:wantSound,systemAudio:wantSound?'include':'exclude',selfBrowserSurface:'exclude'});
+   const stream=which==='board'?$('paper').captureStream(15):await navigator.mediaDevices.getDisplayMedia({video:{width:{ideal:1280,max:1280},height:{ideal:720,max:720},frameRate:{ideal:12,max:12}},audio:wantSound,systemAudio:wantSound?'include':'exclude',selfBrowserSurface:'exclude'});
    const t=stream.getVideoTracks()[0];
    if(gen!==generation||!me||me.role==='student'&&!me.share){stream.getTracks().forEach(x=>x.stop());return}
    unshare();mode=which;try{
     if(wantSound&&!me.muted&&stream.getAudioTracks().length){
      systemTrack=stream.getAudioTracks()[0];mixOut=ctx().createMediaStreamDestination();
-     systemNode=ctx().createMediaStreamSource(new MediaStream([systemTrack]));systemNode.connect(mixOut);
+     systemNode=ctx().createMediaStreamSource(new MediaStream([systemTrack]));systemGain=ctx().createGain();systemGain.gain.value=.45;systemNode.connect(systemGain);systemGain.connect(mixOut);
      systemTrack.onended=()=>{if(systemTrack?.readyState==='ended'){stopSound();update()}}
     }else{
      stream.getAudioTracks().forEach(x=>x.stop());
@@ -578,9 +618,11 @@ export function media($,send,note,fault=()=>{}){
   if(!sender||!source||p.adjusting||p.pc.signalingState!=='stable')return;
   const level=Math.max(p.level||0,saver.checked?1:0),off=level===2;
   const height=source.getSettings?.().height||360;
-  const fps=level?(display?4:7):display?15:18;
-  const bitrate=level?(display?125000:85000):display?1900000:height>480?1150000:520000;
-  const key=[level,bitrate,height,fps].join('/');
+  const shared=display?screenProfile(level,p.shareCapacity,peers.size,saver.checked):null;
+  const fps=shared?shared.fps:level?7:18;
+  const bitrate=shared?shared.bitrate:level?85000:height>480?1150000:520000;
+  const scale=shared?Math.max(1,(Math.max(height,source.getSettings?.().width||height))/shared.edge):level?Math.max(1,height/180):1;
+  const key=[level,bitrate,height,fps,Math.round(scale*10),!!shared].join('/');
   if(p.key===key&&source===p.source&&sender.track===source)return;
   p.adjusting=true;
   try{
@@ -595,9 +637,17 @@ export function media($,send,note,fault=()=>{}){
    if(!params.encodings?.length)return;
    for(const e of params.encodings){
     e.active=!off;e.maxBitrate=bitrate;e.maxFramerate=fps;
-    e.scaleResolutionDownBy=level&&!display?Math.max(1,height/180):1
+    e.scaleResolutionDownBy=scale;
    }
-   await sender.setParameters(params);
+   if(shared)try{
+    params.degradationPreference='maintain-resolution';
+    for(const e of params.encodings){e.priority='low';e.networkPriority='low'}
+    await sender.setParameters(params);
+   }catch{
+    const fallback=sender.getParameters();
+    for(const e of fallback.encodings){e.active=!off;e.maxBitrate=bitrate;e.maxFramerate=fps;e.scaleResolutionDownBy=scale}
+    await sender.setParameters(fallback)
+   }else await sender.setParameters(params);
    if(source!==(display||track("video")))return;
 
    p.key=key;p.source=source
@@ -728,6 +778,7 @@ export function media($,send,note,fault=()=>{}){
   const s=voiceStats(p,stats);
   const local=audioPressure((s.loss||0)/100,s.jitter,s.concealed);
   protectReceiver(p,local);
+  if(Number.isFinite(kbps))p.shareCapacity=p.shareCapacity==null?kbps:Math.min(kbps,p.shareCapacity+Math.max(20,p.shareCapacity*.12));
   const before=p.level||0;
   const next=linkPressure(p,local,remote,kbps,rtt,videoLoss,s.at);
   if(next===2&&before!==2&&!p.failAt)fault("weak");
@@ -750,7 +801,7 @@ export function media($,send,note,fault=()=>{}){
    capture();
    qualityPanel();
    const all=[...peers.values()];
-   status.textContent=all.some(p=>p.level===2)?'أولوية الصوت • الفيديو متوقف للاتصال الضعيف':all.some(p=>p.level===1)?'جودة مخفّضة':saver.checked?'توفير البيانات':'جودة تلقائية'
+   status.textContent=all.some(p=>p.level===2)?'أولوية الصوت • الفيديو متوقف للاتصال الضعيف':all.some(p=>p.level===1)?(display?'مشاركة خفيفة • أولوية الصوت':'جودة مخفّضة'):display?'مشاركة متكيفة • أولوية الصوت':saver.checked?'توفير البيانات':'جودة تلقائية'
   }finally{scanning=false}
  }
  function peer(uid){
