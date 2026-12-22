@@ -42,6 +42,8 @@ test('stage API persists source and checkpoints across object restart; outage, r
   const res=await worker.fetch(request(step),env);const out=await res.json();assert.equal(res.status,200,JSON.stringify(out));assert.equal(out.ok,true);
   const repeat=await (await worker.fetch(request(step),env)).json();assert.equal(repeat.alreadyComplete,true);
  }
+ const probe=await (await worker.fetch(request('probe'),env)).json();assert.equal(probe.storage,'ready');assert.equal(probe.progress,5);
+ const binding=env.STAGE;env.STAGE={idFromName(){throw Error('private runtime detail')}};const failure=await (await worker.fetch(request('probe'),env)).json();assert.deepEqual(failure,{ok:false,error:'DO_BINDING_FAILED',kind:'Error'});env.STAGE=binding;
  const q=object.source.summary();assert.deepEqual(q.heads,{meet:3,chat:3});assert.deepEqual(q.checkpoints,{meet1:3,meet2:3,chat1:3,chat2:3});
  assert.equal(q.approvals,0);assert.equal(q.messages,2);assert.equal(q.rooms,0);
  env.EXPIRES='0';assert.equal((await worker.fetch(request('recovery'),env)).status,403);

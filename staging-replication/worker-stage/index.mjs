@@ -15,6 +15,7 @@ export class ZadStage{
   const e=this.env,s=this.source;
   if(!auth(req,e))return reply({ok:false,error:'DENIED'},403);
   const step=new URL(req.url).pathname.slice(1);
+  if(step==='probe')return reply({ok:true,step:'probe',storage:'ready',progress:s.progress()});
   const pos=steps.indexOf(step)+1;
   if(pos===0)return reply({ok:false,error:'UNKNOWN_STEP'},404);
   if(this.busy)return reply({ok:false,error:'BUSY'},409);
@@ -76,6 +77,16 @@ export default {
  async fetch(req,e){
   if(new URL(req.url).pathname==='/health')return new Response(active(e)?'ZAD_STAGE_READY':'ZAD_STAGE_DISABLED',{headers:{'Cache-Control':'no-store'}});
   if(!auth(req,e))return reply({ok:false,error:'DENIED'},403);
-  return e.STAGE.get(e.STAGE.idFromName(e.RUN)).fetch(req);
+  const path=new URL(req.url).pathname;
+  if(!['/probe',...steps.map(s=>'/'+s)].includes(path))return reply({ok:false,error:'UNKNOWN_STEP'},404);
+  try{
+   // Use an internal request and the explicit DO binding, never public same-zone fetch.
+   const stub=e.STAGE.get(e.STAGE.idFromName(e.RUN));
+   const internal=new Request('https://stage.internal'+path,{method:'POST',headers:{Authorization:req.headers.get('Authorization')}});
+   return await stub.fetch(internal);
+  }catch(err){
+   const kind=['Error','TypeError','RangeError','DOMException'].includes(err?.name)?err.name:'Unknown';
+   return reply({ok:false,error:'DO_BINDING_FAILED',kind},502);
+  }
  }
 };

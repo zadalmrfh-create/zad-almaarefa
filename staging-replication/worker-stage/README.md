@@ -7,3 +7,5 @@ Run locally: `node --test staging-replication/worker-stage/stage.test.mjs`.
 Run against four independent official Firestore emulators using the adjacent rehearsal script if available.
 
 The production integration is blocked pending a separate release review covering current user authorization, encryption and permanent deletion/retention, quota budgeting, persistent server authentication, migration safety, and reconciliation. The replica cannot authorize a write or issue an attendance, charge, or notification. When the authoritative source is unavailable, the model fails closed; this is verified read failover, not safe active-active writes or a media relay.
+
+Cloudflare edge routing can transiently return HTTP 404/1042 after deployment. The runner now waits for propagation, authenticates an internal SQLite Durable Object probe before creating fixtures, checks the exact denial JSON (not merely the status), and retries only limited transient route/network/busy failures. The DO is addressed through its binding with an internal URL. All requests remain replay-safe. No extra Cloudflare scope or container product is required.

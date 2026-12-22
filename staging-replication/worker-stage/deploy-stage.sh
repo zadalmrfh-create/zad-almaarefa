@@ -82,21 +82,43 @@ npx --yes wrangler@4.177.0 deploy --secrets-file secrets.json | tee deploy.log
 rm -f secrets.json
 URL=$(grep -oE "https://$NAME\.[a-zA-Z0-9.-]+\.workers\.dev" deploy.log | head -1)
 [[ -n "$URL" ]] || { echo 'DEPLOY_URL_NOT_FOUND'; exit 1; }
+# The global workers.dev route can briefly return 1042 after deployment.
+# Wait for the real health body, then confirm the same application handles
+# an authenticated DO probe and a denied unauthenticated request.
 READY=0
-for I in $(seq 1 20); do
+for I in $(seq 1 30); do
   if [[ "$(curl -sS --max-time 10 "$URL/health" || true)" == ZAD_STAGE_READY ]]; then READY=1; break; fi
   sleep 5
 done
 [[ "$READY" == 1 ]] || { echo 'ROUTE_NOT_READY'; exit 1; }
-HTTP=$(curl -sS -X POST -o denied.json -w '%{http_code}' "$URL/initial")
-[[ "$HTTP" == 403 ]] || { echo 'AUTH_CHECK_FAILED'; exit 1; }
+echo 'Worker route ready; waiting 30 seconds for edge propagation...'
+sleep 30
+request_retry(){
+  local path="$1" auth="$2" attempts=15
+  local -a headers=()
+  [[ "$auth" == yes ]] && headers=(-H "Authorization: Bearer $KEY")
+  for I in $(seq 1 "$attempts"); do
+    : > result.json
+    HTTP=$(curl -sS --max-time 60 -X POST "${headers[@]}" -o result.json -w '%{http_code}' "$URL/$path") || HTTP=000
+    if [[ "$HTTP" == 000 ]] || { [[ "$HTTP" == 404 ]] && grep -qi '1042' result.json; } || { [[ "$HTTP" == 409 ]] && grep -q '"error":"BUSY"' result.json; }; then
+      echo "Retry $path: HTTP $HTTP (routing/transient $I/$attempts)"
+      [[ "$I" == "$attempts" ]] || sleep 8
+      continue
+    fi
+    return 0
+  done
+  echo "RETRY_EXHAUSTED: $path (HTTP $HTTP)"
+  return 1
+}
+request_retry initial no
+[[ "$HTTP" == 403 ]] && python3 -c 'import json; assert json.load(open("result.json"))=={"ok":False,"error":"DENIED"}' || { echo 'AUTH_CHECK_FAILED'; exit 1; }
 echo "UNAUTHORIZED HTTP: $HTTP (PASS)"
-for STEP in initial failover during-outage deletion recovery; do
+for STEP in probe initial failover during-outage deletion recovery; do
   echo "=== $STEP ==="
-  curl -sS --max-time 90 -X POST -H "Authorization: Bearer $KEY" \
-    -w '\nHTTP: %{http_code}\n' "$URL/$STEP" > result.log
-  cat result.log
-  python3 -c 'import json,sys; a=open("result.log").read().splitlines(); sys.exit(0 if json.loads(a[0]).get("ok") is True and a[-1]=="HTTP: 200" else 1)'
+  request_retry "$STEP" yes
+  cat result.json; printf '\nHTTP: %s\n' "$HTTP"
+  if [[ "$HTTP" != 200 ]]; then echo "STAGE_STEP_FAILED: $STEP"; exit 1; fi
+  python3 -c 'import json,sys; d=json.load(open("result.json")); sys.exit(0 if d.get("ok") is True and d.get("step")==sys.argv[1] else 1)' "$STEP"
 done
 echo 'ZAD_STAGE_FULL_PASS'
 unset KEY
