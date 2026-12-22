@@ -163,7 +163,12 @@ export function media($,send,note,fault=()=>{}){
   if(!audio){
    try{audio=new AudioContext({sampleRate:48000,latencyHint:'interactive'})}catch{audio=new AudioContext({latencyHint:'interactive'})}
    const ac=audio;ac.addEventListener('statechange',()=>{
-    if(ac!==audio||ac.state==='running'||!filter||!micInput||micInput.readyState!=='live')return;
+    if(ac!==audio||!micInput||micInput.readyState!=='live')return;
+   if(ac.state==='running'){
+    if(enhanced&&!fast&&!filter&&!loading)refreshNoise();
+    return
+   }
+   if(!filter)return;
     revision++;clearFilter();if(!local.getAudioTracks().includes(micInput))local.addTrack(micInput);loading=false;update();noiseLabels()
    })
   }
@@ -365,7 +370,7 @@ export function media($,send,note,fault=()=>{}){
   labels()
  }
  let enhanced=localStorage.getItem('zadNoise')!=='off',micInput=null,filter=null,loader=null,revision=0;
- let fast=localStorage.getItem('zadFast')==='on',loading=false;
+ let fast=localStorage.getItem('zadFast')==='on',loading=false,focusMode=localStorage.getItem('zadFocus')==='natural'?'natural':'focus';
  const buttons=[$('testNoise'),$('noise')];
  function voiceOptions(){
   return {echoCancellation:true,noiseSuppression:enhanced,autoGainControl:true,channelCount:{ideal:1},sampleRate:{ideal:48000},latency:{ideal:.01}}
@@ -378,8 +383,9 @@ export function media($,send,note,fault=()=>{}){
    const quick=$(b.id+'Fast');
    quick.textContent='الصوت السريع • '+(fast?'مفعّل':'متوقف');
    quick.setAttribute('aria-pressed',String(fast));
+   const strength=$(b.id+'Mode');strength.value=focusMode;strength.disabled=!enhanced||fast;
    $(b.id+'State').textContent=!micInput?'شغّل الميكروفون لاختبار الصوت':[
-    !enhanced?'بدون فلتر إضافي':filter?'عزل محسّن يعمل':loading?'جارٍ تشغيل العزل':cfg.noiseSuppression===true?'عزل الجهاز يعمل':'عزل الجهاز غير مؤكّد',
+    !enhanced?'بدون فلتر إضافي':filter?(focusMode==='natural'?'العزل الطبيعي يعمل':'تركيز الكلام يعمل'):loading?'جارٍ تشغيل العزل':cfg.noiseSuppression===true?'عزل الجهاز يعمل':'عزل الجهاز غير مؤكّد',
     cfg.echoCancellation===true?'إلغاء الصدى يعمل':cfg.echoCancellation===false?'إلغاء الصدى غير متاح':'إلغاء الصدى حسب الجهاز',
     fast?'مسار مباشر لتقليل التأخير':''
    ].filter(Boolean).join(' • ')
@@ -388,10 +394,16 @@ export function media($,send,note,fault=()=>{}){
  for(const b of buttons)$(b.id+'Fast').onclick=()=>{
   fast=!fast;localStorage.setItem('zadFast',fast?'on':'off');refreshNoise()
  };
+ for(const b of buttons)$(b.id+'Mode').onchange=e=>{
+  focusMode=e.target.value==='natural'?'natural':'focus';
+  localStorage.setItem('zadFocus',focusMode);
+  filter?.node.port.postMessage({mode:focusMode});
+  noiseLabels()
+ };
  function clearFilter(){
   if(!filter)return;
-  const {src,node,clean}=filter;filter=null;
-  src.disconnect();node.disconnect();node.port.postMessage('destroy');node.port.close();
+  const {src,high,node,clean}=filter;filter=null;
+  src.disconnect();high.disconnect();node.disconnect();node.port.postMessage('destroy');node.port.close();
   local.removeTrack(clean);clean.stop()
  }
  function stopInput(){
@@ -411,11 +423,11 @@ export function media($,send,note,fault=()=>{}){
   try{
    const ac=ctx();
    if(!ac.audioWorklet||ac.sampleRate!==48000)throw Error();
-   if(!loader)loader=Promise.all([ac.audioWorklet.addModule(new URL('./noise-worklet.js?v=27',import.meta.url)),
+   if(!loader)loader=Promise.all([ac.audioWorklet.addModule(new URL('./noise-worklet.js?v=55',import.meta.url)),
     fetch(new URL('./rnnoise.wasm',import.meta.url)).then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()})]);
    const [,wasmBinary]=await loader;
    if(rev!==revision||raw.readyState!=='live')return;
-   const node=new AudioWorkletNode(ac,'@sapphi-red/web-noise-suppressor/rnnoise',{channelCount:1,channelCountMode:'explicit',outputChannelCount:[1],processorOptions:{maxChannels:1,wasmBinary}});
+   const node=new AudioWorkletNode(ac,'@sapphi-red/web-noise-suppressor/rnnoise',{channelCount:1,channelCountMode:'explicit',outputChannelCount:[1],processorOptions:{maxChannels:1,wasmBinary,mode:focusMode}});
    try{
     await new Promise((ok,fail)=>{
      const id=setTimeout(fail,4000);
@@ -427,10 +439,10 @@ export function media($,send,note,fault=()=>{}){
    if(ac.state!=='running'){node.port.postMessage('destroy');node.port.close();throw Error('audio context paused')}
    const src=ac.createMediaStreamSource(new MediaStream([raw])),dest=ac.createMediaStreamDestination();
    dest.channelCount=1;
-   const high=ac.createBiquadFilter();high.type='highpass';high.frequency.value=95;high.Q.value=.707;
+   const high=ac.createBiquadFilter();high.type='highpass';high.frequency.value=65;high.Q.value=.707;
    src.connect(high);high.connect(node);node.connect(dest);loading=false;
    const clean=dest.stream.getAudioTracks()[0];
-   filter={node,src,clean,dest};
+   filter={node,src,high,clean,dest};node.port.postMessage({mode:focusMode});
    node.onprocessorerror=()=>{if(filter?.node===node){clearFilter();local.addTrack(raw);update();noiseLabels();note('تم الرجوع لعزل الضوضاء الأساسي.')}};
    local.removeTrack(raw);local.addTrack(clean);update();noiseLabels()
   }catch{if(rev===revision){loading=false;loader=null;noiseLabels();note('تعذر العزل المحسّن. اضغط زر العزل لإعادة المحاولة أو اختر الصوت السريع.')}}
