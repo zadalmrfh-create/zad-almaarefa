@@ -87,3 +87,7 @@ if(googleButton){
   busy(true);try{await window.zadPushBeforeLogout?.();await signOut(auth);location.reload()}catch{alert('تعذّر تسجيل الخروج. أعد المحاولة.');busy(false)}
  }
 }
+export async function reportFinance(student,account){
+ const {fetchReportFinance}=await import('./report-finance.js?v=56');
+ return fetchReportFinance(auth,student,account)
+}

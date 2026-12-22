@@ -48,7 +48,7 @@ function protectReceiver(p,level){
   try{ch.send(String(level));p.reported=level}catch{}
  }
 }
-export function media($,send,note,fault=()=>{}){
+export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
  const peers=new Map(),tiles=new Map(),paper=initBoard($,note,null);
  let local=new MediaStream(),display=null,mode='',audio=null,levelTimer,me=null,recorder=null,generation=0;
  // Mirror only the selected video. The existing call remains the sole audio source.
@@ -768,7 +768,7 @@ export function media($,send,note,fault=()=>{}){
  $('qualityPanel')?.addEventListener('toggle',qualityPanel);
  async function sample(id,p){
   repair(id,p);
-  let rtt=0,videoLoss=0,kbps=Infinity,known=false,remote=0;
+  let rtt=0,videoLoss=0,kbps=Infinity,known=false,remote=0,videoMeasured=false,receivedVideoLoss=null;
   const stats=await p.pc.getStats();
   if(peers.get(id)!==p)return;
   let route='';
@@ -780,14 +780,23 @@ export function media($,send,note,fault=()=>{}){
     if(s.currentRoundTripTime!=null){rtt=s.currentRoundTripTime*1000;known=true}
     if(s.availableOutgoingBitrate>0){kbps=s.availableOutgoingBitrate/1000;known=true}
    }
-   if(s.type!=='remote-inbound-rtp')continue;
    const kind=s.kind||s.mediaType;
+   if(s.type==='inbound-rtp'&&kind==='video'){
+    const old=p.previousReportVideo;p.previousReportVideo=s;
+    if(old&&old.id===s.id){
+     const received=s.packetsReceived-old.packetsReceived,lost=Math.max(0,s.packetsLost-old.packetsLost);
+     if(received>=0&&received+lost>0)receivedVideoLoss=100*lost/(received+lost)
+    }
+   }
+   if(s.type!=='remote-inbound-rtp')continue;
    if(kind==='video'&&p.level===2)continue;
    if(kind==='audio')remote=Math.max(remote,audioPressure(s.fractionLost,(s.jitter||0)*1000));
-   if(kind==='video')videoLoss=Math.max(videoLoss,s.fractionLost||0);
+   if(kind==='video'&&Number.isFinite(s.fractionLost)){videoMeasured=true;videoLoss=Math.max(videoLoss,s.fractionLost)};
    if(s.roundTripTime!=null){known=true;rtt=Math.max(rtt,s.roundTripTime*1000)}
   }
   const s=voiceStats(p,stats);
+  const losses=[s.loss,s.sentLoss].filter(Number.isFinite),videos=[videoMeasured?videoLoss*100:null,receivedVideoLoss].filter(Number.isFinite);
+  p.reportSample={at:s.at,rtt:s.rtt,audioLoss:losses.length?Math.max(...losses):null,jitter:s.jitter,videoLoss:videos.length?Math.max(...videos):null};
   const local=audioPressure((s.loss||0)/100,s.jitter,s.concealed);
   protectReceiver(p,local);
   if(Number.isFinite(kbps))p.shareCapacity=p.shareCapacity==null?kbps:Math.min(kbps,p.shareCapacity+Math.max(20,p.shareCapacity*.12));
@@ -813,6 +822,15 @@ export function media($,send,note,fault=()=>{}){
    capture();
    qualityPanel();
    const all=[...peers.values()];
+   const at=Date.now();
+   if(typeof reportQuality==='function'&&all.length&&at-(scanLinks.lastQualityReport||0)>=30000){
+    const sample={offline:all.some(p=>!!p.failAt)};
+    const fresh=all.map(p=>p.reportSample).filter(v=>v&&at-v.at<7000);
+    for(const k of ['rtt','audioLoss','jitter','videoLoss']){
+     const values=fresh.map(v=>v[k]).filter(Number.isFinite);if(values.length)sample[k]=Math.round(Math.max(...values)*10)/10
+    }
+    if(Object.keys(sample).length>1||sample.offline){scanLinks.lastQualityReport=at;try{reportQuality(sample)}catch{}}
+   }
    status.textContent=all.some(p=>p.level===2)?'أولوية الصوت • الفيديو متوقف للاتصال الضعيف':all.some(p=>p.level===1)?(display?'مشاركة خفيفة • أولوية الصوت':'جودة مخفّضة'):display?'مشاركة متكيفة • أولوية الصوت':saver.checked?'توفير البيانات':'جودة تلقائية'
   }finally{scanning=false}
  }
@@ -1224,6 +1242,7 @@ export function media($,send,note,fault=()=>{}){
  document.addEventListener('visibilitychange',()=>{if(document.hidden){if(check)finishCheck();if(probe)endProbe()}});
  window.addEventListener('pagehide',()=>finishCheck());
  function close(){
+  scanLinks.lastQualityReport=0;
   miniMode(false);
   endProbe();saverLabel();finishCheck();
   $('qualityPanel').open=false;$('qualityRows').replaceChildren();

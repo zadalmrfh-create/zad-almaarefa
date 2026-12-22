@@ -1,8 +1,8 @@
 import {suggestedPrice} from './rates.mjs';
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=33';
-import {openSocket,directory,admin,approved,approve} from './platform.js?v=schedule53';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=reports56';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=33';
-import {media} from './media.js?v=voice55';
+import {media} from './media.js?v=reports56';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -156,8 +156,27 @@ try{
  const previous=JSON.parse(window.Zad?.previousFault?.()||'null');
  if(previous){fault(previous.code,previous.code==='native'?'lobby':'start',previous.time);window.Zad.clearFault()}
 }catch{}
-const av=media($,send,note,fault);
+let reportVersion=0,reportUI=null,reportLoading=null;
+ const av=media($,send,note,fault,sample=>{
+  if(reportVersion===1&&active&&authenticated&&self&&!$('call').hidden&&role!=='admin')send('reportQuality',{sample})
+ });
+ async function openReports(id=''){
+  tab('reports');
+  if(reportUI){reportUI.open(id);return}
+  const host=$('reportsPane');host.textContent='جارٍ تحميل التقارير…';
+  try{
+   if(!reportLoading)reportLoading=import('./report-ui.js?v=56');
+   const mod=await reportLoading;
+   if(!reportUI)reportUI=mod.createReportUI(host,()=>({rows,role,uid,now:now(),authenticated,scheduleLoaded}),async(student,account)=>{
+    if(role!=='admin'||uid!==account||!authenticated)throw Error('permission');
+    const mod=await import('./platform.js?v=reports56');
+    return mod.reportFinance(student,account)
+   },note);
+   if(!host.hidden)reportUI.open(id)
+  }catch{reportLoading=null;host.textContent='تعذّر تحميل التقارير. أعد فتح القسم.'}
+ }
 function exit(why){
+ reportVersion=0;
  show('ringStatus',false);clearTimeout(receiptTimeout);
  
  currentQuiz=null;$('quizForm').reset();show('quizForm',false);
@@ -402,7 +421,7 @@ function drawQuiz(m){
 function room(m){
  retryCount=0;joining=false;
  if(m.id!==active)return;
- view('call');self=m.members.find(x=>x.uid===(m.selfId||uid));if(!self)return;closeTime=m.end;timingInfo={phase:m.phase,hardEnd:m.hardEnd,autoContinue:m.autoContinue};$('chat').hidden=role==='student'&&!self.permissions?.chat;
+ reportVersion=m.reportVersion||0;view('call');self=m.members.find(x=>x.uid===(m.selfId||uid));if(!self)return;closeTime=m.end;timingInfo={phase:m.phase,hardEnd:m.hardEnd,autoContinue:m.autoContinue};$('chat').hidden=role==='student'&&!self.permissions?.chat;
  const mine=m.rec&&(m.recorder?m.recorder===self.uid:role==='teacher');
  if(!mine)av.record(false);
  av.sync(m.members,self,m.relay);recording=mine;
@@ -578,6 +597,7 @@ function groupPanel(){
  }
 }
 function render(){
+ if(!$('reportsPane').hidden)reportUI?.render();
  if(!$('calendarPane').hidden)drawCalendar();
  if(!$('libraryPane').hidden)drawLibrary();
  groupPanel();
@@ -615,6 +635,7 @@ function render(){
   }
   if(role!=='admin'&&r.ended&&r.attendance?.length)tools.append(button(role==='student'?'حضوري':'تقرير الحضور',()=>report(r)));
   if(role==='admin')tools.append(button('سجل الحصة',()=>report(r)));
+  if(r.ended)tools.append(button('التقرير الذكي',()=>openReports(r.id)));
   if(role==='admin'&&!r.groupId)tools.append(button('إنشاء فصل دائم',()=>{
    const title=prompt('اسم الفصل بنفس المعلم والطلاب',r.title);if(title?.trim())send('makeGroup',{source:r.id,title})
   }));
@@ -626,7 +647,7 @@ let homeworkId='';
  const calendarFormat=new Intl.DateTimeFormat('ar-EG',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long'});
  function calendarLabel(day){return calendarFormat.format(new Date(day+'T12:00:00Z'))}
  function tab(name){
-  for(const [pane,control,key] of [['lessonPane','lessonTab','lesson'],['workPane','workTab','work'],['calendarPane','calendarTab','calendar'],['libraryPane','libraryTab','library']]){
+  for(const [pane,control,key] of [['lessonPane','lessonTab','lesson'],['workPane','workTab','work'],['calendarPane','calendarTab','calendar'],['libraryPane','libraryTab','library'],['reportsPane','reportsTab','reports']]){
    show(pane,key===name);$(control).className=key===name?'primary':'';$(control).setAttribute('aria-pressed',String(key===name))
   }
   if(name!=='work'){homeworkId='';show('workDetail',false)}
@@ -635,7 +656,7 @@ let homeworkId='';
  }
  function workTab(open){tab(open?'work':'lesson')}
  $('workTab').onclick=()=>tab('work');$('lessonTab').onclick=()=>tab('lesson');$('calendarTab').onclick=()=>tab('calendar');
- $('libraryTab').onclick=()=>tab('library');
+ $('libraryTab').onclick=()=>tab('library');$('reportsTab').onclick=()=>openReports();
 let libraryEdit='',libraryEditScope='';
 const libraryScopes=()=>[...groups,...rows].sort((a,b)=>(b.isGroup?1:0)-(a.isGroup?1:0)||(b.start||0)-(a.start||0));
 const libraryLabel=r=>(r.isGroup?'فصل • ':when(r.start)+' • ')+r.title;
@@ -1275,7 +1296,7 @@ function lost(ws,code){
   av.close();recording=false;self=null;closeTime=0;view('wait')
  }
  joining=false;
- if(terminal){scheduleLoaded=false;rows=[];groups=[];render();resumeRoom=null;exit('انتهى الاتصال. راجع صلاحياتك.');$('state').textContent='غير متصل';return}
+ if(terminal){if(typeof reportUI!=='undefined')reportUI?.clear();scheduleLoaded=false;rows=[];groups=[];render();resumeRoom=null;exit('انتهى الاتصال. راجع صلاحياتك.');$('state').textContent='غير متصل';return}
  if(shortDrops>1)attempts=Math.max(attempts,Math.min(5,shortDrops-1));
  retry(wasConnected&&shortDrops<2)
 }
@@ -1321,6 +1342,7 @@ function validSchedule(m){
 function readSchedule(m){
  if(stopped||authenticated||!validSchedule(m))return;
  if(uid&&(uid!==m.uid||role!==m.role)){
+  if(typeof reportUI!=='undefined')reportUI?.clear();
   if(active)exit('تغيّر الحساب، اختر الحصة من جديد');
   selectedGroup='';calendarPick='';reportId='';homeworkId='';show('report',false);show('workDetail',false)
  }

@@ -84,7 +84,7 @@ export class Hub{
   for(const r of rows){
    if(r.isGroup){this.groups.set(r.id,r);continue}
    this.rooms.set(r.id,r);
-   if(r.logs.some(x=>!x.out)){for(const x of r.logs)if(!x.out)x.out=Math.min(r.end,r.lastSeen||x.in);this.save(r)}
+   if(r.logs.some(x=>!x.out)){for(const x of r.logs)if(!x.out){x.out=Math.min(r.end,r.lastSeen||x.in);x.outReason='server'}this.save(r)}
   }
  }
  connect(user,send){
@@ -105,6 +105,7 @@ export class Hub{
     let data=completed.get(r);if(!data){data=attendance(r);completed.set(r,data)}
     row.attendance=c.role==='teacher'?data:data.filter(x=>x.uid===c.uid)
    }
+   if(ended)row.smartReport=smartReport(r,c);
    row.calendarHidden=!!r.calendarHidden;row.groupId=r.groupId;row.resources=libraryLinks(r);addWork(row,r,c);
    if(r.groupId){if(!byGroup.has(r.groupId))byGroup.set(r.groupId,[]);byGroup.get(r.groupId).push(r)}
    rows.push(row)
@@ -123,13 +124,13 @@ export class Hub{
   this.updateDeadline(r,this.clock());
   const clients=this.peers(r),live=clients.filter(x=>x.live);
   const info=x=>({visual:x.visual,permissions:permissions(r,x),uid:x.peerId||x.uid,accountUid:x.uid,device:x.device||1,name:x.name,role:x.role,hand:x.hand,handAt:x.handAt||0,consent:x.consent,muted:x.muted,videoOff:x.videoOff,share:x.share});
-  for(const x of clients)x.send(x.live?{type:'room',...timing(r),id:r.id,selfId:x.peerId||x.uid,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.peerId||live.find(y=>y.recording)?.uid||'',chat:r.chat}:{type:'waiting',id:r.id});
+  for(const x of clients)x.send(x.live?{type:'room',reportVersion:1,...timing(r),id:r.id,selfId:x.peerId||x.uid,quiz:quizView(r,x),end:r.end,members:live.map(info),waiting:x.role==='student'?[]:clients.filter(y=>!y.live).map(info),blocked:x.role==='student'?[]:r.people.filter(p=>r.blocked.includes(p.uid)),rec:live.some(y=>y.recording),recorder:live.find(y=>y.recording)?.peerId||live.find(y=>y.recording)?.uid||'',chat:r.chat}:{type:'waiting',id:r.id});
  }
  stopRec(r){for(const c of this.peers(r))c.recording=false}
  admit(c,r){
   check(r.logs.length<400,'بلغت الحصة حد إعادة الاتصال');
   if(!c.consent)this.stopRec(r);
-  c.live=true;c.log={uid:c.uid,peerId:c.peerId||c.uid,name:c.name,role:c.role,device:c.device||1,in:this.clock(),out:0};r.logs.push(c.log);
+  c.live=true;c.lastQualityAt=0;c.log={uid:c.uid,peerId:c.peerId||c.uid,name:c.name,role:c.role,device:c.device||1,in:this.clock(),out:0};r.logs.push(c.log);
   if(c.role==='teacher'&&!r.started)r.started=this.clock();
   // Only admission establishes presence. A second teacher device and reconnects share the account key.
   const live=this.peers(r).filter(x=>x.live);
@@ -144,7 +145,7 @@ export class Hub{
  }
  persist(r){r.lastSeen=this.clock();this.save(r)}
  remove(c,r,why){
-  if(c.live)c.log.out=Math.min(this.clock(),r.end);
+  if(c.live){c.log.out=Math.min(this.clock(),r.end);c.log.outReason=why==='انقطع الاتصال'?'disconnect':why==='غادرت الحصة'?'leave':why==='تم إخراجك من الحصة'?'removed':'ended'}
   c.upload=null;c.room=null;c.live=false;c.recording=false;c.send({type:'left',id:r.id,why});
  }
  disconnect(c){
@@ -152,7 +153,7 @@ export class Hub{
   if(r){this.remove(c,r,'انقطع الاتصال');this.persist(r);this.broadcast(r);this.lists()}
  }
  finish(r,why){
-  r.ended=Math.min(this.clock(),r.end);
+  r.ended=Math.min(this.clock(),r.end);r.finishReason=why;
   const data=attendance(r);
   for(const x of this.peers(r)){
    const own=x.role==='student'?data.filter(v=>v.uid===x.uid):data;
@@ -301,6 +302,7 @@ export class Hub{
   }
   // A device may still send a queued ICE candidate while its leave is in flight.
   // Only ignore messages from an admitted, already-closed session; never forward them.
+  if(op==='reportQuality'&&(r.ended||c.room!==r.id||!c.live))return;
   if(op==='signal'&&(c.room!==r.id||!c.live)&&r.logs.some(l=>l.uid===c.uid&&(l.peerId||l.uid)===(c.peerId||c.uid)&&l.out))return;
   check(!r.ended&&now<r.end,'انتهت الحصة');
   if(op==='end'&&admin){if(!r.started&&now<r.start)c.send({type:'cancelReminders',id:r.id,people:r.people});return this.finish(r,'أنهت الإدارة الحصة')}
@@ -335,6 +337,13 @@ export class Hub{
   if(op==='leave'){this.remove(c,r,'غادرت الحصة');this.persist(r);this.broadcast(r);return this.lists()}
   check(c.live);
   const host=c.role!=='student',target=this.peers(r).find(x=>(x.peerId||x.uid)===m.target);
+  if(op==='reportQuality'){
+   // Only the currently admitted device may report its own aggregate metrics.
+   // Stale/disallowed clients cannot write other participants' data.
+   if(c.role==='admin'||!c.log||c.log.out||(c.lastQualityAt&&now-c.lastQualityAt<25000))return;
+   if(addQuality(c.log,m.sample)){c.lastQualityAt=now;this.persist(r)}
+   return
+  }
   if(op==='visual'){
    check(['camera','screen','board','off'].includes(m.value));
    const value=(m.value==='camera'&&c.videoOff||['screen','board'].includes(m.value)&&!host&&!c.share)?'off':m.value;
@@ -423,6 +432,61 @@ export function attendance(r){
    returns:Math.max(0,times.length-1),present:sum(times),shared,total,late:shared?late:null,
    percent:total?Math.floor(100*shared/total):null}
  })
+}
+
+// Compact, bounded, participant-reported quality. No addresses, audio or video content.
+const reportMetrics={rtt:10000,audioLoss:100,jitter:10000,videoLoss:100};
+export function addQuality(log,sample){
+ if(!sample||typeof sample!=='object'||Array.isArray(sample))return false;
+ const values={};
+ for(const [key,max] of Object.entries(reportMetrics)){
+  const n=sample[key];if(typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=max)values[key]=Math.round(n*10)/10
+ }
+ const offline=sample.offline===true;
+ if(!Object.keys(values).length&&!offline)return false;
+ const q=log.quality??={samples:0,weak:0,offline:0,metrics:{}};
+ if(q.samples>=600)return false;
+ q.samples++;if(offline)q.offline++;
+ if(offline||values.rtt>=320||values.audioLoss>=5||values.jitter>=40||values.videoLoss>=10)q.weak++;
+ for(const [key,value] of Object.entries(values)){
+  const d=q.metrics[key]??={n:0,sum:0,max:0};d.n++;d.sum+=value;d.max=Math.max(d.max,value)
+ }
+ return true
+}
+export function smartReport(r,c){
+ const end=Math.min(r.ended,r.end),students=attendance(r),teacher=r.people[0];
+ const cancelled=Boolean(r.ended<r.start&&!r.started||r.finishReason==='ألغت الإدارة الموعد'||r.finishReason==='أنهت الإدارة الحصة'&&!r.started&&r.ended<r.start);
+ function participant(p){
+  const logs=r.logs.filter(x=>x.uid===p.uid&&x.in<end).sort((a,b)=>a.in-b.in);
+  const spans=[];
+  for(const l of logs){
+   const a=Math.max(l.in,r.start-early),b=Math.min(l.out||end,end);if(a>=b)continue;
+   const last=spans.at(-1);if(last&&a<=last[1])last[1]=Math.max(last[1],b);else spans.push([a,b])
+  }
+  let samples=0,weak=0,offline=0;const metrics={};
+  for(const l of logs){
+   const q=l.quality;if(!q)continue;
+   samples+=q.samples;weak+=q.weak;offline+=q.offline;
+   for(const key of Object.keys(reportMetrics)){
+    const v=q.metrics[key];if(!v?.n)continue;
+    const m=metrics[key]??={n:0,sum:0,max:0};m.n+=v.n;m.sum+=v.sum;m.max=Math.max(m.max,v.max)
+   }
+  }
+  const a=students.find(x=>x.uid===p.uid);
+  const present=spans.reduce((n,[x,y])=>n+y-x,0);
+  const returns=Math.max(0,spans.length-1);
+  const known=logs.filter(l=>l.outReason).length;
+  // Network disconnect is distinct from voluntary leave. Multiple devices
+  // never create additional attendance or financial records.
+  return {uid:p.uid,name:p.name,role:p.role,present,first:spans[0]?.[0]??null,last:spans.at(-1)?.[1]??null,returns,
+   disconnects:known?logs.filter(l=>l.outReason==='disconnect'||l.outReason==='server').length:null,
+   disconnectsPartial:known<logs.length,
+   late:p.role==='teacher'&&present?Math.max(0,spans[0][0]-r.start):a?.late??null,
+   shared:a?.shared??null,percent:a?.percent??null,
+   status:cancelled?'cancelled':!present?'absent':p.role==='student'&&!a?.total?'noTeacher':p.role==='student'&&!a.shared?'noOverlap':'present',
+   quality:samples?{samples,weak,offline,metrics:Object.fromEntries(Object.entries(metrics).map(([k,m])=>[k,{avg:Math.round(m.sum/m.n*10)/10,max:m.max}]))}:null}
+ }
+ return {version:1,cancelled,held:!!r.started,people:r.people.filter(p=>c.role!=='student'||p.uid===c.uid).map(participant)}
 }
 
 function tasks(r,c){
