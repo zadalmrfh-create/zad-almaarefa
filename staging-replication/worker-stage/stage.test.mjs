@@ -23,7 +23,7 @@ test('stage API persists source and checkpoints across object restart; outage, r
  const request=(step,k=key)=>new Request('https://stage.invalid/'+step,{method:'POST',headers:{Authorization:'Bearer '+k}});
  const names=['zad-meet-1','zad-meet-2','zad-chat-1','zad-chat-2'];
  globalThis.fetch=async(url,init)=>{
-  const u=new URL(url);assert.equal(u.hostname,'firestore.googleapis.com');
+  const u=new URL(url);assert.equal(u.hostname,'firestore.googleapis.com');assert.equal(init.redirect,'manual');
   const target=names.find(n=>u.pathname.includes('/projects/'+n+'/'));assert.ok(target);
   if(ports){
    const actual=String(url).replace('https://firestore.googleapis.com','http://127.0.0.1:'+ports[names.indexOf(target)]).replace('/projects/'+target+'/','/projects/demo-'+target+'/');

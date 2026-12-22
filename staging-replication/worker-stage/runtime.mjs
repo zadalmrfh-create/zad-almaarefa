@@ -32,8 +32,11 @@ function unpack(doc,name){
  if(!doc||doc.name!==name||!doc.fields||Object.keys(doc.fields).length!==keys.length)return null;
  return {service:doc.fields.service?.stringValue,seq:Number(doc.fields.seq?.integerValue),op:doc.fields.op?.stringValue,body:doc.fields.body?.stringValue,hash:doc.fields.hash?.stringValue};
 }
+function mirrorFailure(code,target,phase,kind){
+ const error=new Error(code);error.stageDiagnostic={target,phase,kind};return error;
+}
 export class FirestoreStageMirror{
- constructor({target,run,token,fetcher=fetch,timeout=8000}){
+ constructor({target,run,token,fetcher=fetch,timeout=12000}){
   if(!Object.hasOwn(projects,target)||!stageId(run)||typeof token!=='function'||!Number.isSafeInteger(timeout)||timeout<100||timeout>30000)throw Error('invalid staging configuration');
   this.target=target;this.service=target.startsWith('meet')?'meet':'chat';this.token=token;this.fetcher=fetcher;this.timeout=timeout;
   this.name='projects/'+projects[target]+'/databases/(default)/documents/zad_staging_runs/'+run+'/events';
@@ -41,19 +44,30 @@ export class FirestoreStageMirror{
  }
  async request(suffix,method,body){
   const access=await this.token(this.target);
-  if(typeof access!=='string'||!access||access.length>8192||/[\r\n]/.test(access))throw Error('AUTH_UNAVAILABLE');
+  if(typeof access!=='string'||!access||access.length>8192||/[\r\n]/.test(access))throw mirrorFailure('AUTH_UNAVAILABLE',this.target,method,'TOKEN_NOT_READY');
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),this.timeout);
+  let response;
   try{
-   const response=await this.fetcher(this.root+suffix,{method,headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},redirect:'error',signal:controller.signal,...body&&{body:JSON.stringify(body)}});
-   let doc=null;if(response.ok)doc=await response.json();else await response.body?.cancel().catch(()=>{});
+   // manual is supported on the original Worker compatibility date.
+   // Never forward authorization to a redirect destination.
+   response=await this.fetcher(this.root+suffix,{method,headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},redirect:'manual',signal:controller.signal,...body&&{body:JSON.stringify(body)}});
+   if(response.status>=300&&response.status<400)throw mirrorFailure('MIRROR_REDIRECT',this.target,method,'HTTP_'+response.status);
+   let doc=null;
+   if(response.ok){
+    try{doc=await response.json()}catch{throw mirrorFailure('MIRROR_INVALID_JSON',this.target,method,'HTTP_'+response.status)}
+   }else {try{await response.body?.cancel()}catch{}}
    return {status:response.status,doc};
-  }catch{throw Error('MIRROR_UNAVAILABLE')}finally{clearTimeout(timer)}
+  }catch(err){
+   if(err?.stageDiagnostic)throw err;
+   const kind=controller.signal.aborted||err?.name==='AbortError'?'TIMEOUT':err?.name==='TypeError'?'TYPE_ERROR':'NETWORK_ERROR';
+   throw mirrorFailure('MIRROR_UNAVAILABLE',this.target,method,kind);
+  }finally{clearTimeout(timer)}
  }
  async createOrRead(e){
   if(e?.service!==this.service||!synthetic(e)||!await authentic(e))throw Error('SYNTHETIC_ONLY');
   const r=await this.request('?documentId='+e.seq,'POST',{fields:pack(e)});
   if(r.status===409)return this.read(e.seq);
-  if(r.status!==200)throw Error('CREATE_'+r.status);
+  if(r.status!==200)throw mirrorFailure('CREATE_'+r.status,this.target,'POST','HTTP_'+r.status);
   const observed=unpack(r.doc,this.name+'/'+e.seq);
   if(!await equalEvent(e,observed))throw Error('MIRROR_CONFLICT');
   return observed;
@@ -62,7 +76,7 @@ export class FirestoreStageMirror{
   if(!seqOK(seq))throw Error('invalid sequence');
   const r=await this.request('/'+seq,'GET');
   if(r.status===404)return null;
-  if(r.status!==200)throw Error('READ_'+r.status);
+  if(r.status!==200)throw mirrorFailure('READ_'+r.status,this.target,'GET','HTTP_'+r.status);
   const e=unpack(r.doc,this.name+'/'+seq);
   if(!e||e.service!==this.service||e.seq!==seq||!synthetic(e)||!await authentic(e))throw Error('MIRROR_CONFLICT');
   return e;

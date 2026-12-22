@@ -68,8 +68,10 @@ export class ZadStage{
    return reply({ok:true,step,simulatedPrimaryOutage:unavailable.size>0,...s.summary()});
   }catch(err){
    const message=String(err?.message||'FAIL');
-   const safe=/^(CHECK_[A-Z0-9_]+|MIRROR_(UNAVAILABLE|CONFLICT)|CREATE_\d+|READ_\d+|AUTH_UNAVAILABLE|SYNTHETIC_ONLY|IDEMPOTENCY_CONFLICT|BAD_CHECKPOINT|THREAD_CONFLICT)$/.test(message)?message:'STAGE_FAILED';
-   return reply({ok:false,step,error:safe},502);
+   const safe=/^(CHECK_[A-Z0-9_]+|MIRROR_(UNAVAILABLE|CONFLICT|REDIRECT|INVALID_JSON)|CREATE_\d+|READ_\d+|AUTH_UNAVAILABLE|SYNTHETIC_ONLY|IDEMPOTENCY_CONFLICT|BAD_CHECKPOINT|THREAD_CONFLICT)$/.test(message)?message:'STAGE_FAILED';
+   const d=err?.stageDiagnostic;
+   const diagnostic=d&&ids.includes(d.target)&&['GET','POST'].includes(d.phase)&&/^(HTTP_[1-5][0-9][0-9]|TIMEOUT|TYPE_ERROR|NETWORK_ERROR|TOKEN_NOT_READY)$/.test(d.kind)?{target:d.target,phase:d.phase,kind:d.kind}:undefined;
+   return reply({ok:false,step,error:safe,...diagnostic&&{diagnostic}},502);
   }finally{this.busy=false}
  }
 }

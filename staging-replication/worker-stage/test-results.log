@@ -1,32 +1,34 @@
-✔ attendance and debit are one atomic synthetic transaction; no duplicate on retry (6.299065ms)
-✔ chat nonce uniqueness and payload conflict exactly like existing source IDs (1.408213ms)
-✔ both independent service pairs replicate and read primary (1991.856098ms)
-✔ primary outages switch automatically to current secondary for each service (218.972626ms)
-✔ ack lost after remote commit retries same ID, never advances a false checkpoint (182.683699ms)
-✔ stale secondary is not used, canonical serves latest events and catches up on recovery (164.934444ms)
-✔ corrupt response or replica conflict is rejected without advancing checkpoint (161.066899ms)
-✔ canonical restart persists log and acknowledgment and resumes writes; both down never lose effects (52.245023ms)
-✔ parallel flush cannot skip events; new data with non-test identifiers rejected (162.216444ms)
-✔ Firestore emulator denies unauthenticated direct client reads and writes on all four projects (1016.370041ms)
-✔ real network disconnection falls back to independent emulator with current data (86.503074ms)
-✔ attendance IDs are collision-free when both identifiers contain delimiters (1.449792ms)
-✔ mixed traffic survives a prolonged primary outage, lost acknowledgment and source restart (1115.88586ms)
-✔ transaction-bound source journal rolls back with room/message writes and has no finance effects (6.57142ms)
-✔ actual chat sender/nonce uniqueness never adds another mirrored event on retry (1977.568662ms)
-✔ room insert/replace and deletion are captured without invoking attendance approval (256.048976ms)
-✔ chat body deletion never resurrects a message from an outdated or recovered replica (197.312175ms)
-✔ a mutation during replica read cannot return a stale room projection (47.568715ms)
-✔ portable Worker adapter replicates room and chat to all four independent databases (1983.829318ms)
-✔ fallback rejects offline, denied, corrupt or lagging mirrors, and recovers retries (428.457859ms)
-✔ deleted message cannot be served from stale replica and retry does not create another message (93.402121ms)
-✔ no external request for non-synthetic payload or arbitrary project; no read without authority (51.928142ms)
-✔ stage API persists source and checkpoints across object restart; outage, retry, deletion and recovery (2716.523349ms)
-✔ atomic outbox, identical retries, and changed chat nonce reject even after deletion (7.49236ms)
-ℹ tests 24
+✔ attendance and debit are one atomic synthetic transaction; no duplicate on retry (6.124617ms)
+✔ chat nonce uniqueness and payload conflict exactly like existing source IDs (1.622069ms)
+✔ both independent service pairs replicate and read primary (1993.409579ms)
+✔ primary outages switch automatically to current secondary for each service (206.509215ms)
+✔ ack lost after remote commit retries same ID, never advances a false checkpoint (141.621782ms)
+✔ stale secondary is not used, canonical serves latest events and catches up on recovery (134.373258ms)
+✔ corrupt response or replica conflict is rejected without advancing checkpoint (143.459277ms)
+✔ canonical restart persists log and acknowledgment and resumes writes; both down never lose effects (44.708409ms)
+✔ parallel flush cannot skip events; new data with non-test identifiers rejected (154.665943ms)
+✔ Firestore emulator denies unauthenticated direct client reads and writes on all four projects (709.461987ms)
+✔ real network disconnection falls back to independent emulator with current data (63.26218ms)
+✔ attendance IDs are collision-free when both identifiers contain delimiters (1.094948ms)
+✔ mixed traffic survives a prolonged primary outage, lost acknowledgment and source restart (1284.956656ms)
+✔ transaction-bound source journal rolls back with room/message writes and has no finance effects (9.470844ms)
+✔ actual chat sender/nonce uniqueness never adds another mirrored event on retry (1861.679175ms)
+✔ room insert/replace and deletion are captured without invoking attendance approval (218.590024ms)
+✔ chat body deletion never resurrects a message from an outdated or recovered replica (174.391689ms)
+✔ a mutation during replica read cannot return a stale room projection (65.504293ms)
+✔ portable Worker adapter replicates room and chat to all four independent databases (1884.521002ms)
+✔ fallback rejects offline, denied, corrupt or lagging mirrors, and recovers retries (371.571945ms)
+✔ deleted message cannot be served from stale replica and retry does not create another message (100.816195ms)
+✔ no external request for non-synthetic payload or arbitrary project; no read without authority (31.13875ms)
+✔ older Cloudflare redirect mode is compatible; redirect response never forwards credentials (1.955133ms)
+✔ network failures and malformed JSON expose only safe target, phase and error kind (0.773398ms)
+✔ stage API persists source and checkpoints across object restart; outage, retry, deletion and recovery (2506.395915ms)
+✔ atomic outbox, identical retries, and changed chat nonce reject even after deletion (6.519057ms)
+ℹ tests 26
 ℹ suites 0
-ℹ pass 24
+ℹ pass 26
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 5366.249361
+ℹ duration_ms 5042.285553

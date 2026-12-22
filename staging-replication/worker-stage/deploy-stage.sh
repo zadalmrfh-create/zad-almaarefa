@@ -94,7 +94,7 @@ done
 echo 'Worker route ready; waiting 30 seconds for edge propagation...'
 sleep 30
 request_retry(){
-  local path="$1" auth="$2" attempts=15
+  local path="$1" auth="$2" attempts=15 network_retries=0
   local -a headers=()
   [[ "$auth" == yes ]] && headers=(-H "Authorization: Bearer $KEY")
   for I in $(seq 1 "$attempts"); do
@@ -103,6 +103,12 @@ request_retry(){
     if [[ "$HTTP" == 000 ]] || { [[ "$HTTP" == 404 ]] && grep -qi '1042' result.json; } || { [[ "$HTTP" == 409 ]] && grep -q '"error":"BUSY"' result.json; }; then
       echo "Retry $path: HTTP $HTTP (routing/transient $I/$attempts)"
       [[ "$I" == "$attempts" ]] || sleep 8
+      continue
+    fi
+    if [[ "$HTTP" == 502 ]] && grep -q '"error":"MIRROR_UNAVAILABLE"' result.json && grep -Eq '"kind":"(NETWORK_ERROR|TIMEOUT)"' result.json && [[ "$network_retries" -lt 3 ]]; then
+      network_retries=$((network_retries+1))
+      echo "Retry $path: temporary Firebase transport failure ($network_retries/3)"
+      sleep 5
       continue
     fi
     return 0
