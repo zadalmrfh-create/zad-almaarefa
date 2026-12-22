@@ -1,0 +1,32 @@
+✔ attendance and debit are one atomic synthetic transaction; no duplicate on retry (4.496102ms)
+✔ chat nonce uniqueness and payload conflict exactly like existing source IDs (1.192826ms)
+✔ both independent service pairs replicate and read primary (1777.261063ms)
+✔ primary outages switch automatically to current secondary for each service (162.511984ms)
+✔ ack lost after remote commit retries same ID, never advances a false checkpoint (131.19899ms)
+✔ stale secondary is not used, canonical serves latest events and catches up on recovery (107.827467ms)
+✔ corrupt response or replica conflict is rejected without advancing checkpoint (119.705304ms)
+✔ canonical restart persists log and acknowledgment and resumes writes; both down never lose effects (59.522613ms)
+✔ parallel flush cannot skip events; new data with non-test identifiers rejected (179.970317ms)
+✔ Firestore emulator denies unauthenticated direct client reads and writes on all four projects (758.150252ms)
+✔ real network disconnection falls back to independent emulator with current data (74.540809ms)
+✔ attendance IDs are collision-free when both identifiers contain delimiters (1.780543ms)
+✔ mixed traffic survives a prolonged primary outage, lost acknowledgment and source restart (861.995978ms)
+✔ transaction-bound source journal rolls back with room/message writes and has no finance effects (5.243898ms)
+✔ actual chat sender/nonce uniqueness never adds another mirrored event on retry (1635.877227ms)
+✔ room insert/replace and deletion are captured without invoking attendance approval (274.58368ms)
+✔ chat body deletion never resurrects a message from an outdated or recovered replica (179.080602ms)
+✔ a mutation during replica read cannot return a stale room projection (44.190917ms)
+✔ portable Worker adapter replicates room and chat to all four independent databases (1620.017738ms)
+✔ fallback rejects offline, denied, corrupt or lagging mirrors, and recovers retries (330.614841ms)
+✔ deleted message cannot be served from stale replica and retry does not create another message (76.228623ms)
+✔ no external request for non-synthetic payload or arbitrary project; no read without authority (36.071261ms)
+✔ stage API persists source and checkpoints across object restart; outage, retry, deletion and recovery (2217.571046ms)
+✔ atomic outbox, identical retries, and changed chat nonce reject even after deletion (3.82542ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4368.924636
