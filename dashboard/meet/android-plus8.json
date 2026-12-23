@@ -2,6 +2,6 @@
   "versionCode": 57,
   "version": "0.57",
   "mandatory": true,
-  "sha256": "cb9e20e7e0227c425521514310644be4d3afa5a8c038da877e5048bf9a41ae85",
+  "sha256": "52cff9bdda1c20adc00c157a7394b9c1fbfcb16bf66619ec863f6fd7c733de4a",
   "notes": "سبورة بملء الشاشة، صفحات مستقلة داخل الحصة، وبث شاشة متكيف مع الشبكات الضعيفة مع أولوية الصوت."
 }
