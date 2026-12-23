@@ -1,13 +1,13 @@
 import {suggestedPrice} from './rates.mjs';
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=33';
-import {openSocket,directory,admin,approved,approve} from './platform.js?v=reports56';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=workspace57';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=33';
-import {media} from './media.js?v=reports56';
+import {media} from './media.js?v=workspace57';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
 function note(s){$('notice').textContent=s;show('notice',!!s)}
-function view(id){document.body.dataset.meetView=id;if(id!=='call')closeSheets();if(id!=='lobby'&&$('installApple'))$('installApple').hidden=true;for(const v of ['lobby','preview','wait','call'])show(v,v===id)}
+function view(id){const previous=document.body.dataset.meetView;document.body.dataset.meetView=id;if(id==='call'&&previous!==id)setCallPane('video',false);if(id!=='call')closeSheets();if(id!=='lobby'&&$('installApple'))$('installApple').hidden=true;for(const v of ['lobby','preview','wait','call'])show(v,v===id)}
 // Keep the original media controls and their permission checks.
 const dock=$('controls'),more=$('moreMeet'),menu=$('meetMenu'),prefs=$('meetSettings');
 function dockLabels(){
@@ -36,10 +36,58 @@ function closeSheets(){
  if(menu.open){menu.close();return true}
  return false
 }
-window.zadDismissSheet=closeSheets;
-$('goChat').onclick=()=>{$('text').scrollIntoView({block:'center'});$('text').focus()};
-$('goPeople').onclick=()=>$('people').scrollIntoView({block:'center'});
-$('board').addEventListener('click',()=>{if($('pad').hidden)setTimeout(()=>{if(!$('pad').hidden)$('pad').scrollIntoView({block:'start'})},100)});
+// Independent call pages. Keep the original media nodes and controls mounted.
+const call=$('call'),stage=call.querySelector('.stage'),oldAside=stage.querySelector('aside');
+const callNav=el('nav','','callNav');callNav.setAttribute('aria-label','صفحات الحصة');
+const panels=el('div','','callPages');
+const pageNodes={};
+for(const [name,label] of [['video','المكالمة'],['board','السبورة'],['people','المشاركون'],['chat','المحادثة'],['tools','الأدوات']]){
+ const pane=el('section','','callPage');pane.id='callPane-'+name;pageNodes[name]=pane;
+ const b=button(label,()=>setCallPane(name));b.dataset.pane=name;b.setAttribute('aria-controls',pane.id);callNav.append(b);panels.append(pane);
+}
+stage.before(callNav,panels);
+const stats=$('linkStatus').parentElement;
+pageNodes.video.append($('tiles'),stats);
+const emptyBoard=el('div','','boardEmpty');
+emptyBoard.append(el('h3','سبورة الحصة'),el('p','عند مشاركة السبورة ستظهر هنا بملء المساحة.'));
+const startBoard=button('فتح السبورة',()=>$('board').click(),'primary');
+emptyBoard.append(startBoard);
+pageNodes.board.append(emptyBoard,$('pad'),$('guestBoard'));
+for(const [name,heading,content] of [['people','المشاركون',$('people')],['chat','المحادثة الجماعية',$('messages')]]){
+ const card=el('div','','card callPanelCard');card.append(el('h3',heading));
+ if(name==='people')card.append($('handsLive'));
+ if(name==='chat')card.append(oldAside.querySelector('small'));
+ card.append(content);if(name==='chat')card.append($('chat'));pageNodes[name].append(card);
+}
+pageNodes.tools.append($('liveQuiz'),$('qualityPanel'));
+const shareOptions=$('shareOptions');if(shareOptions)pageNodes.video.append(shareOptions);
+// The native share dialog and the controls must stay outside individually hidden panes.
+for(const child of [...stage.querySelectorAll('dialog')])call.append(child);
+call.append(dock);stage.remove();
+function setCallPane(name,scroll=true){
+ if(!pageNodes[name])return;
+ document.body.dataset.callPane=name;
+ for(const [key,pane] of Object.entries(pageNodes))pane.hidden=key!==name;
+ for(const b of callNav.children)b.setAttribute('aria-pressed',String(b.dataset.pane===name));
+ if(scroll){window.scrollTo(0,0);requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))}
+}
+function syncBoardPage(){
+ const localOpen=!$('pad').hidden,guestOpen=!$('guestBoard').hidden;
+ emptyBoard.hidden=localOpen||guestOpen;startBoard.hidden=$('board').hidden||$('board').disabled;
+ pageNodes.board.classList.toggle('localBoardOpen',localOpen);
+}
+let boardWasOpen=false,guestWasOpen=false;
+const watchBoard=new MutationObserver(()=>{
+ const localOpen=!$('pad').hidden,guestOpen=!$('guestBoard').hidden;
+ const opened=localOpen&&!boardWasOpen||guestOpen&&!guestWasOpen;boardWasOpen=localOpen;guestWasOpen=guestOpen;
+ syncBoardPage();
+ if(document.body.dataset.meetView==='call'&&opened)setCallPane('board');
+});
+for(const id of ['pad','guestBoard','board'])watchBoard.observe($(id),{attributes:true,attributeFilter:['hidden','disabled']});
+setCallPane('video',false);syncBoardPage();
+window.zadDismissSheet=()=>{if(closeSheets())return true;if(document.body.dataset.meetView==='call'&&document.body.dataset.callPane!=='video'){setCallPane('video');return true}return false};
+$('goChat').onclick=()=>setCallPane('chat');
+$('goPeople').onclick=()=>setCallPane('people');
 const qualityMenu=$('callQuality');
 for(const opt of $('quality').options)qualityMenu.add(opt.cloneNode(true));
 function updateThemeButton(){
@@ -169,7 +217,7 @@ let reportVersion=0,reportUI=null,reportLoading=null;
    const mod=await reportLoading;
    if(!reportUI)reportUI=mod.createReportUI(host,()=>({rows,role,uid,now:now(),authenticated,scheduleLoaded}),async(student,account)=>{
     if(role!=='admin'||uid!==account||!authenticated)throw Error('permission');
-    const mod=await import('./platform.js?v=reports56');
+    const mod=await import('./platform.js?v=workspace57');
     return mod.reportFinance(student,account)
    },note);
    if(!host.hidden)reportUI.open(id)
@@ -397,7 +445,7 @@ function drawQuiz(m){
  $('hand').setAttribute('aria-pressed',String(!!self.hand));
  show('liveQuiz',host||!!q);show('composeQuiz',host&&(!q||q.closed));
  if(!host||q&&!q.closed)show('quizForm',false);
- if(q&&currentQuiz?.id!==q.id)$('quizForm').reset();
+ if(q&&currentQuiz?.id!==q.id){$('quizForm').reset();if(!host&&!q.closed)setCallPane('tools')}
  currentQuiz=q;body.replaceChildren();quizTick();if(!q)return;
  body.append(el('h3',q.text));
  q.choices.forEach((choice,i)=>{

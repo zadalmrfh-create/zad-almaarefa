@@ -275,3 +275,68 @@ body[data-meet-view=call] main{margin-top:12px}
 @media(max-width:550px){.reportFilters{grid-template-columns:1fr 1fr}.reportFilters label:last-child{grid-column:1/-1}.reportDetails{grid-template-columns:repeat(2,minmax(0,1fr))}.reportStat{padding:9px}.reportPerson{padding:10px}}
 
 @media(min-width:691px){.meetNav{grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+/* Discrete workspaces, a full-size whiteboard, and consistent call navigation. */
+.meetNav{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:5px;align-items:center;direction:rtl}
+.meetNav>button,.meetNav>#platformChat{flex:1 0 auto;width:auto;min-width:112px;white-space:nowrap;max-width:none}
+.meetNav>#platformChat .zc-launch{white-space:nowrap}
+.callNav{display:flex;flex-wrap:nowrap;gap:6px;padding:5px;border:1px solid var(--line);border-radius:15px;background:var(--card);margin:8px 0;overflow-x:auto;scrollbar-width:thin}
+.callNav>button{flex:1 0 auto;margin:0;min-width:0;border:0;padding:10px 12px;border-radius:10px;color:var(--sub);background:transparent;font-size:13px;white-space:nowrap;box-shadow:none}
+.callNav>button[aria-pressed=true]{background:var(--accent);color:#fff}
+.callPages,.callPage{min-width:0}
+.callPage[hidden],.boardEmpty[hidden],#pad[hidden],#guestBoard[hidden]{display:none!important}
+.callPanelCard{margin:0;min-height:180px}
+#callPane-chat .callPanelCard{display:flex;flex-direction:column;min-height:min(56vh,500px)}
+#callPane-chat #messages{flex:1;max-height:50vh;overflow-y:auto}
+#callPane-chat #chat{margin-top:auto}
+#callPane-chat #text{flex:1;min-width:0}
+#callPane-people #people>div{padding:10px 0}
+#callPane-video #tiles{max-width:1100px;margin:auto;min-height:200px}
+#callPane-video #tiles:has(figure:only-child){grid-template-columns:minmax(0,1fr)}
+#callPane-video #tiles:has(figure:only-child) figure:not(.theater){max-width:620px;width:100%;margin:auto}
+#callPane-video #tiles figure.big{grid-column:1/-1}
+#callPane-video #tiles figure.big .viewPane{max-height:60vh}
+.boardEmpty{text-align:center;padding:24px;border:1px dashed var(--line);border-radius:14px;background:var(--card)}
+body[data-meet-view=call][data-call-pane=board] header{display:none}
+body[data-meet-view=call][data-call-pane=board] main{width:100%;max-width:none;margin:0 auto}
+body[data-meet-view=call][data-call-pane=board] #call{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:0;padding:5px 8px calc(84px + env(safe-area-inset-bottom));overflow:hidden}
+body[data-meet-view=call][data-call-pane=board] #call>.row{flex:0 0 auto;margin:0;padding:5px 10px;min-height:36px;box-shadow:none}
+body[data-meet-view=call][data-call-pane=board] #topic{font-size:14px;margin:0}
+body[data-meet-view=call][data-call-pane=board] #clock{font-size:12px}
+body[data-meet-view=call][data-call-pane=board] .callNav{flex:0 0 auto;margin:5px 0}
+body[data-meet-view=call][data-call-pane=board] .callPages{flex:1 1 0;min-height:0;display:flex;flex-direction:column}
+#callPane-board:not([hidden]){display:flex;flex:1;min-height:0;flex-direction:column}
+#callPane-board #pad:not([hidden]),#callPane-board #guestBoard:not([hidden]){display:flex;flex:1;flex-direction:column;min-height:0;padding:8px;margin:0;gap:5px;border-radius:13px;overflow:hidden}
+#callPane-board.localBoardOpen #guestBoard{display:none}
+#pad h3,#guestBoard h3{font-size:14px;line-height:1.35;margin:0 0 2px}
+#pad>small{display:none}
+#pad .tools,#guestBoard .tools{flex:0 0 auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;margin:0;padding-bottom:3px;gap:5px;align-items:center;white-space:nowrap;font-size:12px}
+#pad .tools>*,#guestBoard .tools>*{flex:none}
+#pad .tools button,#guestBoard .tools button,#pad .tools select,#guestBoard .tools select{padding:6px 9px;font-size:12px;min-height:34px;border-radius:8px}
+#pad .tools input[type=color],#guestBoard .tools input[type=color]{width:38px;height:34px;padding:3px;margin:0}
+#pad .tools input[type=file]{display:none}
+#pad .tools label:has(input[type=file]){border:1px solid var(--line);border-radius:8px;padding:6px 9px;cursor:pointer;font-weight:700}
+.boardScroll{flex:1 1 auto;min-height:0;margin:0;background:#e0e7eb;border-radius:8px;overscroll-behavior:contain;direction:ltr}
+.boardScroll canvas{height:auto;margin:auto;flex:none;max-width:none;box-shadow:0 2px 8px #0002}
+@media(max-width:690px){
+ .meetNav>button,.meetNav>#platformChat{min-width:104px}
+ .callNav{gap:2px;padding:3px}
+ .callNav>button{font-size:11px;padding:10px 6px}
+ #callPane-video #tiles{min-height:120px;padding:6px;gap:6px}
+ #callPane-video #tiles figure.big .viewPane{max-height:48vh}
+ body[data-meet-view=call][data-call-pane=board] #call{padding:4px 4px calc(77px + env(safe-area-inset-bottom))}
+ #callPane-board #pad:not([hidden]),#callPane-board #guestBoard:not([hidden]){padding:5px}
+}
+@media(max-height:480px){
+ body[data-meet-view=call][data-call-pane=board] #call{padding-bottom:64px}
+ body[data-meet-view=call][data-call-pane=board] #controls button{height:44px}
+ body[data-meet-view=call][data-call-pane=board] #controls button::before{width:18px;height:18px}
+ body[data-meet-view=call][data-call-pane=board] #controls{padding-block:4px}
+}
+
+#tiles figure.sharedVisual:not(.theater) .viewPane{aspect-ratio:16/9;height:auto;max-height:65vh}
+#tiles figure.sharedVisual:not(.theater) video{object-fit:contain}
+#tiles figure.sharedVisual.portraitView:not(.theater) .viewPane{height:min(64vh,120vw);aspect-ratio:auto}
+body[data-meet-view=call] header{padding-block:7px}
+body[data-meet-view=call] .brand img{width:34px;height:34px}
+body[data-meet-view=call] .brand small{display:none}

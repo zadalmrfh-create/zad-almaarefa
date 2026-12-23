@@ -1,5 +1,5 @@
 import {iceServers} from './config.js';
-import {initBoard,pinch} from './board.js?v=19';
+import {initBoard,pinch} from './board.js?v=workspace57';
 // Per connection. Loss is a ratio and all times here are in milliseconds.
 export function audioPressure(loss=0,jitter=0,concealed=0){
  return loss>=.06||jitter>=65||concealed>=.09?2:loss>=.018||jitter>=28||concealed>=.025?1:0
@@ -19,11 +19,14 @@ export function linkPressure(p,local,remote,capacity,rtt,videoLoss,now){
 }
 // Reserve voice and signaling bandwidth, and cap the combined screen streams.
 export function screenProfile(level,capacity=Infinity,viewers=1,saver=false){
- if(level>=2)return {bitrate:0,fps:0,edge:640};
  const n=Math.max(1,viewers);
- const available=Number.isFinite(capacity)?Math.max(0,(capacity-90)*650):380000;
- const budget=Math.min(available,Math.floor(960000/n),level||saver?160000:850000);
- if(budget<180000)return {bitrate:Math.min(140000,Math.max(45000,Math.floor(budget/10000)*10000)),fps:4,edge:640};
+ const available=Number.isFinite(capacity)?Math.max(0,(capacity-85)*650):380000;
+ const budget=Math.min(available,Math.floor(960000/n),level>=2?65000:level||saver?160000:850000);
+ // Keep a low-rate shared document alive rather than hiding it at the first weak sample.
+ // Suspend only when there is no meaningful bandwidth left after voice.
+ if(budget<18000)return {bitrate:0,fps:0,edge:360};
+ if(budget<80000)return {bitrate:Math.floor(budget/5000)*5000,fps:budget<40000?1:2,edge:budget<40000?360:480};
+ if(budget<180000)return {bitrate:Math.min(140000,Math.floor(budget/10000)*10000),fps:4,edge:640};
  if(budget<430000)return {bitrate:Math.floor(budget/20000)*20000,fps:8,edge:960};
  return {bitrate:Math.floor(budget/50000)*50000,fps:12,edge:1280}
 }
@@ -243,10 +246,10 @@ export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
   let lastCamera=null,lastDraw=-Infinity;
   const sourceCanvas=screen===source;
   function draw(){
-   const active=[...peers.values()].filter(p=>(p.level||0)<2);
-   const profiles=active.map(p=>screenProfile(p.level||0,p.shareCapacity,peers.size,saver.checked));
-   const edge=Math.max(640,...profiles.map(p=>p.edge),!peers.size?960:0);
-   const fps=Math.max(4,...profiles.map(p=>p.fps),!peers.size?8:0);
+   const active=[...peers.values()];
+   const profiles=active.map(p=>screenProfile(Math.max(p.level||0,saver.checked?1:0),p.shareCapacity,peers.size,saver.checked));
+   const edge=Math.max(360,...profiles.map(p=>p.edge),!peers.size?960:0);
+   const fps=Math.max(1,...profiles.map(p=>p.fps),!peers.size?8:0);
    const now=performance.now();
    if(now-lastDraw<1000/fps-3)return false;
    if(!sourceCanvas&&screen.readyState<2)return false;
@@ -255,7 +258,7 @@ export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
    const w=screen.videoWidth||screen.width||cfg.width||1280,h=screen.videoHeight||screen.height||cfg.height||720;
    const scale=Math.min(1,edge/Math.max(w,h));
    const W=2*Math.ceil(w*scale/2),H=2*Math.ceil(h*scale/2);
-   const cam=track('video'),side=H>W&&cam?2*Math.floor(Math.min(W*.45,(H-W-12)/2)):0;
+   const cam=edge>=640?track('video'):null,side=H>W&&cam?2*Math.floor(Math.min(W*.45,(H-W-12)/2)):0;
    const wide=side>80?W+side:W;
    if(output.width!==wide||output.height!==H){output.width=wide;output.height=H}
    if(wide>W){g.fillStyle='#0a1c2b';g.fillRect(W,0,wide-W,H)}
@@ -275,9 +278,11 @@ export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
   }
   draw();
   // Canvas capture on frame arrival, not a second asynchronous queue. In older
-  // WebViews without requestFrame, a bounded 12 fps stream remains supported.
-  const result=output.captureStream(12).getVideoTracks()[0];
+  // WebViews without requestFrame, a bounded 8 fps stream remains supported.
+  let result=output.captureStream(0).getVideoTracks()[0];
+  if(typeof result?.requestFrame!=='function'){result?.stop();result=output.captureStream(8).getVideoTracks()[0]}
   refreshShare=()=>{if(draw())result.requestFrame?.()};
+  result.requestFrame?.();
   const timer=sourceCanvas?null:setInterval(refreshShare,83);
   if(screen!==source)source.onended=unshare;
   sharedFrame=output;
@@ -307,6 +312,7 @@ export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
  }
  function renderVisual(id,value,force=false){
   const t=tiles.get(id);if(!t||(!force&&t.visual===value&&t.initialized))return;
+  if(t.visual!==value){t.el.classList.toggle('big',value==='screen'||value==='board');t.el.classList.toggle('sharedVisual',value==='screen'||value==='board')}
   t.initialized=true;t.visual=value;hideFrame(t);
   const video=t.video,epoch=t.epoch;
   const live=()=>tiles.get(id)===t&&epoch===t.epoch&&t.visual!=='off'&&video.srcObject?.getVideoTracks().some(x=>x.readyState==='live'&&x.enabled&&!x.muted);
@@ -350,8 +356,9 @@ export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
   if(me&&value!==announced){announced=value;send('visual',{value})}
   for(const p of peers.values()){
    const outgoing=outbound();
-   if(p.video&&p.video.track!==(p.level===2?null:video))
-    p.video.replaceTrack(p.level===2?null:video).then(()=>limit(p)).catch(()=>note('تعذّر تغيير مصدر الصورة'));
+   const desired=display?(screenProfile(Math.max(p.level||0,saver.checked?1:0),p.shareCapacity,peers.size,saver.checked).bitrate?video:null):(p.level===2?null:video);
+   if(p.video&&p.video.track!==desired)
+    p.video.replaceTrack(desired).then(()=>limit(p)).catch(()=>note('تعذّر تغيير مصدر الصورة'));
    else limit(p);
    if(p.audio&&p.audio.track!==outgoing)
     p.audio.replaceTrack(outgoing).then(()=>tuneVoice(p)).catch(()=>note('تعذّر تغيير مصدر الصوت'));
@@ -628,9 +635,9 @@ export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
  async function limit(p){
   const sender=p.video,source=display||track('video');
   if(!sender||!source||p.adjusting||p.pc.signalingState!=='stable')return;
-  const level=Math.max(p.level||0,saver.checked?1:0),off=level===2;
+  const level=Math.max(p.level||0,saver.checked?1:0);
   const height=source.getSettings?.().height||360;
-  const shared=display?screenProfile(level,p.shareCapacity,peers.size,saver.checked):null;
+  const shared=display?screenProfile(level,p.shareCapacity,peers.size,saver.checked):null,off=shared?!shared.bitrate:level===2;
   const fps=shared?shared.fps:level?7:18;
   const bitrate=shared?shared.bitrate:level?85000:height>480?1150000:520000;
   const scale=shared?Math.max(1,(Math.max(height,source.getSettings?.().width||height))/shared.edge):level?Math.max(1,height/180):1;
@@ -644,7 +651,7 @@ export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
    }
    // Reattach only the current visual, never a stopped camera or share.
    if(sender.track!==source&&source.readyState==='live')await sender.replaceTrack(source);
-   if(source!==(display||track('video'))||p.level===2)return;
+   if(source!==(display||track('video')))return;
    const params=sender.getParameters();
    if(!params.encodings?.length)return;
    for(const e of params.encodings){
@@ -652,7 +659,7 @@ export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
     e.scaleResolutionDownBy=scale;
    }
    if(shared)try{
-    params.degradationPreference='maintain-resolution';
+    params.degradationPreference=level?'balanced':'maintain-resolution';
     for(const e of params.encodings){e.priority='low';e.networkPriority='low'}
     await sender.setParameters(params);
    }catch{
@@ -789,7 +796,7 @@ export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
     }
    }
    if(s.type!=='remote-inbound-rtp')continue;
-   if(kind==='video'&&p.level===2)continue;
+   if(kind==='video'&&p.level===2&&!p.video?.track)continue;
    if(kind==='audio')remote=Math.max(remote,audioPressure(s.fractionLost,(s.jitter||0)*1000));
    if(kind==='video'&&Number.isFinite(s.fractionLost)){videoMeasured=true;videoLoss=Math.max(videoLoss,s.fractionLost)};
    if(s.roundTripTime!=null){known=true;rtt=Math.max(rtt,s.roundTripTime*1000)}
@@ -831,7 +838,7 @@ export function media($,send,note,fault=()=>{},reportQuality=()=>{}){
     }
     if(Object.keys(sample).length>1||sample.offline){scanLinks.lastQualityReport=at;try{reportQuality(sample)}catch{}}
    }
-   status.textContent=all.some(p=>p.level===2)?'أولوية الصوت • الفيديو متوقف للاتصال الضعيف':all.some(p=>p.level===1)?(display?'مشاركة خفيفة • أولوية الصوت':'جودة مخفّضة'):display?'مشاركة متكيفة • أولوية الصوت':saver.checked?'توفير البيانات':'جودة تلقائية'
+   status.textContent=all.some(p=>p.level===2)?(display?'أولوية الصوت • مشاركة اقتصادية حسب الشبكة':'أولوية الصوت • الكاميرا متوقفة للاتصال الضعيف'):all.some(p=>p.level===1)?(display?'مشاركة خفيفة • أولوية الصوت':'جودة مخفّضة'):display?'مشاركة متكيفة • أولوية الصوت':saver.checked?'توفير البيانات':'جودة تلقائية'
   }finally{scanning=false}
  }
  function peer(uid){

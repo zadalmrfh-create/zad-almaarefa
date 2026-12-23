@@ -7,7 +7,9 @@ test('screen sharing reserves audio and limits total bitrate and pixel work',()=
  const fast=screenProfile(0,2000,1),moderate=screenProfile(1,350,1),severe=screenProfile(2,120,1);
  assert.deepEqual(fast,{bitrate:850000,fps:12,edge:1280});
  assert.ok(moderate.bitrate<=140000&&moderate.fps===4&&moderate.edge===640);
- assert.deepEqual(severe,{bitrate:0,fps:0,edge:640});
+ assert.ok(severe.bitrate>0&&severe.bitrate<=25000&&severe.fps===1);
+ assert.equal(screenProfile(2,65,1).bitrate,0);
+ assert.ok(screenProfile(2,Infinity,1).bitrate<=65000);
  assert.ok(screenProfile(0,2000,3).bitrate*3<=960000);
  assert.ok(screenProfile(0,Infinity,1).bitrate<=380000);
  assert.ok(screenProfile(0,2000,1,true).bitrate<=160000);
@@ -77,14 +79,28 @@ async function run(){
  const ctx=new AudioContext(),src=ctx.createMediaStreamSource(remote.srcObject),an=ctx.createAnalyser();src.connect(an);const samples=new Float32Array(an.fftSize);
  await until(()=>{an.getFloatTimeDomainData(samples);return samples.some(x=>Math.abs(x)>.001)},'audio during screen share');
  if(voices.some(([s,t])=>s.track!==t))throw Error('microphone track replaced during screen start');
+ const pane=(d,n)=>d.querySelector('.callNav [data-pane="'+n+'"]');
+ pane(mobile,'chat').click();
+ if(el(mobile,'callPane-chat').hidden||!el(mobile,'callPane-video').hidden||!el(mobile,'callPane-people').hidden)throw Error('call pages not isolated');
+ pane(mobile,'board').click();
+ if(el(mobile,'callPane-board').hidden||!el(mobile,'callPane-chat').hidden)throw Error('board page not isolated');
+ if(!mobile.defaultView.zadDismissSheet()||el(mobile,'callPane-video').hidden)throw Error('back from workspace');
  const rx=student.defaultView.links.find(pc=>pc.getReceivers().some(r=>r.track===initial));
  rx.weak=.09;
- await until(()=>tw.links.filter(pc=>videoSender(pc)).length<=2,'video paused on weak peer');
+ await until(()=>tw.links.every(pc=>videoSender(pc))&&tw.links.some(pc=>videoSender(pc).getParameters().encodings?.[0]?.maxBitrate<=65000),'screen remains attached at low bitrate on weak peer');
  await until(()=>{an.getFloatTimeDomainData(samples);return samples.some(x=>Math.abs(x)>.001)},'audio during severe network weakness');
  rx.weak=0;
  click(teacher,'screen');
  await until(()=>tw.links.every(pc=>!videoSender(pc)),'screen stopped');
  if(voices.some(([s,t])=>s.track!==t)||remote.srcObject.getAudioTracks()[0]!==initial)throw Error('audio track changed');
+ click(teacher,'board');
+ await until(()=>!el(teacher,'pad').hidden&&!el(mobile,'guestBoard').hidden&&!el(mobile,'callPane-board').hidden,'remote board opens full-screen');
+ await until(()=>el(mobile,'guestPaper').getBoundingClientRect().height>250,'board fills mobile viewport');
+ if(!el(mobile,'callPane-video').hidden||!el(mobile,'callPane-chat').hidden)throw Error('board contains other page');
+ const paper=el(mobile,'guestPaper'),before=paper.getBoundingClientRect().width;
+ click(mobile,'fitGuest');
+ if(paper.getBoundingClientRect().width>before+1)throw Error('fit page');
+ click(teacher,'board');await until(()=>el(mobile,'guestBoard').hidden,'board closed');
  if(student.documentElement.scrollWidth>student.documentElement.clientWidth+2||mobile.documentElement.scrollWidth>mobile.documentElement.clientWidth+2)throw Error('mobile overflow');
  src.disconnect();await ctx.close();tw.clearInterval(timer);
 
@@ -135,7 +151,7 @@ test('Zad Meet • screen sharing with three peers preserves voice and backs off
   return res.end(readFileSync('dashboard/meet/'+f))
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const child=spawn(binary,[...(binary.startsWith('/tmp/')?['--no-sandbox','--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns']:[]),'--headless','--window-size=1400,1100','--no-first-run','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--mute-audio','--user-data-dir='+root,'http://127.0.0.1:'+server.address().port+'/'+key+'/run.html'],{stdio:'ignore'});
+ const child=spawn(binary,['--no-sandbox','--allow-loopback-in-peer-connection','--disable-features=WebRtcHideLocalIpsWithMdns','--headless','--window-size=1400,1100','--no-first-run','--disable-dev-shm-usage','--disable-background-timer-throttling','--disable-renderer-backgrounding','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--autoplay-policy=no-user-gesture-required','--mute-audio','--user-data-dir='+root,'http://127.0.0.1:'+server.address().port+'/'+key+'/run.html'],{stdio:'ignore'});
  child.on('error',fail);child.on('exit',code=>fail(Error('Chromium exit '+code)));
  const timer=setTimeout(()=>fail(Error('browser timed out')),73000);
  try{await result}finally{clearTimeout(timer);child.kill();server.closeAllConnections();server.close();rmSync(root,{recursive:true,force:true,maxRetries:3})}

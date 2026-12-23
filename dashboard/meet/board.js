@@ -95,7 +95,7 @@ export function initBoard($,note,save){
     const first=source!==id||(!allowed&&m.write===true);
     if(source&&source!==id&&person(source)?.role==='teacher')return;
     stamp++;source=id;remoteEpoch=m.e;allowed=me.role==='student'&&m.write===true;
-    loading=true;pending=[];data='';rc.clearRect(0,0,remote.width,remote.height);guestUI();if(first)$('guestBoard').scrollIntoView({block:'nearest'});return
+    loading=true;pending=[];data='';rc.clearRect(0,0,remote.width,remote.height);guestUI();return
    }
    if(source!==id)return;
    if(m.k==='part'&&loading&&typeof m.v==='string'&&data.length+m.v.length<=4000000)data+=m.v;
@@ -113,11 +113,21 @@ export function initBoard($,note,save){
   }
  }
  function bind(el,guest){
-  let last,zoom=1,ptr=null;
+  let last,zoom=1,ptr=null,fill=true;
   const pane=el.parentElement;
-  function scale(z){zoom=z;el.style.width=z*100+'%';if(z===1)pane.style.maxHeight='';else pane.style.maxHeight='74vh'}
+  function scale(z){zoom=z;
+   if(!pane.clientWidth||!pane.clientHeight)return;
+   const ratio=el.width/el.height;
+   const contain=Math.min(pane.clientWidth,pane.clientHeight*ratio);
+   const cover=Math.max(pane.clientWidth,pane.clientHeight*ratio);
+   el.style.width=Math.max(1,Math.floor((fill?cover:contain)*z))+'px';
+  }
   pinch(pane,()=>zoom,scale);
-  $(guest?'fitGuest':'fitBoard').onclick=()=>scale(1);
+  const fit=$(guest?'fitGuest':'fitBoard');
+  fit.textContent='احتواء الصفحة';fit.onclick=()=>{fill=!fill;fit.textContent=fill?'احتواء الصفحة':'ملء المساحة';scale(1);pane.scrollLeft=0;pane.scrollTop=0};
+  const resize=()=>scale(zoom);
+  if(typeof ResizeObserver==='function')new ResizeObserver(resize).observe(pane);
+  window.addEventListener('resize',resize);resize();
   function point(e){const r=el.getBoundingClientRect();return [Math.round((e.clientX-r.left)*el.width/r.width),Math.round((e.clientY-r.top)*el.height/r.height)]}
   el.onpointerdown=e=>{
    if(!e.isPrimary){ptr=last=null;return}
