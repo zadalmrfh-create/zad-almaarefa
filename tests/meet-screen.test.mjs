@@ -97,9 +97,25 @@ async function run(){
  await until(()=>!el(teacher,'pad').hidden&&!el(mobile,'guestBoard').hidden&&!el(mobile,'callPane-board').hidden,'remote board opens full-screen');
  await until(()=>el(mobile,'guestPaper').getBoundingClientRect().height>250,'board fills mobile viewport');
  if(!el(mobile,'callPane-video').hidden||!el(mobile,'callPane-chat').hidden)throw Error('board contains other page');
- const paper=el(mobile,'guestPaper'),before=paper.getBoundingClientRect().width;
+ const paper=el(mobile,'guestPaper'),paperPane=paper.parentElement;
+ if(paper.offsetWidth>paperPane.clientWidth+1||paper.offsetHeight>paperPane.clientHeight+1)throw Error('viewer must see the entire page initially');
+ const before=paper.getBoundingClientRect().width;
+ click(mobile,'fitGuest');
+ if(paper.getBoundingClientRect().width<before-1)throw Error('fill page');
  click(mobile,'fitGuest');
  if(paper.getBoundingClientRect().width>before+1)throw Error('fit page');
+ if(mobile.defaultView.getComputedStyle(el(mobile,'controls')).display!=='none')throw Error('call dock takes board space');
+ const localPaper=el(teacher,'paper');
+ localPaper.setPointerCapture=()=>{};
+ function stroke(y){
+  const r=localPaper.getBoundingClientRect(),e=x=>({pointerId:1,isPrimary:true,clientX:r.left+x*r.width/localPaper.width,clientY:r.top+y*r.height/localPaper.height});
+  localPaper.onpointerdown(e(150));localPaper.onpointermove(e(450));localPaper.onpointerup()
+ }
+ const pixel=y=>paper.getContext('2d').getImageData(300,y,1,1).data[0];
+ stroke(160);await until(()=>pixel(160)<150,'first board stroke arrives');
+ click(teacher,'clear');await until(()=>pixel(160)>245,'erased board stroke disappears');
+ stroke(220);await until(()=>pixel(220)<150,'new stroke after erase arrives');
+ if(pixel(160)<245)throw Error('stale board stroke returned');
  click(teacher,'board');await until(()=>el(mobile,'guestBoard').hidden,'board closed');
  if(student.documentElement.scrollWidth>student.documentElement.clientWidth+2||mobile.documentElement.scrollWidth>mobile.documentElement.clientWidth+2)throw Error('mobile overflow');
  src.disconnect();await ctx.close();tw.clearInterval(timer);

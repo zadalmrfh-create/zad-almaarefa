@@ -343,3 +343,41 @@ body[data-meet-view=call][data-call-pane=board] .callPages{flex:1 1 0;min-height
 body[data-meet-view=call] header{padding-block:7px}
 body[data-meet-view=call] .brand img{width:34px;height:34px}
 body[data-meet-view=call] .brand small{display:none}
+
+/* 0.58: true focused whiteboard, independent of the call chrome. */
+.boardFocusBar{display:flex;align-items:center;gap:5px;flex:1 1 auto;min-width:0;flex-wrap:wrap}
+.boardFocusBar button{font-size:12px;line-height:1.25;padding:7px 10px;min-height:34px;white-space:nowrap;border-radius:9px}
+.boardFocusBar button:first-child{background:var(--accent);color:white;border-color:transparent}
+body[data-meet-view=call][data-board-focus=on]{overflow:hidden}
+body[data-meet-view=call][data-board-focus=on] main{width:100%;max-width:none;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+body[data-meet-view=call][data-board-focus=on] #call{height:auto;flex:1 1 0;min-height:0;padding:0;gap:0;overflow:hidden}
+body[data-meet-view=call][data-board-focus=on] #call>.row{padding:4px 6px;border:0;border-radius:0;border-bottom:1px solid var(--line);gap:4px;flex-wrap:wrap;box-shadow:none;min-height:0}
+body[data-meet-view=call][data-board-focus=on] #topic,
+body[data-meet-view=call][data-board-focus=on] .callNav,
+body[data-meet-view=call][data-board-focus=on] #controls,
+body[data-meet-view=call][data-board-focus=on] #downloads,
+body[data-meet-view=call][data-board-focus=on] #ringStatus{display:none!important}
+body[data-meet-view=call][data-board-focus=on] #clock{font-size:11px;line-height:1.2;padding:4px 6px}
+body[data-meet-view=call][data-board-focus=on] #rec{font-size:11px}
+body[data-meet-view=call][data-board-focus=on] #notice{position:static;flex:0 0 auto;max-height:18vh;overflow:auto;font-size:12px;line-height:1.3;margin:0;padding:4px 8px;border-radius:0}
+body[data-meet-view=call][data-board-focus=on] #lessonWarning{font-size:12px;padding:5px!important;margin:0!important;max-height:18vh;overflow:auto}
+body[data-meet-view=call][data-board-focus=on] #call #pad:not([hidden]),body[data-meet-view=call][data-board-focus=on] #call #guestBoard:not([hidden]){padding:0;border:0;border-radius:0;gap:0;margin:0}
+body[data-meet-view=call][data-board-focus=on] .boardScroll{border:0;border-radius:0;margin:0;flex:1 1 0;min-height:0;width:100%;background:#e1e8eb}
+body[data-meet-view=call][data-board-focus=on] .boardToolRows{display:none}
+body[data-meet-view=call][data-board-focus=on] #callPane-board.boardToolsOpen .boardToolRows{display:flex;flex:0 0 auto;align-items:center;overflow-x:auto;overflow-y:hidden;white-space:nowrap;gap:6px;padding:3px 6px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+body[data-meet-view=call][data-board-focus=on] .boardToolRows h3{font-size:12px;flex:none;margin:0}
+body[data-meet-view=call][data-board-focus=on] .boardToolRows .tools{flex:none;overflow:visible;padding:0}
+@media(max-width:480px){
+ .boardFocusBar{gap:3px}
+ .boardFocusBar button{font-size:11px;padding:6px;min-height:32px}
+}
+@media(max-height:360px){
+ body[data-meet-view=call][data-board-focus=on] .boardFocusBar button{min-height:28px;padding-block:4px}
+ body[data-meet-view=call][data-board-focus=on] #call>.row{padding-block:2px}
+}
+
+/* Keep the canvas in its own paint region on Android WebView. */
+.boardScroll{isolation:isolate;contain:paint}.boardScroll canvas{background:white;opacity:1}
+
+/* The APK wraps signed-in content in #main; it must also fill the viewport. */
+body[data-meet-view=call][data-board-focus=on] main>#main:not([hidden]){display:flex;flex:1 1 0;min-height:0;flex-direction:column;overflow:hidden}

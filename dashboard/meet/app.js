@@ -1,8 +1,8 @@
 import {suggestedPrice} from './rates.mjs';
 import {cairoDay,shiftDay,weekSchedule,lessonStatus,calendarFile} from './calendar.mjs?v=33';
-import {openSocket,directory,admin,approved,approve} from './platform.js?v=workspace57';
+import {openSocket,directory,admin,approved,approve} from './platform.js?v=board58';
 import {weeks,local,overlap,attendance,attendanceCSV} from './time.mjs?v=33';
-import {media} from './media.js?v=workspace57';
+import {media} from './media.js?v=board58';
 const $=id=>document.getElementById(id),show=(id,v)=>$(id).hidden=!v;
 function el(tag,text='',cls=''){const e=document.createElement(tag);e.textContent=text;e.className=cls;return e}
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -53,6 +53,45 @@ emptyBoard.append(el('h3','سبورة الحصة'),el('p','عند مشاركة �
 const startBoard=button('فتح السبورة',()=>$('board').click(),'primary');
 emptyBoard.append(startBoard);
 pageNodes.board.append(emptyBoard,$('pad'),$('guestBoard'));
+// A focused whiteboard occupies the viewport; the live call stays mounted.
+const boardBar=el('div','','boardFocusBar');boardBar.hidden=true;
+const boardBack=button('رجوع للمكالمة',()=>setCallPane('video'));
+const boardTools=button('الأدوات',()=>setBoardTools(!toolsOpen));
+const boardFit=button('احتواء',()=>$( !$('pad').hidden?'fitBoard':'fitGuest').click());
+const boardMic=button('مايك',()=>$('mic').click());
+boardBack.setAttribute('aria-label','رجوع للمكالمة دون إغلاق السبورة');
+boardBar.append(boardBack,boardTools,boardFit,boardMic);
+call.querySelector(':scope > .row').prepend(boardBar);
+for(const id of ['pad','guestBoard']){
+ const panel=$(id),toolbar=el('div','','boardToolRows');
+ for(const item of [...panel.children].filter(x=>x.matches('h3,.tools,small')))toolbar.append(item);
+ panel.prepend(toolbar);
+}
+let toolsOpen=false,focusWasOn=false;
+function setBoardTools(open){
+ toolsOpen=open;pageNodes.board.classList.toggle('boardToolsOpen',open);
+ boardTools.setAttribute('aria-expanded',String(open));boardTools.textContent=open?'إخفاء الأدوات':'الأدوات';
+ requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
+}
+function updateBoardMic(){
+ const m=$('mic');const on=m.getAttribute('aria-pressed')==='true';
+ boardMic.textContent=on?'مايك شغال':'مايك مقفول';boardMic.setAttribute('aria-pressed',String(on));boardMic.disabled=m.disabled;
+}
+function updateBoardFit(){
+ const label=$(!$('pad').hidden?'fitBoard':'fitGuest').textContent;
+ boardFit.textContent=label.includes('ملء')?'ملء الشاشة':'احتواء الصفحة';
+}
+function syncBoardFocus(){
+ const localOpen=!$('pad').hidden,guestOpen=!$('guestBoard').hidden;
+ const focused=document.body.dataset.callPane==='board'&&(localOpen||guestOpen);
+ document.body.dataset.boardFocus=focused?'on':'off';boardBar.hidden=!focused;
+ if(focused&&!focusWasOn){setBoardTools(false);updateBoardFit();updateBoardMic()}
+ focusWasOn=focused;
+}
+new MutationObserver(updateBoardMic).observe($('mic'),{attributes:true,attributeFilter:['aria-pressed','disabled']});
+const fitWatcher=new MutationObserver(updateBoardFit);
+for(const id of ['fitBoard','fitGuest'])fitWatcher.observe($(id),{childList:true,subtree:true,characterData:true});
+
 for(const [name,heading,content] of [['people','المشاركون',$('people')],['chat','المحادثة الجماعية',$('messages')]]){
  const card=el('div','','card callPanelCard');card.append(el('h3',heading));
  if(name==='people')card.append($('handsLive'));
@@ -69,12 +108,14 @@ function setCallPane(name,scroll=true){
  document.body.dataset.callPane=name;
  for(const [key,pane] of Object.entries(pageNodes))pane.hidden=key!==name;
  for(const b of callNav.children)b.setAttribute('aria-pressed',String(b.dataset.pane===name));
+ syncBoardFocus();
  if(scroll){window.scrollTo(0,0);requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))}
 }
 function syncBoardPage(){
  const localOpen=!$('pad').hidden,guestOpen=!$('guestBoard').hidden;
  emptyBoard.hidden=localOpen||guestOpen;startBoard.hidden=$('board').hidden||$('board').disabled;
  pageNodes.board.classList.toggle('localBoardOpen',localOpen);
+ syncBoardFocus();updateBoardFit();
 }
 let boardWasOpen=false,guestWasOpen=false;
 const watchBoard=new MutationObserver(()=>{
@@ -217,7 +258,7 @@ let reportVersion=0,reportUI=null,reportLoading=null;
    const mod=await reportLoading;
    if(!reportUI)reportUI=mod.createReportUI(host,()=>({rows,role,uid,now:now(),authenticated,scheduleLoaded}),async(student,account)=>{
     if(role!=='admin'||uid!==account||!authenticated)throw Error('permission');
-    const mod=await import('./platform.js?v=workspace57');
+    const mod=await import('./platform.js?v=board58');
     return mod.reportFinance(student,account)
    },note);
    if(!host.hidden)reportUI.open(id)
