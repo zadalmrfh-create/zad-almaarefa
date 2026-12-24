@@ -1,8 +1,8 @@
 import {auth,db} from '../firebase-config.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import {doc,collection,getDoc,getDocs,query,where,writeBatch,serverTimestamp} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
-import {TEACHER_QUESTIONS,PLATFORM_QUESTIONS,ADMIN_QUESTIONS,lastFullWeek,lastFullMonth,reviewId,eligibleTeachers,htmlEscape} from './weekly-shared.js';
-import {isStudentReviewer} from './review-account.js';
+import {TEACHER_QUESTIONS,PLATFORM_QUESTIONS,ADMIN_QUESTIONS,lastFullWeek,lastFullMonth,reviewId,eligibleTeachers,htmlEscape} from './weekly-shared.js?v=20261224-14day';
+import {isStudentReviewer} from './review-account.js?v=20261224-14day';
 const $=id=>document.getElementById(id);
 const week=lastFullWeek();
 const month=lastFullMonth();

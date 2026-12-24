@@ -19,6 +19,35 @@ export const ADMIN_QUESTIONS=[
  'وضوح التعاملات المالية والحجوزات',
  'تقييمك العام لتعامل إدارة الأكاديمية'
 ];
+// A student must have an established platform account for 14 complete days
+// before any mandatory teacher, platform, or administration review is shown.
+export const REVIEW_WAIT_DAYS=14;
+const REVIEW_WAIT_MS=REVIEW_WAIT_DAYS*24*60*60*1000;
+function reviewTimestampMs(value){
+ if(value&&typeof value.toMillis==='function'){
+  try{const ms=value.toMillis();return Number.isFinite(ms)?ms:NaN}catch(_){return NaN}
+ }
+ if(value&&typeof value.toDate==='function'){
+  try{return value.toDate().getTime()}catch(_){return NaN}
+ }
+ if(value instanceof Date)return value.getTime();
+ if(typeof value==='number')return value>0&&value<1e12?value*1000:value;
+ if(typeof value==='string'){
+  const ms=Date.parse(value);
+  return Number.isFinite(ms)?ms:NaN;
+ }
+ if(value&&typeof value==='object'&&Number.isFinite(Number(value.seconds))){
+  return Number(value.seconds)*1000+(Number(value.nanoseconds)||0)/1e6;
+ }
+ return NaN;
+}
+export function hasReviewWaitingPeriodPassed(profileCreatedAt,authCreationTime,now=Date.now()){
+ const profileMs=reviewTimestampMs(profileCreatedAt);
+ const authMs=reviewTimestampMs(authCreationTime);
+ const registeredAt=Number.isFinite(profileMs)?profileMs:authMs;
+ return Number.isFinite(registeredAt)&&registeredAt>0&&Number.isFinite(now)
+  &&registeredAt<=now&&now-registeredAt>=REVIEW_WAIT_MS;
+}
 export const scoreAverage=items=>{const nums=(items||[]).filter(x=>Number.isInteger(x)&&x>0);return nums.length?nums.reduce((a,b)=>a+b,0)/nums.length:0};
 export const htmlEscape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function lastFullWeek(){

@@ -2,8 +2,8 @@
 import {db,auth} from '../firebase-config.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import {doc,getDoc,getDocs,collection,query,where} from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
-import {lastFullWeek,lastFullMonth,reviewId,eligibleTeachers} from './weekly-shared.js';
-import {isStudentReviewer} from './review-account.js';
+import {lastFullWeek,lastFullMonth,reviewId,eligibleTeachers} from './weekly-shared.js?v=20261224-14day';
+import {isStudentReviewer} from './review-account.js?v=20261224-14day';
 const target=new URL('./weekly.html',import.meta.url);
 
 function redirectToReview(user,retry=false){

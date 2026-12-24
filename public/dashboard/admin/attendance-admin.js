@@ -15,12 +15,23 @@ let students = [], records = [], cancelledRecords = [];
 let latestLectureByStudent = new Map();
 let teacherProfiles = [];
 const teacherKey = name => String(name||'').normalize('NFKC').replace(/[\u064B-\u065F\u0670]/g,'').replace(/^(الأستاذ|أستاذ|مستر|ميس|أ\/)\s*/i,'').replace(/\s+/g,' ').trim().toLowerCase();
+const humanitiesTeacher = 'ضياء الدين نبيل عبد السلام';
+const diyaaNames = new Set([humanitiesTeacher,'ضياء الدين نبيل عبدالسلام','ضياء الدين نبيل']);
+const isDiyaa = name => diyaaNames.has(teacherKey(name));
+function humanitiesChoices(previous='') {
+  const names=previous ? psychologyTeacherNames(teacherProfiles,previous) : psychologyTeacherNames(teacherProfiles);
+  return [humanitiesTeacher,...names.filter(name=>name!==humanitiesTeacher && (!isDiyaa(name)||name===previous))];
+}
 function teacherUidForName(name) {
   if(name==='غير محدد'||isRetiredTeacherName(name))return null;
   const key=teacherKey(name);
   if(!key||key.includes('،'))return null;
   if(isEnglishCurriculumTeacher(name))return findEnglishTeacherAccount(teacherProfiles)?.id || null;
   const names=p=>[p.fullName,p.name,p.displayName,...(Array.isArray(p.attendanceAliases)?p.attendanceAliases:[])].map(teacherKey).filter(Boolean);
+  if(key===humanitiesTeacher){
+    const candidates=teacherProfiles.filter(p=>names(p).some(isDiyaa));
+    if(candidates.length===1)return candidates[0].id;
+  }
   let matches=teacherProfiles.filter(p=>names(p).includes(key));
   // السماح بمطابقة الاسم الثلاثي مع الاسم الرباعي إذا كان الحساب فريدًا.
   if(!matches.length && (key.split(' ').length>=3 || key==='سعد علاء'))
@@ -65,14 +76,17 @@ function syncAttendanceTeacher() {
   const science=availableScienceTeachers(selected);
   const psychology=hasPsychologySubject(selected)||hasHistorySubject(selected);
   const choices=psychology
-    ? psychologyTeacherNames(teacherProfiles).map(name=>({value:name,label:name}))
+    ? humanitiesChoices().map(name=>({value:name,label:name}))
     : !selected.length
     ? [{value:'',label:'اختر المادة أولًا'}]
     : science.length
       ? science.map(name=>({value:name,label:'أ/ '+name}))
       : [{value:defaultTeacher,label:defaultTeacher === ENGLISH_TEACHER_NAME ? 'مستر '+defaultTeacher : defaultTeacher}];
   field.replaceChildren(...choices.map(x=>new Option(x.label,x.value)));
-  if(choices.some(x=>x.value===previous))field.value=previous;
+  const selection=selected.join('|');
+  if(psychology && field.dataset.selection!==selection)field.value=humanitiesTeacher;
+  else if(choices.some(x=>x.value===previous))field.value=previous;
+  field.dataset.selection=selection;
   const selectable=psychology||choices.length>1;
   field.disabled=!selectable;
   field.style.cursor=selectable?'pointer':'not-allowed';
@@ -134,7 +148,25 @@ function matchesAttendancePayment(record, mode) {
   if (mode === 'owed') return due > 0 && remaining > 0;
   return true;
 }
-function filteredAttendanceRecords() {
+// Display only. Never reassign lessons, rewrite teacherUid or change payroll keys.
+function attendanceTeacherLabeler() {
+  const short = 'ضياء الدين نبيل', full = humanitiesTeacher;
+  const isAlias = isDiyaa;
+  const raw = record => record.teacherName || 'الإدارة';
+  const ids = new Set();
+  const relevant = records.filter(r=>isAlias(r.teacherName));
+  for (const r of relevant) if (r.teacherUid) ids.add(r.teacherUid);
+  for (const p of teacherProfiles) {
+    const names = [p.fullName,p.name,p.displayName,...(Array.isArray(p.attendanceAliases)?p.attendanceAliases:[])];
+    if (names.some(n=>isAlias(n)||teacherKey(n).startsWith(short+' '))) {
+      if (!names.some(isAlias)) return raw;
+      ids.add(p.id);
+    } else if (ids.has(p.id)) return raw;
+  }
+  if (ids.size !== 1 || !relevant.some(r=>teacherKey(r.teacherName)!==short)) return raw;
+  return record => isAlias(record.teacherName) ? full : raw(record);
+}
+function filteredAttendanceRecords(labelFor = attendanceTeacherLabeler()) {
   const search = asSearchText(logFilterValue('attendanceLogSearch'));
   const subject = logFilterValue('attendanceLogSubject','all');
   const teacher = logFilterValue('attendanceLogTeacher','all');
@@ -151,7 +183,7 @@ function filteredAttendanceRecords() {
       if (!window.ZadNameSearch.matches(haystack,search)) return false;
     }
     if (subject !== 'all' && !subjectsOfAttendance(record).includes(subject)) return false;
-    if (teacher !== 'all' && (record.teacherName || 'الإدارة') !== teacher) return false;
+    if (teacher !== 'all' && labelFor(record) !== teacher) return false;
     if (status !== 'all' && record.status !== status) return false;
     if (!matchesAttendancePayment(record,payment)) return false;
     const date = String(record.date || '').slice(0,10);
@@ -163,17 +195,18 @@ function filteredAttendanceRecords() {
 function renderAttendanceLog(){
   if (!rows) return;
   const subjects=[...new Set([...SUBJECTS,...records.flatMap(subjectsOfAttendance)])].sort((a,b)=>a.localeCompare(b,'ar'));
-  const teachers=[...new Set(records.map(record=>record.teacherName || 'الإدارة'))].filter(name=>!isRetiredTeacherName(name)).sort((a,b)=>a.localeCompare(b,'ar'));
+  const labelFor = attendanceTeacherLabeler();
+  const teachers=[...new Set(records.map(labelFor))].filter(name=>!isRetiredTeacherName(name)).sort((a,b)=>a.localeCompare(b,'ar'));
   syncAttendanceLogOptions('attendanceLogSubject',subjects,'جميع المواد');
   syncAttendanceLogOptions('attendanceLogTeacher',teachers,'جميع المعلمين');
-  const matches=filteredAttendanceRecords();
+  const matches=filteredAttendanceRecords(labelFor);
   const counter=$('attendanceLogCount');
   if(counter) counter.textContent = `عرض ${matches.length.toLocaleString('ar-EG')} من إجمالي ${records.length.toLocaleString('ar-EG')} سجل حضور وغياب`;
   rows.innerHTML = matches.length ? matches.map(x=>`<tr>
     <td>${esc(x.studentName || '-')}</td><td>${esc(x.date || '-')}</td><td>${esc(x.subject || '-')}</td>
     <td>${esc(x.status || '-')}</td><td>${money(x.price)}</td>
     <td><button type="button" class="btn ${attendanceLogRemaining(x)===0 ? 'gold' : (amountPaid(x)>0 || (creditFor(x)?.advanceAppliedPiastres||0)>0) ? 'attendance-partial-payment' : 'attendance-unpaid-payment'}" data-paid="${esc(x.id)}" aria-label="تغيير حالة الدفع">${creditFor(x)?.afterPiastres===0?'✅ مغطاة / مدفوعة':creditFor(x)?.advanceAppliedPiastres>0?'🟡 جزء مغطى بالمقدم، المتبقي '+cashMoney(creditFor(x).afterPiastres):amountRemaining(x)===0?'✅ مدفوعة':amountPaid(x)>0?'🟡 مدفوع جزئيًا '+cashMoney(amountPaid(x)):'⏳ غير مدفوعة'}</button></td>
-    <td>${esc(x.teacherName || 'الإدارة')}</td><td>${x.status==='حاضر'?`<button type="button" class="btn" data-payroll-extra="${esc(x.id)}">➕ إضافي المرتب</button>`:'—'}</td><td>${x.status==='حاضر' && latestLectureByStudent.get(x.studentUid)===x.id?`<button type="button" class="btn gold" data-copy-lecture-rating="${esc(x.id)}">🔗 نسخ لينك التقييم</button> `:''}<button type="button" class="btn" data-edit="${esc(x.id)}">✏️ تعديل الحصة</button> <button type="button" class="btn danger" data-del="${esc(x.id)}">حذف</button></td></tr>`).join('') : `<tr><td colspan="9">${records.length?'لا توجد حصص مطابقة للبحث والتصفية. جرّب مسح الفلاتر.':'لا توجد سجلات حضور بعد.'}</td></tr>`;
+    <td>${esc(labelFor(x))}</td><td>${x.status==='حاضر'?`<button type="button" class="btn" data-payroll-extra="${esc(x.id)}">➕ إضافي المرتب</button>`:'—'}</td><td>${x.status==='حاضر' && latestLectureByStudent.get(x.studentUid)===x.id?`<button type="button" class="btn gold" data-copy-lecture-rating="${esc(x.id)}">🔗 نسخ لينك التقييم</button> `:''}<button type="button" class="btn" data-edit="${esc(x.id)}">✏️ تعديل الحصة</button> <button type="button" class="btn danger" data-del="${esc(x.id)}">حذف</button></td></tr>`).join('') : `<tr><td colspan="9">${records.length?'لا توجد حصص مطابقة للبحث والتصفية. جرّب مسح الفلاتر.':'لا توجد سجلات حضور بعد.'}</td></tr>`;
 }
 
 function render() {
@@ -427,6 +460,8 @@ form?.addEventListener('submit', async e => {
       });
     }
     await attendanceBatch.commit();
+    const teacherField=$('attendanceTeacherName');
+    if(teacherField)delete teacherField.dataset.selection;
 
     message.textContent = `✅ تم حفظ حصة واحدة (${selectedSubjects.join('، ')}) بنجاح`;
     clearAdminReadCache();
@@ -482,10 +517,15 @@ function syncEditTeachers() {
   const historicalPsychology=(hasPsychologySubject(subjectsOfAttendance(original||{}))||hasHistorySubject(subjectsOfAttendance(original||{})))?original?.teacherName:'';
   attendanceEditForm.querySelector('[data-edit-psychology-teacher]').hidden=!psychology;
   if(psychology){
-    const names=psychologyTeacherNames(teacherProfiles,historicalPsychology);
+    const names=humanitiesChoices(historicalPsychology);
+    const originalSubjects=subjectsOfAttendance(original||{});
+    const unchanged=selected.length===originalSubjects.length && selected.every(v=>originalSubjects.includes(v));
+    const selection=selected.join('|');
     psychologyField.replaceChildren(...names.map(name=>new Option(name,name)));
-    if(names.includes(previousPsychology))psychologyField.value=previousPsychology;
-  }
+    if(psychologyField.dataset.selection===selection && names.includes(previousPsychology))psychologyField.value=previousPsychology;
+    else psychologyField.value=unchanged ? (historicalPsychology||'غير محدد') : humanitiesTeacher;
+    psychologyField.dataset.selection=selection;
+  }else delete psychologyField.dataset.selection;
   attendanceEditForm.elements.englishTeacher.value=preservedEnglishTeacher(original,selected) || teacherForSubject(selected);
   const wrapper=attendanceEditForm.querySelector('[data-edit-science-teacher]');
   const field=attendanceEditForm.elements.scienceTeacher;
@@ -509,6 +549,7 @@ function openAttendanceEditor(record){
   attendanceEditForm.elements.note.value=record.note||'';
   const selected=Array.isArray(record.subjects)?record.subjects:String(record.subject||'').split('،').map(v=>v.trim());
   attendanceEditForm.querySelector('[data-edit-subjects]').innerHTML=[...new Set([...SUBJECTS,...selected.filter(Boolean)])].map(v=>`<label style="display:flex;align-items:center;gap:7px"><input type="checkbox" name="subjectItem" value="${esc(v)}" ${selected.includes(v)?'checked':''}>${esc(v)}</label>`).join('');
+  delete attendanceEditForm.elements.psychologyTeacher.dataset.selection;
   attendanceEditForm.elements.psychologyTeacher.replaceChildren();
   syncEditTeachers();
   if(hasPsychologySubject(selected)||hasHistorySubject(selected))attendanceEditForm.elements.psychologyTeacher.value=record.teacherName||'غير محدد';
@@ -658,7 +699,8 @@ $('zadArchivedAttendanceList')?.addEventListener('click',async e=>{
 
 // الطباعة تعتمد على سجلات الأدمن المحملة بالفعل، دون قراءة إضافية أو تغيير مالي.
 function attendancePrintReport() {
-  const matched = filteredAttendanceRecords();
+  const labelFor = attendanceTeacherLabeler();
+  const matched = filteredAttendanceRecords(labelFor);
   const teacher = logFilterValue('attendanceLogTeacher', 'all');
   const subject = logFilterValue('attendanceLogSubject', 'all');
   const status = logFilterValue('attendanceLogStatus', 'all');
@@ -699,7 +741,7 @@ function attendancePrintReport() {
   </tr>`).join('');
   const detailRows = matched.slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))).map(r=>`<tr>
     <td class="date" dir="ltr">${esc(r.date||'—')}</td><td class="name">${esc(r.studentName||'—')}</td>
-    <td>${esc(r.teacherName||'الإدارة')}</td><td>${esc(r.subject||'—')}</td>
+    <td>${esc(labelFor(r))}</td><td>${esc(r.subject||'—')}</td>
     <td class="status">${esc(r.status||'—')}</td>${moneyCell(amountDue(r))}${moneyCell(amountPaid(r))}
     ${moneyCell(creditFor(r)?.advanceAppliedPiastres||0)}${moneyCell(attendanceLogRemaining(r))}
   </tr>`).join('');

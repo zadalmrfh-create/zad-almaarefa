@@ -1496,6 +1496,16 @@ onAuthStateChanged(auth, async (user) => {
 ===================================================== */
 
 import { guard } from '../dashboard.js';
+import {sharedAdminGetDocs,clearAdminReadCache} from './firestore-read-cache.js';
+const getDocs=ref=>ref?.path==='users'?sharedAdminGetDocs(ref,rawGetDocs,auth):rawGetDocs(ref);
+function onVisible(id,load){
+ const element=document.getElementById(id);
+ if(!element||!window.IntersectionObserver)return load();
+ const observer=new IntersectionObserver(entries=>{
+  if(entries.some(e=>e.isIntersecting)){observer.disconnect();load()}
+ });
+ observer.observe(element);
+}
 import { needsBookingFollowup, sortBookingsForFollowup, bookingWhatsAppLink } from './booking-followup-core.js?v=20261203-followup1';
 import {openBookingSchedule,updateManagedBooking} from './booking-schedule-ui.js?v=1';
 import {managed,closed} from './booking-schedule-core.js?v=1';
@@ -1514,7 +1524,7 @@ import {
 
 import {
   collection,
-  getDocs,
+  getDocs as rawGetDocs,
   getDoc,
   doc,
   setDoc,
@@ -1909,6 +1919,13 @@ function buildUserActionButtons({ isTeacher, isPending, isDisabled, isBanned, is
 }
 
 function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending, isDisabled, isBanned, isAdmin }) {
+  root.querySelector('[data-action="meet-report"]')?.addEventListener('click',async event=>{
+    event.stopPropagation();
+    try{
+      const {showReports}=await import('./meet-reports.js?v=2');
+      showReports(db,userDoc.id,name || user.email || userDoc.id);
+    }catch{alert('تعذّر فتح سجل زاد ميت. حدّث الصفحة وحاول مرة أخرى.')}
+  });
   root.querySelector('[data-action="view"]')?.addEventListener('click', () => showUser(user));
   root.querySelector('[data-action="comprehensive-report"]')?.addEventListener('click', async (event) => {
     event.stopPropagation();
@@ -1928,7 +1945,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
         status: user.status === 'banned' ? 'banned' : (user.status || 'active'),
         updatedAt: serverTimestamp()
       });
-      await loadUsers();
+      clearAdminReadCache();await loadUsers();
     } catch (error) {
       console.error('خطأ في تعيين المعلّم:', error);
       alert('حدث خطأ أثناء تعيين المستخدم كمعلّم.');
@@ -1955,7 +1972,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
         roleChangedBy: auth.currentUser?.uid || '',
         updatedAt: serverTimestamp()
       });
-      await loadUsers();
+      clearAdminReadCache();await loadUsers();
       alert('تم إلغاء صلاحية المعلم، والحساب الآن طالب نشط دون حذف السجلات القديمة.');
     } catch (error) {
       console.error('تعذر إلغاء صلاحية المعلم:', error);
@@ -1978,7 +1995,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
         status: 'active',
         updatedAt: serverTimestamp()
       });
-      await loadUsers();
+      clearAdminReadCache();await loadUsers();
     } catch (error) {
       console.error('خطأ في تعيين الأدمن:', error);
       alert('حدث خطأ أثناء تعيين المستخدم كأدمن.');
@@ -1992,7 +2009,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
       button.textContent = 'جارٍ الاعتماد…';
       await updateDoc(doc(db, 'users', userDoc.id), { status: 'active' });
       await addDoc(collection(db,'notifications'),{audience:'user',targetUid:userDoc.id,title:'تم اعتماد حسابك',message:'يمكنك الآن استخدام لوحة المعلم.',type:'teacher-approved',createdAt:serverTimestamp(),readBy:[]}).catch(error=>console.warn('Teacher notification failed',error.code));
-      await loadUsers();
+      clearAdminReadCache();await loadUsers();
     } catch (error) {
       console.error('خطأ في اعتماد المعلم:', error);
       alert('حدث خطأ أثناء اعتماد المعلم.');
@@ -2014,7 +2031,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
       button.disabled = true;
       button.textContent = banning ? 'جارٍ الحظر…' : 'جارٍ إلغاء الحظر…';
       await updateDoc(doc(db, 'users', userDoc.id), { status: banning ? 'banned' : 'active' });
-      await loadUsers();
+      clearAdminReadCache();await loadUsers();
     } catch (error) {
       console.error('خطأ في الحظر:', error);
       alert('حدث خطأ أثناء تغيير حالة الحظر.');
@@ -2028,7 +2045,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
     if (!confirm(`هل أنت متأكد من ${actionText} هذا الحساب؟`)) return;
     try {
       await updateDoc(doc(db, 'users', userDoc.id), { status: newStatus });
-      await loadUsers();
+      clearAdminReadCache();await loadUsers();
     } catch (error) {
       console.error('خطأ في تغيير حالة المستخدم:', error);
       alert('حدث خطأ أثناء تغيير حالة الحساب.');
@@ -2065,7 +2082,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
         ...notificationsSnap.docs.map(d => deleteDoc(d.ref)),
         deleteDoc(doc(db, 'users', uid))
       ]);
-      await loadUsers();
+      clearAdminReadCache();await loadUsers();
       await syncAutomaticHomeStats();
       await loadBookings();
       await loadLessonFollowUp();
@@ -2077,7 +2094,7 @@ function bindUserEntryActions(root, { user, userDoc, name, isTeacher, isPending,
   });
 }
 
-async function loadUsers() {
+async function loadUsers(meetAttempt=0) {
   if (!tbody) return;
   if (usersLoadInProgress) return;
   usersLoadInProgress = true;
@@ -2118,6 +2135,16 @@ async function loadUsers() {
 
 
     populateNotificationUsers(snap);
+    if(auth.currentUser?.emailVerified && auth.currentUser.email==='maleksameh121@gmail.com'){
+      let sync=$('meetImport');
+      if(!sync){
+        sync=document.createElement('button');sync.id='meetImport';sync.type='button';sync.className='btn';
+        sync.textContent='مزامنة زاد ميت';refreshUsersButton?.after(sync);
+      }
+      import('./meet-members.mjs?v=1').then(({schedule})=>{
+        schedule(snap,sync,n=>{clearAdminReadCache();loadUsers(n)},meetAttempt);
+      }).catch(()=>{sync.textContent='تعذر تحميل مزامنة ميت • أعد فتح الصفحة'});
+    }
 
 
     if (snap.empty) {
@@ -2206,7 +2233,8 @@ async function loadUsers() {
           statusClass = 'status status-banned';
         }
 
-        const buttons = buildUserActionButtons({ isTeacher, isPending, isDisabled, isBanned, isAdmin });
+        const buttons = buildUserActionButtons({ isTeacher, isPending, isDisabled, isBanned, isAdmin }) +
+          (isAdmin || isTeacher ? '' : '<button type="button" class="action-btn" data-action="meet-report">سجل أعطال زاد ميت</button>');
 
         const tr = document.createElement('tr');
 
@@ -2332,7 +2360,7 @@ async function loadUsers() {
 }
 
 // زر تحديث واضح، مع إعادة المحاولة من رسالة الخطأ على الهاتف.
-refreshUsersButton?.addEventListener('click', loadUsers);
+refreshUsersButton?.addEventListener('click', ()=>{clearAdminReadCache();loadUsers()});
 usersCards?.addEventListener('click', event => {
   if (event.target.closest('#retryUsersLoad')) loadUsers();
 });
@@ -2565,7 +2593,7 @@ $('lessonSubject')?.addEventListener('input', () => {
     delete field.dataset.autoEnglish;
   }
 });
-loadLessonStudents();
+if(lessonAudience?.value==="selected")loadLessonStudents();
 lessonForm?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const meetUrl = $('lessonMeetUrl').value.trim();
@@ -2629,7 +2657,7 @@ lessonForm?.addEventListener('submit', async (event) => {
 
 $('refreshLessons')?.addEventListener('click', loadLessons);
 
-loadLessons();
+onVisible("liveLessonsManagement",loadLessons);
 
 
 /* =====================================================
@@ -2717,7 +2745,7 @@ $('lessonFollowUpRows')?.addEventListener('click', async (event) => {
 });
 
 $('refreshLessonFollowUp')?.addEventListener('click', loadLessonFollowUp);
-loadLessonFollowUp();
+onVisible("lessonFollowUpManagement",loadLessonFollowUp);
 
 
 /* =====================================================
@@ -2741,8 +2769,8 @@ async function loadLoginLogs() {
   loginLogRows.innerHTML = '<tr><td colspan="4">جارٍ تحميل سجل الدخول…</td></tr>';
 
   try {
-    // لا نستخدم orderBy هنا حتى لا تتأثر السجلات القديمة أو تحتاج إلى index إضافي.
-    const snap = await getDocs(query(collection(db, 'loginLogs'), limit(100)));
+    // Only sign-ins carry loginAt. Keep Meet reports out of login history.
+    const snap = await getDocs(query(collection(db, 'loginLogs'), orderBy('loginAt','desc'), limit(100)));
     const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     items.sort((a, b) => loginLogTime(b.loginAt) - loginLogTime(a.loginAt));
 
@@ -4069,12 +4097,24 @@ $('logout')?.addEventListener('click', async () => {
 // تشغيل باقي الواجهات بعد التحقق من تسجيل الدخول.
 guard('admin', async () => {
   switchContentTab('events');
-  await Promise.allSettled([
-    loadBookings(),
-    loadLoginLogs(),
-    loadNotificationHistory(),
-    loadLibraryDownloads()
-  ]);
+  if(auth.currentUser?.emailVerified&&auth.currentUser.email==='maleksameh121@gmail.com'){
+    const b=document.createElement('button');b.type='button';b.className='btn';
+    b.textContent='استلام حضور وتذكيرات زاد ميت';refreshUsersButton?.after(b);
+    b.onclick=async()=>{
+      b.disabled=true;
+      try{
+        const {sync}=await import('./meet-bridge.js');
+        const {done,total}=await sync();
+        if(done)clearAdminReadCache();
+        b.textContent=total?'استلام زاد ميت • '+done+' من '+total+' • اضغط لفحص الباقي':'استلام زاد ميت • لا عمليات معلقة';
+      }catch{b.textContent='إعادة محاولة استلام عمليات زاد ميت'}finally{b.disabled=false}
+    };
+    b.click()
+  }
+  onVisible('loginLogsManagement',loadLoginLogs);
+  onVisible('adminNotificationsManagement',loadNotificationHistory);
+  onVisible('libraryDownloadTracking',loadLibraryDownloads);
+  await loadBookings();
 });
 </script>
 <!-- ملفات مستقلة كانت غير مُحمّلة بسبب انقطاع نهاية الصفحة -->

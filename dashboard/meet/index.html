@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>زاد ميت</title>
+<link rel="manifest" href="meet.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="زاد ميت">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#102b40">
+<script defer src="iphone.js?v=46"></script>
+<style>
+#installApple{border-inline-start:4px solid #079780;line-height:1.7}
+#installApple h2{font-size:1.08rem;margin:0}
+#installApple ol{padding-inline-start:1.4em;margin:8px 0}
+#installApple .appleTitle{display:flex;align-items:center;gap:10px}
+#installApple img{width:44px;height:44px;border-radius:11px}
+#hideApple{margin-inline-start:auto}
+@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}
+</style><link rel="stylesheet" href="meet.css?v=board58"><link rel="icon" href="meet26.png"></head>
+<body>
+<header><div class="brand"><img src="meet26.png" alt=""> <div>زاد ميت<small>زاد المعرفة · الفصول المباشرة</small></div></div><nav><span id="state" role="status">جارٍ الاتصال</span><button id="theme">تبديل المظهر</button><button id="siteLogout" hidden>تبديل الحساب</button><a id="home" href="../../index.html">لوحتي</a></nav></header>
+<main>
+<aside id="installApple" class="card" hidden>
+<div class="appleTitle"><img src="apple-touch-icon.png" alt=""><h2>ثبّت زاد ميت على الآيفون</h2><button type="button" id="hideApple" aria-label="إخفاء خطوات التثبيت">×</button></div>
+<ol><li>افتح الصفحة في Safari واضغط على زر المشاركة <svg aria-hidden="true" width="18" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle"><path d="M12 15V2m-5 5 5-5 5 5M6 10H3v12h18V10h-3"/></svg>.</li><li>اختَر «إضافة إلى الشاشة الرئيسية».</li><li>فعّل «فتح كتطبيق ويب» لو ظهر، واضغط «إضافة».</li></ol>
+<small>افتح الأيقونة وسجّل الدخول بحساب زاد المعرفة. تقدر تدخل الحصة من هنا كمان.</small>
+</aside>
+<section id="siteLogin" class="card" hidden><h2>تسجيل الدخول إلى زاد ميت</h2><button id="siteGoogle" type="button">تسجيل الدخول باستخدام Google</button><form id="siteEmailLogin"><label>البريد الإلكتروني<input id="siteEmail" type="email" autocomplete="username" required dir="ltr"></label><label>كلمة المرور<input id="sitePassword" type="password" autocomplete="current-password" required dir="ltr"></label><button class="primary" type="submit">دخول</button></form><p id="siteLoginError" role="alert"></p></section><p id="notice" role="alert" hidden></p>
+
+<section id="lobby"><aside id="liveInvite" role="alert" class="card" style="position:fixed;top:12%;right:5%;left:5%;margin:auto;max-width:420px;z-index:5000;border:2px solid #159780;box-shadow:0 8px 40px #0005" hidden></aside><div class="meetNav"><button id="lessonTab" class="primary">الحصص والفصول</button><button id="calendarTab">تقويم الحصص</button><button id="workTab">الواجبات</button><button id="libraryTab">مكتبة الحصص</button><button id="reportsTab">التقارير</button><span id="platformChat"></span></div><section id="lessonPane"><div class="row"><div><small>بتوقيت القاهرة</small><h1>حصصي المباشرة</h1></div><div class="tools"><button id="instant" class="primary" hidden>بدء حصة الآن</button><button id="new" class="gold" hidden>＋ جدولة حصة</button></div></div>
+<button id="members" hidden>حسابات زاد ميت</button>
+<div id="profileBox" hidden><span class="myPortrait"><b id="myInitial"></b><img id="myPhoto" alt="" hidden></span><label><span id="photoLabel">إضافة صورة</span><input type="file" accept="image/jpeg,image/png,image/webp" id="photoFile"></label><button id="removePhoto" type="button" hidden>حذف الصورة</button><small>صورتك اختيارية. تُحفظ في زاد ميت وتظهر للحاضرين عند إغلاق الكاميرا.</small></div>
+
+<div class="card" id="roster" hidden></div>
+<form id="schedule"  hidden class="card">
+<h2 id="scheduleTitle">موعد جديد</h2><p id="scheduleHint" role="status"></p><div class="grid">
+<label>المادة<input id="title" maxlength="80" required></label><div style="min-width:0"><label for="teacherSearch">المعلّم</label><input id="teacherSearch" type="search" maxlength="90" autocomplete="off" placeholder="ابحث بالاسم عربي أو إنجليزي" aria-controls="teacherMatches" style="width:100%;margin-block:6px"><small id="teacherCount" role="status"></small><div id="teacherMatches"></div><select id="teacher" aria-label="اختيار المعلّم" style="width:100%;max-width:100%" required></select></div>
+<div style="min-width:0"><label for="firstSearch">الطالب الأول</label><input id="firstSearch" type="search" maxlength="90" autocomplete="off" placeholder="ابحث بالاسم عربي أو إنجليزي" aria-controls="firstMatches" style="width:100%;margin-block:6px"><small id="firstCount" role="status"></small><div id="firstMatches"></div><select id="first" aria-label="اختيار الطالب الأول" style="width:100%;max-width:100%" required></select></div><div style="min-width:0"><label for="secondSearch">الطالب الثاني • اختياري</label><input id="secondSearch" type="search" maxlength="90" autocomplete="off" placeholder="ابحث بالاسم عربي أو إنجليزي" aria-controls="secondMatches" style="width:100%;margin-block:6px"><small id="secondCount" role="status"></small><div id="secondMatches"></div><select id="second" aria-label="اختيار الطالب الثاني • اختياري" style="width:100%;max-width:100%"></select></div>
+<label>تاريخ الحصة بالقاهرة<input id="date" type="date" required></label><div id="startField" style="min-width:0">وقت البداية بتوقيت القاهرة<div id="startTime"></div></div>
+<label>سعر الحصة لكل طالب بالجنيه<input id="lessonPrice" type="number" required min="0" max="100000" step="0.01" placeholder="٠ للحصة المجانية"></label>
+<label>المدة بالدقائق<input id="duration" type="number" min="1" max="240" required value="60" list="lengths"><datalist id="lengths"><option value="60"><option value="75"><option value="90"><option value="120"><option value="180"><option value="240"></datalist></label>
+<label>عدد الأسابيع شامل الأول<input type="number" min="1" max="12" value="1" id="repeat" required></label></div>
+<label style="display:flex;align-items:center;gap:8px"><input id="continuousLesson" type="checkbox" checked style="width:auto">استمرار تلقائي بوجود المعلّم وطالب حتى ٤ ساعات من البداية</label>
+<small>مهلة السماح ١٠ دقائق للحصة التي بدأت، ضمن حد الأربع ساعات. التمديد اليدوي للإدارة فقط.</small>
+<p>يفتح الدخول قبل الموعد بخمس دقائق. يُحجز مقعد مستقل للإدارة.</p><button id="makeGroup" type="button">حفظ كفصل دائم</button><button class="primary" id="save">حفظ وإرسال التذكيرات</button><button type="button" id="scheduleCancel">إلغاء</button></form>
+<div class="row tabs"><button id="next" class="primary">القادمة والجارية</button><button id="past">السجل والتقييمات</button></div>
+<details class="card" id="classes"><summary id="classHeading" style="cursor:pointer;font-weight:bold">الفصول الدائمة</summary><div id="classList"></div><form hidden id="groupSchedule" class="card"></form></details><div id="cards"></div>
+<div id="report" class="card" hidden></div><details class="card" id="meetPushSettings"><summary>إشعارات مواعيد الحصص على هذا الجهاز</summary><p class="muted">فعّل إشعارات المتصفح لاستقبال تنبيهات السيرفر حتى عند إغلاق صفحة زاد ميت، حسب دعم جهازك.</p></details><details class="card" id="diagBox"><summary style="cursor:pointer;font-weight:bold">تشخيص الاتصال وسجل الأعطال</summary>
+<p>آخر ٣٠ عطلًا على الجهاز خلال أسبوع. الفحص لا يشغّل الكاميرا أو الميكروفون.</p>
+<button type="button" id="checkDevice">فحص الاتصال والأجهزة</button><p id="deviceResult" role="status"></p>
+<label><input type="checkbox" style="width:auto" id="shareDiagnostics"> مشاركة الأعطال التقنية عبر خادم المكالمات عند اتصاله (السجل العام)</label>
+<p>تتضمن التقارير رمز العطل ووقته ومرحلة التشغيل وإصدار التطبيق ومستوى أندرويد فقط. مسح السجل المحلي لا يحذف التقارير المرسلة.</p>
+<button type="button" id="wipeLocal">مسح السجل المحلي</button>
+<div id="diagFeed" style="max-height:260px;overflow:auto"></div>
+<button type="button" id="adminDiagnostics" hidden>عرض تقارير المستخدمين وتحديثها</button>
+<div id="adminFeed" style="max-height:360px;overflow:auto"></div></details><details class="card" id="supportBox"><summary style="cursor:pointer;font-weight:bold">إرسال تقرير اتصال للإدارة</summary>
+<p>لو الحصص مش ظاهرة، تقدر تشارك محاولات الاتصال ونتائجها والأعطال ووقت حدوثها ونوع جهازك ونظامه مع إدارة المنصة باسم حسابك، حتى لو زاد ميت مش متصل.</p>
+<label><input id="supportOpt" type="checkbox" style="width:auto" disabled> أوافق على مشاركة تقارير الجلسة الحالية والجلسات القادمة لهذا الحساب على الجهاز ده</label>
+<p>عند انقطاع الشبكة نحتفظ محليًا بآخر ٣٠ حدثًا لمدة تصل لأسبوع لإعادة المحاولة عند فتح زاد ميت. إلغاء الاختيار يوقف الإرسال ويمسح المعلّق.</p>
+<small id="supportStatus" role="status">سجّل الدخول في المنصة لتفعيل المشاركة.</small></details></section><section id="calendarPane" hidden>
+ <div class="card">
+ <div class="row"><div><h2>تقويم الحصص</h2><small>بتوقيت القاهرة • من السبت إلى الجمعة</small></div><button id="calendarToday">هذا الأسبوع</button></div>
+ <div class="tools" id="calendarNav"><button id="calendarPrev">الأسبوع السابق</button><label>اختيار تاريخ <input id="calendarDate" type="date"></label><button id="calendarNext">الأسبوع التالي</button></div>
+ <div class="row"><p id="calendarRange" role="status"></p><button id="calendarExport" class="primary">حفظ مواعيد الأسبوع (.ics)</button></div>
+ <p id="calendarSummary" class="calendarSummary"></p><div class="calendarControls"><button id="calendarAll" class="primary" type="button">الأسبوع كاملًا</button><label>عرض<select id="calendarFilter"><option value="all">كل المواعيد</option><option value="upcoming">القادمة والجارية</option><option value="ended">المنتهية والمغلقة</option><option value="hidden" hidden>المحذوفة</option></select></label></div><div id="calendarStrip" class="calendarStrip"></div><small>ملف التقويم للمواعيد القادمة فقط، مع تذكير قبل ١٥ دقيقة. عند تغيير الموعد من الإدارة، راجع زاد ميت وأعد استيراد الموعد.</small>
+ </div><div id="calendarDays" class="calendarDays"></div></section><section id="workPane" hidden><section id="taskCenter" class="card"></section><div id="workDetail" class="card" hidden></div></section>
+<section id="reportsPane" hidden aria-live="polite"></section><section id="libraryPane" hidden>
+<div class="card"><div class="row"><h2>التسجيلات والمواد التعليمية</h2></div>
+<p class="muted">هنا يجد الطالب روابط تسجيلات حصصه وملفات المراجعة التي يضيفها المعلم أو الإدارة. تُفتح الروابط من مصدرها الخارجي. تبقى مواد الفصل الدائم، وروابط الحصص لمدة ٣٠ يومًا من انتهائها.</p>
+<div class="libraryFilters"><label>بحث<input id="librarySearch" type="search" placeholder="اسم التسجيل أو المادة أو الحصة"></label><label>النوع<select id="libraryKind"><option value="">الكل</option><option value="recording">التسجيلات</option><option value="material">المواد التعليمية</option></select></label><label>الفصل أو الحصة<select id="libraryScope"><option value="">الكل</option></select></label></div>
+<button id="libraryAdd" type="button" class="primary" hidden>+ إضافة رابط</button>
+<form id="libraryForm" hidden class="card"><h3 id="libraryFormTitle">إضافة رابط</h3><label>النشر في<select id="libraryTarget" required></select></label><label>النوع<select id="libraryType"><option value="material">مادة تعليمية</option><option value="recording">تسجيل حصة</option></select></label><label>العنوان<input id="libraryTitle" maxlength="100" required></label><label>الرابط<input id="libraryURL" type="url" maxlength="1024" placeholder="https://" required></label><p id="libraryHint"></p><div class="tools"><button class="primary">حفظ الرابط</button><button id="libraryCancel" type="button">إلغاء</button></div></form>
+</div><div id="libraryCards" aria-live="polite"></div></section>
+</section>
+<section class="card" role="status" id="ringStatus" hidden style="border-inline-start:4px solid #159780;line-height:1.8;overflow-wrap:anywhere"></section><section id="preview" class="card" hidden><p id="multiHelp" hidden>يمكن للمعلم دخول الحصة بجهازين بنفس الحساب. لتجنب الصدى، استخدم الميكروفون والسماعة في جهاز واحد.</p>
+<h2 id="previewName"></h2><video id="local" autoplay muted playsinline></video><meter id="level" aria-label="مستوى الميكروفون" min="0" max="80"></meter>
+<div style="padding:12px;border-radius:14px;background:rgba(22,155,129,.09);margin-block:12px">
+<strong>جرّب الصوت قبل الدخول</strong>
+<p>سجّل ٣ ثوانٍ واسمع صوتك. العينة على جهازك فقط وبتتمسح بعد التشغيل. الاختبار مش هيغيّر حالة الميكروفون أو الكاميرا عند الدخول.</p>
+<div class="tools"><button type="button" id="toneCheck">اختبار السماعة</button><button type="button" id="voiceCheck" class="primary">سجّل واسمع صوتك</button><button type="button" id="stopCheck" hidden>إيقاف الاختبار</button></div>
+<div id="checkInfo" role="status" style="margin-top:6px"></div></div>
+<p>اختبر الصوت والكاميرا. الميكروفون والكاميرا مقفولين لحد ما تشغّلهم. تقدر تدخل للاستماع فقط.</p>
+<div class="tools"><button id="preDevices" type="button">إعدادات الأجهزة</button><button id="testMic">تشغيل الميكروفون</button><button type="button" id="testNoise">إلغاء الضوضاء</button><button type="button" id="testNoiseFast">الصوت السريع</button><label for="testNoiseMode">نوع العزل <select id="testNoiseMode" aria-label="نوع عزل الضوضاء"><option value="focus">تركيز الكلام (قوي)</option><option value="natural">طبيعي للتلاوة</option></select></label><small id="testNoiseState" role="status"></small><button id="testCam">تشغيل الكاميرا</button><select aria-label="جودة الإرسال" id="quality"><option value="360">توفير · 360p</option><option value="720">واضح · 720p</option><option value="0">صوت فقط</option></select></div>
+<p>الشات جماعي. الإدارة تقدر تنضم باسمها وتراجع المحادثة وأوقات الحضور والتقييمات وملخصات جودة الاتصال الرقمية لمدة ٣٠ يوم. الاتصال المباشر قد يكشف عنوان الشبكة للمشاركين.</p>
+<p id="recordHelp" hidden>اضغط «بدء التسجيل». بعد الإيقاف انتظر تجهيز MP4 قبل الإغلاق. قد يحتاج تنزيل أداة التحويل إلى ٣٢ ميجابايت. التسجيل يظل على جهازك. سيُحفظ صوت المشاركين والصورة على جهازك عند الإيقاف أو انتهاء الحصة. اترك الصفحة مفتوحة ووفّر مساحة كافية. يُسجّل صوت المشاركة عند السماح به.</p><p><strong>تنبيه التسجيل</strong> • بالضغط على زر الدخول تسمح للمعلّم أو الإدارة بتسجيل صوتك وصورتك والشاشة المشتركة أثناء الحصة. يظهر مؤشر عند بدء التسجيل. يمكنك إغلاق الكاميرا والميكروفون أو الرجوع قبل الدخول.</p>
+<div class="tools"><button id="enter" class="primary">دخول والسماح بالتسجيل</button><button id="cancel">رجوع</button></div></section>
+<section id="wait" hidden class="card"><h2>أنت في غرفة الانتظار</h2><p>الصوت والصورة مش بيتبعتوا قبل قبولك.</p><button id="withdraw">مغادرة</button></section>
+<section id="call" hidden><button id="playCallAudio" class="gold" hidden type="button">تشغيل صوت المشاركين</button><button id="deviceSound" hidden type="button">كتم سماعات هذا الجهاز</button>
+<div class="row"><h2 id="topic"></h2><div><strong id="rec" role="alert" style="background:#ac1828;color:white;padding:5px 10px;border-radius:10px" hidden>● جارٍ التسجيل</strong> <small id="sound" hidden></small> <b id="clock"></b></div></div><div id="lessonWarning" role="alert" hidden style="padding:10px 14px;background:#ffedb4;color:#513606;border-radius:12px;margin-bottom:8px"></div>
+<div id="handsLive" role="status" style="font-weight:bold;padding:4px"></div>
+<section id="liveQuiz" class="card" hidden style="margin:8px 0;overflow-wrap:anywhere">
+<button type="button" id="composeQuiz" hidden>＋ اختبار مباشر</button>
+<form id="quizForm" hidden>
+<label>السؤال<input id="quizText" required maxlength="300" style="width:100%"></label>
+<div id="quizChoices" style="display:grid;gap:6px;margin:10px 0"></div>
+<label>مدة السؤال <select id="quizTime"><option value="15">١٥ ثانية</option><option selected value="30">٣٠ ثانية</option><option value="60">دقيقة</option><option value="120">دقيقتان</option><option value="300">٥ دقائق</option></select></label>
+<button class="primary" type="submit">نشر السؤال</button>
+</form>
+<div id="quizBody" aria-live="polite"></div><strong id="quizClock"></strong>
+</section>
+<div class="stage"><div><div id="tiles"></div><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;padding:5px"><label><input type="checkbox" style="width:auto" id="saveData"> توفير الباقة</label><label><input id="systemSound" type="checkbox"> تضمين صوت الشاشة إن سمح المتصفح</label><span id="linkStatus">جودة تلقائية</span></div><details id="qualityPanel" class="card" style="margin:8px 0"><summary style="cursor:pointer;font-weight:bold">جودة الاتصال والصوت</summary><small>تحديث كل ثانيتين أثناء الحصة. الشرطة تعني أن القياس غير متاح. زمن الشبكة ذهابًا وإيابًا لا يقيس تأخير صوتك بالكامل. تُرسل ملخصات رقمية لجودة الاتصال إلى تقرير الحصة، دون صوت أو صورة أو عنوان شبكة.</small><div id="qualityRows"></div></details><div id="controls" role="group" aria-label="أدوات الحصة">
+<button id="mic" data-short="مايك">الميكروفون</button><button id="cam" data-short="كاميرا">الكاميرا</button>
+<button id="screen" data-short="مشاركة">مشاركة الشاشة</button><button id="hand" data-short="رفع اليد">رفع اليد</button>
+<button id="moreMeet" data-short="المزيد" aria-haspopup="dialog" aria-controls="meetMenu" aria-expanded="false">المزيد من الخيارات</button>
+<button id="leave" data-short="مغادرة">مغادرة الحصة</button>
+</div>
+<dialog id="meetMenu" class="meetSheet" aria-label="المزيد من الخيارات">
+<div class="sheetTitle">خيارات الحصة<button data-close aria-label="إغلاق">×</button></div>
+<button type="button" id="miniLesson">نافذة مصغّرة</button><button id="record" hidden>بدء التسجيل</button><button id="board">السبورة</button>
+<button id="goChat">المحادثة الجماعية</button><button id="goPeople">المشاركون</button>
+<button id="meetPrefs" aria-haspopup="dialog">الإعدادات</button>
+<button id="end" hidden>إنهاء للجميع</button>
+</dialog>
+
+<div id="shareOptions" class="card" hidden>بث الشاشة بالكامل غير متاح حاليًا. اختار ملف لعرضه على السبورة مباشرة.
+<div class="tools"><button id="pickImage">صورة أو لقطة شاشة</button><button id="pickPdf">ملف PDF</button><button id="dismiss">إغلاق</button></div></div>
+<div id="pad" hidden class="card">
+<h3>سبورة الحصة</h3>
+<div class="tools"><label id="writerBox">السماح بالكتابة <select id="writer"></select></label><span id="penStatus" role="status"></span>
+<label>سُمك القلم <select id="penWidth"><option value="3">رفيع</option><option value="6" selected>متوسط</option><option value="10">عريض</option></select></label>
+<button id="saveBoard" class="primary">حفظ الصفحة PNG</button><button id="blankBoard">سبورة جديدة</button><button id="fitBoard">احتواء</button></div>
+<small>كبّر بإصبعين. ستجد روابط حفظ الصفحات التي كتبت عليها أسفل الحصة حتى تغلق الصفحة.</small>
+<div class="tools"><input type="color" aria-label="لون القلم" value="#124a85" id="ink"><button id="clear">مسح الكتابة</button><label>فتح صورة<input id="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><label>فتح PDF<input id="pdf" type="file" accept="application/pdf"></label><button id="prevP">السابق</button><span id="pg"></span><button id="nextP">التالي</button></div>
+<div class="boardScroll"><canvas id="paper" width="1600" height="1120"></canvas></div></div>
+<section class="card" id="guestBoard" hidden><h3 id="guestTitle"></h3>
+<div class="tools"><label id="guestInk">القلم <input type="color" id="guestColor" value="#aa213b"><select id="guestWidth" aria-label="سمك القلم"><option value="3">رفيع</option><option value="6" selected>متوسط</option><option value="10">عريض</option></select></label><button id="fitGuest">احتواء</button><button id="saveGuest">حفظ الصفحة PNG</button></div>
+<div class="boardScroll"><canvas id="guestPaper" width="1600" height="1120"></canvas></div></section></div>
+<aside class="card"><h3>المشاركون</h3><div id="people"></div><h3>المحادثة الجماعية</h3><small>محفوظة للإدارة لمدة ٣٠ يوم</small><div id="messages" role="log"></div><form id="chat"><input id="text" aria-label="رسالة للجميع" required maxlength="500" placeholder="اكتب للجميع"><button class="primary">إرسال</button></form>
+</aside></div></section>
+<section id="downloads"></section>
+<dialog id="meetSettings" class="meetSheet" aria-labelledby="prefsTitle">
+<div class="sheetTitle"><span id="prefsTitle">إعدادات الحصة</span><button data-close aria-label="إغلاق">×</button></div>
+<div class="deviceHint" id="deviceInfo" role="status"></div>
+<label class="settingTitle" for="micDevice">الميكروفون</label><select id="micDevice"></select>
+<label class="settingTitle" for="speakerDevice">السماعة</label><select id="speakerDevice"></select>
+<button id="moreSpeakers" hidden>اختيار سماعة أخرى</button>
+<label class="settingTitle" for="camDevice">الكاميرا</label><select id="camDevice"></select>
+<div class="deviceTools"><button id="refreshDevices">تحديث الأجهزة</button><button id="allowDevices" hidden>السماح بفحص المايك والكاميرا</button></div>
+<button type="button" id="noise">إلغاء الضوضاء</button><button type="button" id="noiseFast">الصوت السريع</button><label for="noiseMode">نوع العزل <select id="noiseMode" aria-label="نوع عزل الضوضاء"><option value="focus">تركيز الكلام (قوي)</option><option value="natural">طبيعي للتلاوة</option></select></label><small id="noiseState" role="status"></small>
+<label class="settingTitle" for="callQuality">جودة الكاميرا</label>
+<select id="callQuality"></select>
+
+<label class="settingTitle">المظهر</label><button id="meetTheme">الوضع الداكن</button>
+<button class="doneMeet" data-close>تم</button>
+</dialog>
+</main><script type="module" src="../../assets/push-settings.js?v=apple46"></script><script type="module" src="app.js?v=board58"></script><script type="module" src="meet-chat.js?v=50"></script></body></html>
+

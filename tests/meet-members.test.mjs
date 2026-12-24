@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Academy} from '../meet-worker/worker.mjs';
+import {reconcile} from '../dashboard/admin/meet-members.mjs';
+for(const legacy of [true,false])test('account lifecycle, legacy='+legacy,async()=>{
+ const rows=new Map(),keys=new Map();
+ const storage={getItem:k=>keys.get(k),setItem:(k,v)=>keys.set(k,v),removeItem:k=>keys.delete(k)};
+ const hub={members:()=>Array.from(rows.values()),lookup:k=>rows.get(k),saveMember:u=>rows.set(u.uid,u),mirror(){}};
+ const admin=async(action,args)=>Academy.prototype.manage.call(hub,{...args,action,platformSync:!legacy}).json();
+ const run=(status,role='student',name='Ali')=>reconcile([{id:'a',data:()=>({status,role,name,password:'never'})}],admin,storage);
+ await run('pending');assert.equal(rows.size,0);
+ await run('active');await run('active');assert.equal(rows.size,1);
+ assert.deepEqual(rows.get('a'),{uid:'a',name:'Ali',email:'',role:'student'});
+ await run('active','teacher','Ahmed');assert.equal(rows.get('a').role,'teacher');
+ if(!legacy)assert.equal(rows.get('a').name,'Ahmed');
+ await run('banned');assert.equal(rows.get('a').role,'blocked');
+ await run('active');assert.equal(rows.get('a').role,'student');
+ await admin('role',{uid:'a',role:'blocked'});
+ await run('active');assert.equal(rows.get('a').role,'blocked');
+});

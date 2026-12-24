@@ -6,7 +6,7 @@ import {
 
 import {
   collection,
-  getDocs,
+  onSnapshot,
   limit,
   query,
   where,
@@ -287,7 +287,7 @@ function formatTime(timestamp) {
 // وهذا يمنع خطأ Permission Denied
 // =====================================================
 
-async function loadNotifications(uid) {
+function watchNotifications(uid,render,fail) {
 
   if (!uid) {
     return [];
@@ -323,19 +323,15 @@ async function loadNotifications(uid) {
   // تنفيذ الاستعلامين فقط
   // ---------------------------------------------------
 
-  const [
-    publicSnapshot,
-    personalSnapshot
-  ] = await Promise.all([
-    getDocs(publicQuery),
-    getDocs(personalQuery)
-  ]);
-
-
-  // ---------------------------------------------------
-  // الإشعارات العامة
-  // ---------------------------------------------------
-
+  const snapshots=[];
+  const stops=[publicQuery,personalQuery].map((q,i)=>onSnapshot(q,snap=>{
+    snapshots[i]=snap;
+    if(snapshots[0]&&snapshots[1]) render(merge(...snapshots));
+  },fail));
+  return ()=>stops.forEach(stop=>stop());
+  function merge(publicSnapshot,personalSnapshot){
+    results.length=0;
+    seen.clear();
   publicSnapshot.forEach(item => {
 
     if (seen.has(item.id)) {
@@ -390,6 +386,7 @@ async function loadNotifications(uid) {
 
 
   return results.slice(0,30);
+  }
 
 }
 
@@ -625,8 +622,7 @@ export function initNotifications() {
   // متابعة حالة تسجيل الدخول
   // ---------------------------------------------------
 
-  let notificationRefreshTimer=null;
-  const stopRefreshing=()=>{if(notificationRefreshTimer){clearInterval(notificationRefreshTimer);notificationRefreshTimer=null;}};
+  let stopRefreshing=()=>{};
   onAuthStateChanged(
     auth,
     async user => {
@@ -668,66 +664,17 @@ export function initNotifications() {
         '<div class="zad-notifications-empty">جارٍ تحميل الإشعارات…</div>';
 
 
-      const refreshNotifications=async()=>{
-        if(auth.currentUser?.uid!==user.uid || document.hidden)return;
-        try{
-          const notices=await loadNotifications(user.uid);
-          if(auth.currentUser?.uid!==user.uid)return;
-          renderNotifications(ui,notices,user.uid);
-        }catch(error){console.warn('تعذر تحديث الإشعارات:',error);}
-      };
-      notificationRefreshTimer=setInterval(refreshNotifications,30000);
-      try {
-
-        const notifications =
-          await loadNotifications(
-            user.uid
-          );
-
-
-        renderNotifications(
-          ui,
-          notifications,
-          user.uid
-        );
-
-
-      } catch (error) {
-
-        console.error(
-          'خطأ في تحميل إشعارات المستخدم:',
-          error
-        );
-
-
-        ui.list.innerHTML =
-          `
-          <div class="zad-notifications-empty">
-            تعذر تحميل الإشعارات.
-            <br>
-            حاول تحديث الصفحة.
-          </div>
-          `;
-
-
-        ui.count.style.display =
-          'none';
-
-      }
-
+      stopRefreshing=watchNotifications(user.uid,notices=>{
+        if(auth.currentUser?.uid===user.uid)renderNotifications(ui,notices,user.uid);
+      },error=>{
+        if(auth.currentUser?.uid!==user.uid)return;
+        console.warn('تعذر تحديث الإشعارات',error);
+        ui.list.textContent='تعذّر تحديث الإشعارات';
+        ui.count.style.display='none';
+      });
     }
   );
-  window.addEventListener('zad:push-received',()=>{const uid=auth.currentUser?.uid;if(uid)loadNotifications(uid).then(notices=>{if(auth.currentUser?.uid===uid)renderNotifications(ui,notices,uid);}).catch(()=>{});});
-  document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden && auth.currentUser){
-      // تحديث آمن للعرض فور الرجوع إلى الصفحة
-      loadNotifications(auth.currentUser.uid).then(notices=>{
-        if(auth.currentUser)renderNotifications(ui,notices,auth.currentUser.uid);
-      }).catch(err=>console.warn('تعذر تحديث الإشعارات:',err));
-    }
-  });
 }
-
 
 // =====================================================
 // عرض الإشعارات

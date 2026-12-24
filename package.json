@@ -7,7 +7,7 @@
   "type": "module",
   "main": "local-server.js",
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test --test-concurrency=2 tests/*.test.mjs",
     "build": "node scripts/build-site.mjs",
     "check": "node scripts/check-site.mjs",
     "verify:build": "node scripts/verify-build.mjs",

@@ -31,6 +31,31 @@
   function setupHeader() {
     const header = document.getElementById('navbar');
     if (!header) return;
+    // Skills navigation belongs on the academy landing page only.
+    const grid = document.querySelector('#categories #cats-grid');
+    if (grid && !grid.querySelector('[data-skills]')) {
+      const href = './sections/digital-skills.html';
+      for (const item of document.querySelectorAll('a.nav-link[href="#categories"],a.mob-btn[href="#categories"]')) {
+        const link = document.createElement('a');
+        link.className = item.className;
+        link.href = href;
+        link.textContent = 'المهارات الرقمية';
+        item.after(link);
+      }
+      const card = document.createElement('a');
+      card.dataset.skills = 'true';
+      card.href = href;
+      card.className = 'cat-card';
+      card.style.backgroundImage = 'url("images/skills-zad.svg")';
+      card.style.textDecoration = 'none';
+      card.innerHTML = '<div class="cat-num"></div><div class="cat-icon" aria-hidden="true">💻</div><div class="cat-name">المهارات الرقمية</div><div class="cat-desc">استكشف سبعة مسارات وابدأ بتعلّم المونتاج.</div><div class="cat-topics"><span class="cat-topic-pill">تعلّم ذاتي</span><span class="cat-topic-pill">مشروعات</span></div><div class="cat-footer"><div class="cat-arrow">←</div></div>';
+      const mountSkills = () => {
+        card.firstElementChild.textContent = String(grid.children.length + 1).padStart(2,'0');
+        if (!grid.querySelector('[data-skills]')) grid.append(card);
+      };
+      if (grid.children.length) mountSkills();
+      else document.addEventListener('DOMContentLoaded', mountSkills, {once:true});
+    }
     trackHeaderClearance(header);
     const nav = document.querySelector('#navbar .nav-links');
     if (!nav || nav.dataset.grouped === 'true') return;

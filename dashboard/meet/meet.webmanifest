@@ -1,0 +1,16 @@
+{
+  "name":"زاد ميت",
+  "short_name":"زاد ميت",
+  "id":"./",
+  "lang":"ar",
+  "dir":"rtl",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "background_color":"#102b40",
+  "theme_color":"#102b40",
+  "icons":[
+    {"src":"apple-touch-icon.png","sizes":"180x180","type":"image/png"},
+    {"src":"meet26.png","sizes":"256x256","type":"image/png"}
+  ]
+}
