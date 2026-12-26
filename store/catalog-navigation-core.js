@@ -4,7 +4,7 @@ export const TREE = [
     {id:'prep',label:'المرحلة الإعدادية',icon:'📚',children:[
       {id:'prep1',label:'الصف الأول الإعدادي',icon:'١'},{id:'prep2',label:'الصف الثاني الإعدادي',icon:'٢'},{id:'prep3',label:'الصف الثالث الإعدادي',icon:'٣'}]},
     {id:'secondary',label:'المرحلة الثانوية',icon:'🎓',children:[
-      {id:'sec2',label:'الصف الثاني الثانوي الأزهري',icon:'٢'},{id:'sec3',label:'الصف الثالث الثانوي الأزهري',icon:'٣'}]}
+      {id:'sec1',label:'الصف الأول الثانوي الأزهري',icon:'١'},{id:'sec2',label:'الصف الثاني الثانوي الأزهري',icon:'٢'},{id:'sec3',label:'الصف الثالث الثانوي الأزهري',icon:'٣'}]}
   ]},
   {id:'bac',label:'البكالوريا',icon:'🎓',description:'المرحلة الثانوية',children:[
     {id:'secondary',label:'المرحلة الثانوية',icon:'📚',children:[
@@ -43,7 +43,7 @@ export function classify(product){
   if(bac&&azhar || (prep&&bac) || (prep&&secondary)) return [];
   if(prep && !general && n>=1 && n<=3) return ['azhar','prep',`prep${n}`];
   if(bac && !general && (n===1||n===2)) return ['bac','secondary',`sec${n}`];
-  if(azhar && !general && secondary && (n===2||n===3)) return ['azhar','secondary',`sec${n}`];
+  if(azhar && !general && secondary && (n===1||n===2||n===3)) return ['azhar','secondary',`sec${n}`];
   return [];
 }
 export function pathNodes(path=[]){
