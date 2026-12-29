@@ -78,3 +78,47 @@ $('tSelect').onchange=e=>{$('tafsirSelect').value=e.target.value;loadSelectedTaf
 addEventListener('keydown',e=>{if(e.key==='Escape')tShut()});
 setImage();
 addEventListener('keydown',e=>{if($('tModal').classList.contains('open')&&e.key.startsWith('Arrow'))e.stopPropagation()},true);
+
+/* وضع الحفظ الذكي: تكرار آية آية مع اختبار الحفظ */
+document.body.insertAdjacentHTML('beforeend',`<button id="hzOpen">🧠 وضع الحفظ</button><section id="hz" aria-label="وضع الحفظ">
+<div class="hz-row"><strong>🧠 وضع الحفظ</strong><select id="hzReader"><option value="ar.alafasy">العفاسي</option><option value="ar.husary">الحصري</option><option value="ar.minshawi">المنشاوي</option><option value="ar.abdulbasitmurattal">عبد الباسط</option></select><button id="hzClose">✕</button></div>
+<div id="hzText" tabindex="0">اختر الآيات واضغط ابدأ</div>
+<div class="hz-row"><label>من <select id="hzFrom"></select></label><label>إلى <select id="hzTo"></select></label><label>كرر الآية <select id="hzEach"><option>1</option><option selected>3</option><option>5</option><option>10</option></select></label><label>كرر المقطع <select id="hzAll"><option>1</option><option>3</option><option>5</option></select></label></div>
+<div class="hz-row"><button id="hzPlay">▶ ابدأ</button><button id="hzStop">⏹ إيقاف</button><label><input type="checkbox" id="hzHide"> اختبرني (أخفِ الآية)</label></div></section>`);
+document.head.insertAdjacentHTML('beforeend',`<style>#hzOpen{position:fixed;bottom:18px;left:18px;z-index:40;padding:12px 20px;border-radius:99px;border:2px solid #c6a256;background:#10423c;color:#f1dfae;font:700 15px Cairo;box-shadow:0 8px 24px #0007;cursor:pointer}
+#hz{position:fixed;bottom:0;left:0;right:0;margin:auto;max-width:760px;z-index:50;display:none;background:#10423c;color:#fff;border:3px double #c6a256;border-radius:18px 18px 0 0;padding:12px;max-height:75vh;overflow:auto;font-family:Cairo}#hz.open{display:block}
+.hz-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center;margin:6px 0}#hz select,#hz button{font-family:Cairo;padding:6px 12px;border-radius:8px;border:1px solid #c6a256;background:#fff;color:#14231f}
+#hzText{background:#fffdf6;color:#0b332d;border-radius:12px;padding:12px;text-align:center;font:26px/2.2 "Amiri Quran",Amiri,serif;max-height:30vh;overflow:auto;transition:filter .2s;cursor:pointer}#hzText.hide{filter:blur(9px)}#hzText.hide.peek{filter:none}</style>`);
+const hzAudio=new Audio();let hzList=[],hzI=0,hzN=1,hzR=1,hzRun=0;
+function hzStop(){hzRun++;hzAudio.pause();hzList=[];$('hzPlay').textContent='▶ ابدأ'}
+function hzFill(){const o=pageAyahs.map((a,i)=>`<option value="${i}">${a.surah.name.replace('سُورَةُ ','')} ${a.numberInSurah}</option>`).join('');$('hzFrom').innerHTML=$('hzTo').innerHTML=o;$('hzTo').value=pageAyahs.length-1}
+function hzCur(){const a=hzList[hzI];$('hzText').textContent=a.text;$('hzText').classList.remove('peek');hzAudio.src=a.audio;hzAudio.play().catch(()=>{$('hzPlay').textContent='▶ كمّل'})}
+hzAudio.onended=()=>{if(!hzList.length)return;if(++hzN>+$('hzEach').value){hzN=1;if(++hzI>=hzList.length){hzI=0;if(++hzR>+$('hzAll').value){hzStop();$('hzText').textContent='أحسنت، خلصت المقطع 🌟';$('hzText').classList.remove('hide');return}}}$('hzText').classList.toggle('hide',$('hzHide').checked);hzCur()};
+$('hzOpen').onclick=async()=>{$('hz').classList.add('open');if(!pageAyahs.length)await loadPageAyahs();hzFill()};
+$('hzClose').onclick=()=>{hzStop();$('hz').classList.remove('open')};$('hzStop').onclick=hzStop;
+$('hzHide').onchange=e=>$('hzText').classList.toggle('hide',e.target.checked);$('hzText').onclick=()=>$('hzText').classList.toggle('peek');
+$('hzReader').onchange=hzStop;
+$('hzPlay').onclick=async()=>{if(hzList.length){if(hzAudio.paused){hzAudio.play();$('hzPlay').textContent='⏸ وقفة'}else{hzAudio.pause();$('hzPlay').textContent='▶ كمّل'}return}
+ const run=++hzRun,from=+$('hzFrom').value,to=+$('hzTo').value;$('hzText').textContent='جاري التحميل...';
+ try{const d=await(await fetch(`https://api.alquran.cloud/v1/page/${page}/${$('hzReader').value}`)).json();if(run!==hzRun)return;
+  hzList=d.data.ayahs.slice(Math.min(from,to),Math.max(from,to)+1);hzI=0;hzN=hzR=1;$('hzPlay').textContent='⏸ وقفة';$('hzText').classList.toggle('hide',$('hzHide').checked);hzCur()}
+ catch{$('hzText').textContent='تعذر تحميل التلاوة، تأكد من الإنترنت.'}};
+/* عند تغيير الصفحة */
+const beforeHz=render;render=function(){const open=$('hz').classList.contains('open');if(open)hzStop();beforeHz();if(open)loadPageAyahs().then(hzFill)};
+
+/* التفسير المسموع (من MP3Quran) */
+document.querySelector('.audio-box').insertAdjacentHTML('afterend',`<section class="reader-panel audio-box"><h3>🔊 التفسير المسموع</h3><div class="audio-status" id="taStatus">اضغط لعرض مقاطع تفسير السورة المختارة.</div><button class="reader-btn" id="taLoad">عرض مقاطع السورة</button><select class="reader-select" id="taList" style="width:100%;margin:10px 0" hidden></select><audio id="taAudio" controls preload="none" hidden></audio></section>`);
+let taRun=0;
+function taFind(o,out=[]){if(Array.isArray(o))o.forEach(x=>taFind(x,out));else if(o&&typeof o==='object'){if(typeof o.url==='string'&&/\.mp3/i.test(o.url))out.push(o);else Object.values(o).forEach(x=>taFind(x,out))}return out}
+function taPlay(){const a=$('taAudio');a.src=$('taList').value;a.hidden=false;a.play().catch(()=>{})}
+$('taLoad').onclick=async()=>{const run=++taRun,s=chosen||surahFor(page);$('taStatus').textContent='جاري التحميل...';$('taList').hidden=$('taAudio').hidden=true;$('taAudio').pause();
+ try{const d=await(await fetch(`https://mp3quran.net/api/v3/tafsir?tafsir=1&sura=${s}&language=ar`)).json();if(run!==taRun)return;
+  const clips=taFind(d).filter(x=>Number(x.sura_id)===s);
+  if(!clips.length){$('taStatus').textContent=`لا يوجد تفسير مسموع متاح لسورة ${names[s-1]} في هذا المصدر.`;return}
+  $('taList').innerHTML='';clips.forEach(c=>$('taList').add(new Option(c.name||`مقطع ${$('taList').length+1}`,c.url.replace(/^http:/,'https:'))));
+  $('taList').hidden=false;$('taStatus').textContent=`${d.tafasir?.name||'تفسير'} — سورة ${names[s-1]} (${clips.length} مقطع)`;taPlay()}
+ catch{$('taStatus').textContent='تعذر تحميل التفسير المسموع، تأكد من الإنترنت.'}};
+$('taList').onchange=taPlay;
+$('taAudio').onended=()=>{const l=$('taList');if(l.selectedIndex<l.length-1){l.selectedIndex++;taPlay()}};
+/* صوت واحد في المرة */
+const players=[$('audio'),$('taAudio'),hzAudio];players.forEach(p=>p.addEventListener('play',()=>players.forEach(q=>q!==p&&q.pause())));
