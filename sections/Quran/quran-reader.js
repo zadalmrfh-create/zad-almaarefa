@@ -111,3 +111,9 @@ document.querySelector('.audio-box').insertAdjacentHTML('afterend',`<section cla
 /* صوت واحد في المرة */
 $('taOpen').onclick=()=>{$('audio').pause();hzAudio.pause()};
 const players=[$('audio'),hzAudio];players.forEach(p=>p.addEventListener('play',()=>players.forEach(q=>q!==p&&q.pause())));
+
+/* كل قراء الآية آية المتاحين في وضع الحفظ */
+fetch('https://api.alquran.cloud/v1/edition?format=audio&language=ar&type=versebyverse').then(r=>r.json()).then(d=>{
+ if(!d.data?.length)return;const sel=$('hzReader'),cur=sel.value;sel.innerHTML='';
+ d.data.forEach(e=>sel.add(new Option(e.name,e.identifier)));
+ sel.value=d.data.some(e=>e.identifier===cur)?cur:d.data[0].identifier}).catch(()=>{});
