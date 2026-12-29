@@ -32,11 +32,45 @@ body.reader-page{background:#f5f1e7;margin:0;color:#30291e;font-family:Cairo,san
 <script defer src="../../assets/content-auth-fallback.js"></script>
 <link rel="stylesheet" href="../../assets/content-auth-guard.css?v=20261029">
 <script type="module" src="../../assets/content-auth-guard.js"></script>
+<style>
+body.reader-page{background:#f6f8f5;color:#17231f}
+body.reader-page .reader-head{background:#10423c;color:#fff;border-bottom:4px double #c6a256;padding:0;margin:0}
+.reader-head .reader-shell{max-width:1240px;padding:10px 18px 10px 76px}
+.reader-brand{color:#f1dfae;font-size:20px}.reader-head .reader-brand small{color:#c5d8d2}
+body.reader-page .reader-head .reader-btn{background:transparent;color:#fff;border-color:#ffffff55}
+.reader-page main.reader-shell{max-width:1240px}
+.reader-controls .reader-select,.reader-controls #searchInput{flex:1 1 100%;width:100%!important;min-width:0!important}
+.reader-controls .page-label,.reader-controls #pageInfo{display:none}
+.reader-input#pageInput{width:84px;min-width:0;text-align:center}
+.search-results{max-height:300px;overflow:auto;margin-top:10px}
+#prevBtn,#nextBtn,#favBtn,#lastBtn,#searchBtn{flex:1}
+#nextBtn{background:#10423c;color:#fff;border-color:#c6a256}
+body.reader-page.dark{background:#0f1a18!important;color:#e8eeea}
+body.dark .reader-controls,body.dark .reader-panel,body.dark .reader-btn,body.dark .reader-select,body.dark .reader-input,body.dark .page-fav{background:#162421;color:#e8eeea;border-color:#2a3c37}
+body.reader-page.dark #nextBtn{background:#10423c;border-color:#c6a256}
+body.dark .mushaf-wrap{background:none}
+body.dark .info-row,body.dark .audio-status,body.dark .reader-panel p{color:#a3b1ab!important}
+@media(min-width:900px){
+.reader-page main.reader-shell{display:grid;grid-template-columns:360px minmax(0,1fr);grid-template-rows:repeat(5,max-content) 1fr;column-gap:24px;align-items:start}
+main>*{grid-column:1}
+main>.mushaf-wrap{grid-column:2;grid-row:1/span 6;position:sticky;top:92px;margin:0}
+.mushaf-wrap img{width:auto;max-width:100%;height:calc(100vh - 112px);min-height:520px;object-fit:contain;background:none;border:0;box-shadow:none}
+}
+</style>
+<style>
+.mushaf-wrap{background:radial-gradient(circle at 50% 40%,#1d6359,#0a2b27)!important;border:4px double #c6a256;border-radius:18px;padding:14px 60px;align-items:center}
+.mushaf-wrap img{border:6px solid #e7d39a!important;border-radius:8px;box-shadow:0 18px 50px #0009!important;background:#fff!important}
+.side{position:absolute;top:50%;translate:0 -50%;width:44px;height:64px;border:1px solid #c6a256;border-radius:12px;background:#0a2b27cc;color:#f1dfae;font-size:30px;cursor:pointer}
+#sideNext{left:8px}#sidePrev{right:8px}.side:hover{background:#c6a256;color:#0a2b27}
+.mushaf-wrap:fullscreen{border-radius:0}.mushaf-wrap:fullscreen img{height:96vh;width:auto;max-width:100%;object-fit:contain}
+@media(min-width:900px){main>.mushaf-wrap{height:calc(100vh - 112px);min-height:580px}.mushaf-wrap img{height:100%!important;min-height:0!important}}
+@media(max-width:600px){.mushaf-wrap{padding:8px}.side{top:auto;bottom:8px;translate:none;opacity:.85}}
+</style>
 </head>
 <body class="reader-page">
 <div class="reader-head"><div class="reader-shell reader-head-inner">
 <div class="reader-brand">📖 مصحف زاد المعرفة <small>مصحف المدينة — 604 صفحة</small></div>
-<div class="reader-actions"><button class="reader-btn" id="themeBtn">🌙 الوضع الداكن</button><button class="reader-btn" id="backBtn">← الرجوع للمنصة</button></div>
+<div class="reader-actions"><button class="reader-btn" id="focusBtn">⛶ ملء الشاشة</button><button class="reader-btn" id="themeBtn">🌙 الوضع الداكن</button><button class="reader-btn" id="backBtn">← الرجوع للمنصة</button></div>
 </div></div>
 <main class="reader-shell">
 <section class="reader-controls">
@@ -54,7 +88,7 @@ body.reader-page{background:#f5f1e7;margin:0;color:#30291e;font-family:Cairo,san
 <div id="searchResults" class="search-results panel-hidden"></div>
 </section>
 
-<div class="mushaf-wrap"><button class="page-fav" id="pageFav" title="حفظ الصفحة">♡</button><img loading="lazy" id="mushafImage" alt="صفحة المصحف" draggable="false"><div id="imageFallback" class="panel-hidden">تعذر تحميل صفحة المصحف.</div></div>
+<div class="mushaf-wrap"><button class="side" id="sidePrev" aria-label="الصفحة السابقة">›</button><button class="side" id="sideNext" aria-label="الصفحة التالية">‹</button><button class="page-fav" id="pageFav" title="حفظ الصفحة">♡</button><img loading="lazy" id="mushafImage" alt="صفحة المصحف" draggable="false"><div id="imageFallback" class="panel-hidden">تعذر تحميل صفحة المصحف.</div></div>
 <div class="info-row"><span id="pageCounter">1 / 604</span><span id="surahInfo">سورة الفاتحة</span></div>
 
 <section class="reader-panel audio-box"><h3>🎧 التلاوة</h3><div class="audio-status" id="audioStatus">اختر القارئ والرواية ثم شغّل السورة.</div><audio id="audio" controls preload="none"></audio><div class="audio-buttons"><button class="reader-btn" id="playSurah">▶ تشغيل السورة</button><button class="reader-btn" id="stopAudio">⏹ إيقاف</button></div></section>

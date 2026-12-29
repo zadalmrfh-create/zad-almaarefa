@@ -1,20 +1,49 @@
 <!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet"><style>
-:root{--gold:#c9a441;--ink:#18202a;--muted:#6f7782;--bg:#f7f8fa;--card:#fff;--line:#e6e8ec}*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Tajawal,Cairo,Arial,sans-serif;color:var(--ink);direction:rtl}.top{background:#fff;border-bottom:1px solid var(--line);padding:22px 5%;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{display:flex;align-items:center;gap:14px}.brand img{width:64px;height:64px;object-fit:contain}.brand h1{margin:0 0 5px;font-size:24px}.brand p{margin:0;color:var(--muted)}.back{color:#8b6d24;text-decoration:none;font-weight:700}.wrap{width:min(1120px,92%);margin:30px auto 70px}.hero{background:linear-gradient(135deg,#fff,#fbf5e5);border:1px solid #eadcae;border-radius:24px;padding:28px;box-shadow:0 8px 28px #00000008}.hero h2{margin:0 0 10px;font-size:28px}.hero p{line-height:1.9;color:#4f5864}.note{background:#fff8df;border-right:4px solid var(--gold);padding:14px 16px;border-radius:12px;line-height:1.8}.tools{display:flex;gap:12px;flex-wrap:wrap;margin:22px 0}.tools input,.tools select{flex:1;min-width:220px;padding:14px 16px;border:1px solid var(--line);border-radius:13px;background:#fff;font:inherit}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 5px 20px #00000006}.card h3{margin:0 0 8px;font-size:20px}.meta{color:var(--muted);font-size:14px;margin-bottom:12px}.card p,.card li{line-height:1.85;color:#505966}.tag{display:inline-block;background:#f8efd4;color:#80631f;padding:5px 9px;border-radius:999px;font-size:12px;margin-bottom:10px}.card a{display:inline-block;margin-top:10px;color:#8a6a1f;font-weight:700;text-decoration:none}.section-title{margin:34px 0 16px;font-size:23px}.empty{padding:30px;text-align:center;color:var(--muted)}.footer{text-align:center;color:#7b818b;margin-top:36px;font-size:13px}@media(max-width:700px){.top{align-items:flex-start;flex-direction:column}.brand h1{font-size:20px}.hero h2{font-size:23px}}
+:root{color-scheme:light;--green:#10423c;--gold:#c6a256;--goldtx:#806322;--ink:#17231f;--muted:#5f6d68;--bg:#f6f8f5;--card:#fff;--line:#dde4de;--soft:#eef3ee}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--goldtx:#dcbd75;--ink:#e8eeea;--muted:#a3b1ab;--bg:#0f1a18;--card:#162421;--line:#2a3c37;--soft:#1d2f2a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,Tajawal,sans-serif}
+button,input{font:inherit;color:inherit}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.top{background:var(--green);color:#fff;padding:18px max(16px,calc((100% - 820px)/2)) 34px;border-bottom:4px double var(--gold)}
+.back{display:inline-block;color:#e9d7a6;text-decoration:none;font-size:14px;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:18px}.brand img{width:64px;height:64px;object-fit:contain;background:#fff;border-radius:50%;padding:6px}
+.brand h1{font-family:Amiri,serif;font-size:clamp(28px,6vw,44px);line-height:1.5;margin:0}.brand p{margin:0;color:#c5d8d2;font-size:14px}
+.wrap{max-width:820px;margin:0 auto;padding:28px 16px 70px}
+.hero p{margin:0;line-height:2.1;color:var(--muted)}
+.note{margin-top:14px;padding-inline-start:14px;border-inline-start:3px solid var(--gold);font-size:14px;line-height:1.9}
+.stats{display:flex;margin:26px 0;border-block:1px solid var(--line)}.stat{flex:1;text-align:center;padding:14px 4px}.stat+.stat{border-inline-start:1px solid var(--line)}
+.stat b{display:block;font-family:Amiri,serif;font-size:32px;color:var(--goldtx);line-height:1.4}.stat span{font-size:13px;color:var(--muted)}
+.tools{display:flex;flex-wrap:wrap;gap:8px}.search{flex:1 1 100%;padding:14px 18px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.filter{padding:6px 18px;border:1px solid var(--line);border-radius:99px;background:transparent;cursor:pointer}.filter.active{background:var(--green);border-color:var(--gold);color:#fff}
+.section-title{display:flex;justify-content:space-between;align-items:baseline;margin:30px 0 10px}.section-title h3{font-family:Amiri,serif;font-size:28px;margin:0}.count{font-size:13px;color:var(--muted)}
+.grid{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.card{display:flex;width:100%;align-items:center;gap:16px;padding:14px 18px;border:0;border-bottom:1px solid var(--line);background:none;text-align:start;cursor:pointer}
+.card:last-child{border-bottom:0}.card:hover{background:var(--soft)}.card:focus-visible{outline-offset:-3px}
+.num{flex:0 0 46px;height:46px;display:grid;place-items:center;position:relative;font-family:Amiri,serif;font-size:19px;color:var(--goldtx)}
+.num::before,.num::after{content:"";position:absolute;inset:7px;border:1.5px solid var(--gold)}.num::after{transform:rotate(45deg)}
+.info{flex:1;min-width:0}.name{display:block;font-weight:700;line-height:1.7}.meta{display:block;font-size:12px;color:var(--muted)}
+.kind{font-size:12px;padding:2px 10px;border-radius:99px;background:var(--soft);color:var(--goldtx)}
+.empty{padding:36px;text-align:center;color:var(--muted)}
+.refs{margin-top:34px;font-size:14px}.refs h3{font-family:Amiri,serif;font-size:22px;margin:0 0 6px}
+.modal{position:fixed;inset:0;background:#06140fb3;display:none;align-items:center;justify-content:center;padding:16px;z-index:20}.modal.open{display:flex}
+.modal-box{width:min(720px,100%);max-height:88vh;overflow:auto;background:var(--card);border-top:4px solid var(--gold);border-radius:14px;padding:24px}
+.modal-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.modal-head h3{margin:0;font-family:Amiri,serif;font-size:24px}
+.close{border:1px solid var(--line);background:none;border-radius:8px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.modal-box p,.modal-box li{line-height:2.1}.tip,.quran-study-tip{margin-top:18px;background:var(--soft);border-radius:10px;padding:12px 16px;line-height:1.9}
+.source{margin-top:18px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
 
-/* نافذة المحاضرة داخل نفس الصفحة */
-.modal{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.52);backdrop-filter:blur(3px)}
-.modal.open{display:flex}
-.modal-box{width:min(680px,92vw);max-height:82vh;overflow:auto;background:#fff;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.25);padding:0;border:1px solid rgba(0,0,0,.08);animation:modalIn .18s ease-out}
-.modal-head{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:18px 22px;background:#fff;border-bottom:1px solid #eee;z-index:1}
-.modal-head h3{margin:0;font-family:Cairo,Tajawal,sans-serif;font-size:20px}
-.modal-head .close{border:0;border-radius:10px;padding:9px 14px;cursor:pointer;background:#f1f3f5;color:#333;font-family:inherit;font-weight:700}
-.modal-head .close:hover{background:#e2e6ea}
-#modalBody{padding:22px;font-family:Tajawal,Cairo,sans-serif;line-height:1.9;color:#333}
-#modalBody h4{margin:20px 0 8px}
-#modalBody ol{padding-right:22px}
-@keyframes modalIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-@media(max-width:600px){.modal{padding:12px}.modal-box{width:96vw;max-height:88vh;border-radius:16px}.modal-head{padding:14px 16px}.modal-head h3{font-size:17px}#modalBody{padding:17px}}
-
+.hero h2{display:none}.wrap{max-width:900px}
+.tools input,.tools select{padding:13px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card)}.tools input{flex:1 1 240px}
+.section-title{font-family:Amiri,serif;font-size:28px}h3+.count{margin-inline-start:auto}
+.card{display:flex;flex-direction:column;align-items:flex-start;cursor:default;border-top:3px solid var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;background:none;border:0;overflow:visible}
+.grid .card,.grid .card:last-child{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--gold);border-radius:12px;gap:8px;padding:18px}
+.card h3,.card h4{margin:0;font-size:17px;line-height:1.8}.card p,.desc{margin:0;font-size:13px;line-height:1.9;color:var(--muted)}
+.card button,.btn{margin-top:auto;border:1px solid var(--gold);background:var(--green);color:#fff;border-radius:99px;padding:8px 22px;cursor:pointer}
+.actions{margin-top:auto}.card-top{display:flex;gap:12px;align-items:center}
+.icon{flex:0 0 46px;height:46px;display:grid;place-items:center;position:relative;isolation:isolate}
+.icon::before,.icon::after{content:"";position:absolute;inset:6px;border:1.5px solid var(--gold);z-index:-1}.icon::after{transform:rotate(45deg)}
+.tag{font-size:12px;background:var(--soft);color:var(--goldtx);border-radius:99px;padding:2px 12px}.footer{font-size:13px;color:var(--muted)}a{color:var(--goldtx)}
+.hero .note{margin-top:0}
 </style><link rel="stylesheet" href="../../assets/translation.css?v=20261016-globe2"><script src="../../assets/translation.js?v=20261016-globe2"></script><script src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" async></script>
 
 <!-- بوابة تسجيل الدخول الموحدة لجميع صفحات المحتوى التعليمي -->
@@ -51,7 +80,8 @@
   }
 }</script>
   <!-- ZAD SEO PRO END -->
-</head><body><header class="top"><div class="brand"><img src="../../images/logo.png" alt="زاد المعرفة"><div><h1>كتب التفسير وعلوم القرآن</h1><p>مكتبة تعليمية منظمة للقراءة والتحصيل</p></div></div><a class="back" href="quran.html">← أقسام القرآن</a></header><main class="wrap"><section class="hero"><h2>📚 مكتبة التفسير وعلوم القرآن</h2><p>مكتبة مرتبة تساعد الطالب على الانتقال من التعرف على مناهج التفسير إلى القراءة المقارنة، مع بطاقات تعريفية وملخصات تعليمية أصلية. لا تُنسخ الكتب كاملة داخل المنصة؛ وعند الحاجة إلى النص الكامل يُحال الطالب إلى المصدر الرقمي الموثوق.</p><div class="note"><strong>المصدر الرقمي:</strong> الموسوعة القرآنية توفر مكتبة للكتب والتفاسير وعلوم القرآن، وتذكر مصادر المحتوى ومراجعتها العلمية. <a href="https://quranpedia.net/books" target="_blank" rel="noopener noreferrer">فتح المكتبة الخارجية</a></div></section><div class="tools"><input id="search" placeholder="ابحث عن كتاب أو مؤلف أو موضوع..."><select id="type"><option value="all">كل التصنيفات</option><option value="tafsir">التفسير</option><option value="ulum">علوم القرآن</option><option value="usul">أصول التفسير</option></select></div><h2 class="section-title">كتب مقترحة للدراسة</h2><div id="grid" class="grid"></div><p class="footer">محتوى البطاقات تعريفي وتعليمي، أما النصوص الكاملة فتُقرأ من مصادرها المعتمدة.</p></main>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+</head><body><header class="top"><a class="back" href="quran.html">→ أقسام القرآن</a><div class="brand"><img src="../../images/logo.png" alt="زاد المعرفة"><div><h1>كتب التفسير وعلوم القرآن</h1><p>مكتبة تعليمية منظمة للقراءة والتحصيل</p></div></div></header><main class="wrap"><section class="hero"><h2>📚 مكتبة التفسير وعلوم القرآن</h2><p>مكتبة مرتبة تساعد الطالب على الانتقال من التعرف على مناهج التفسير إلى القراءة المقارنة، مع بطاقات تعريفية وملخصات تعليمية أصلية. لا تُنسخ الكتب كاملة داخل المنصة؛ وعند الحاجة إلى النص الكامل يُحال الطالب إلى المصدر الرقمي الموثوق.</p><div class="note"><strong>المصدر الرقمي:</strong> الموسوعة القرآنية توفر مكتبة للكتب والتفاسير وعلوم القرآن، وتذكر مصادر المحتوى ومراجعتها العلمية. <a href="https://quranpedia.net/books" target="_blank" rel="noopener noreferrer">فتح المكتبة الخارجية</a></div></section><div class="tools"><input id="search" placeholder="ابحث عن كتاب أو مؤلف أو موضوع..."><select id="type"><option value="all">كل التصنيفات</option><option value="tafsir">التفسير</option><option value="ulum">علوم القرآن</option><option value="usul">أصول التفسير</option></select></div><h2 class="section-title">كتب مقترحة للدراسة</h2><div id="grid" class="grid"></div><p class="footer">محتوى البطاقات تعريفي وتعليمي، أما النصوص الكاملة فتُقرأ من مصادرها المعتمدة.</p></main>
 <div id="modal" class="modal"><div class="modal-box"><div class="modal-head"><h3 id="modalTitle"></h3><button id="modalClose" class="close">إغلاق ×</button></div><div id="modalBody"></div></div></div><script>
 const books=[
 ['جامع البيان في تأويل آي القرآن','الطبري','tafsir','تفسير بالمأثور يجمع الروايات وأقوال السلف، ويعد من أمهات كتب التفسير.'],
