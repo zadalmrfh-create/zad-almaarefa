@@ -106,51 +106,12 @@ $('hzPlay').onclick=async()=>{if(hzList.length){if(hzAudio.paused){hzAudio.play(
 /* عند تغيير الصفحة */
 const beforeHz=render;render=function(){const open=$('hz').classList.contains('open');if(open)hzStop();beforeHz();if(open)loadPageAyahs().then(hzFill)};
 
-/* التفسير المسموع: تلاوة الآية ثم تفسيرها */
-document.querySelector('.audio-box').insertAdjacentHTML('afterend',`<section class="reader-panel audio-box" id="ta"><h3>🔊 التفسير المسموع</h3>
-<label>السورة<select class="reader-select" id="taSurah">${names.map((n,i)=>`<option value="${i+1}">${i+1}. ${n}</option>`).join('')}</select></label>
-<label>كتاب التفسير<select class="reader-select" id="taBook"><option value="rec">الخلاصة من تفسير الطبري (تسجيل بشري)</option>${Object.entries(TAFSIRS).map(([v,t])=>`<option value="${v}">${t} (صوت آلي)</option>`).join('')}</select></label>
-<div id="taTts" hidden><label>قارئ الآيات<select class="reader-select" id="taReader"></select></label><label>ابدأ من الآية<input class="reader-input" id="taFrom" type="number" min="1" value="1"></label></div>
-<div class="audio-buttons"><button class="reader-btn" id="taLoad">▶ تشغيل</button><button class="reader-btn" id="taStop">⏹ إيقاف</button></div>
-<div class="audio-status" id="taStatus" aria-live="polite"></div><select class="reader-select" id="taList" hidden></select><audio id="taAudio" controls preload="none" hidden></audio></section>`);
-document.head.insertAdjacentHTML('beforeend','<style>#ta label{display:block;font-weight:700;font-size:13px;margin-bottom:8px}#ta .reader-select,#ta #taFrom{display:block;width:100%;box-sizing:border-box;margin-top:4px}#ta [hidden]{display:none}#taList{margin:8px 0}</style>');
-
-/* كل قراء الآية آية المتاحين */
-fetch('https://api.alquran.cloud/v1/edition?format=audio&language=ar&type=versebyverse').then(r=>r.json()).then(d=>{if(!d.data?.length)return;['hzReader','taReader'].forEach(id=>{$(id).innerHTML='';d.data.forEach(e=>$(id).add(new Option(e.name,e.identifier)));$(id).value='ar.alafasy'})}).catch(()=>{});
-$('taReader').innerHTML=$('hzReader').innerHTML;
-
-let taRun=0,taRec=false;
-const taSay=t=>$('taStatus').textContent=t;
-function taStop(){taRun++;$('taAudio').onended=null;$('taAudio').pause();window.speechSynthesis?.cancel()}
-$('taStop').onclick=()=>{taStop();taSay('تم الإيقاف.')};
-['taSurah','taBook','taReader','taFrom'].forEach(id=>$(id).onchange=()=>{taStop();taSay('');$('taList').hidden=$('taAudio').hidden=true;$('taTts').hidden=$('taBook').value==='rec'});
-
-async function getTafsir(ed,s,n){const r=await fetch(SLUG[ed]?`https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/${SLUG[ed]}/${s}/${n}.json`:`https://api.alquran.cloud/v1/ayah/${s}:${n}/ar.${ed==='wasit'?'waseet':ed}`);if(!r.ok)throw 0;const d=await r.json();return (SLUG[ed]?d.text:d.data?.text)||''}
-function speak(text,voice,run){const parts=text.match(/[\s\S]{1,180}(?=\s|$)|[\s\S]{1,180}/g)||[];
- return parts.reduce((p,part)=>p.then(()=>new Promise((ok,no)=>{if(run!==taRun)return no();const u=new SpeechSynthesisUtterance(part);u.voice=voice;u.lang=voice.lang;u.rate=.9;u.onend=ok;u.onerror=no;speechSynthesis.speak(u)})),Promise.resolve())}
-
-async function taRecorded(s,run){const d=await(await fetch(`https://mp3quran.net/api/v3/tafsir?tafsir=1&sura=${s}&language=ar`)).json();if(run!==taRun)return;
- const clips=taFind(d).filter(x=>Number(x.sura_id)===s);if(!clips.length)return taSay('لا يوجد تسجيل لهذه السورة.');
- const l=$('taList'),a=$('taAudio');l.innerHTML='';clips.forEach((c,i)=>l.add(new Option(c.name||`مقطع ${i+1}`,c.url.replace(/^http:/,'https:'))));
- const go=()=>{a.src=l.value;a.play().catch(()=>{})};l.onchange=go;a.onended=()=>{if(l.selectedIndex<l.length-1){l.selectedIndex++;go()}};
- l.hidden=a.hidden=false;taSay(`${names[s-1]} — ${clips.length} مقطع`);go()}
-
-async function taSpoken(s,run){
- const voice=window.speechSynthesis?.getVoices().find(v=>v.lang.startsWith('ar'));
- if(!voice)return taSay('المتصفح ده مفيهوش صوت عربي للقراءة الآلية. جرّب Microsoft Edge أو ثبّت صوتًا عربيًا من إعدادات الجهاز.');
- const d=await(await fetch(`https://api.alquran.cloud/v1/surah/${s}/${$('taReader').value}`)).json();if(run!==taRun)return;
- const list=d.data.ayahs,a=$('taAudio'),book=$('taBook').value;a.hidden=false;
- for(let i=Math.max(1,+$('taFrom').value||1)-1;i<list.length;i++){const y=list[i];
-  taSay(`آية ${y.numberInSurah} — التلاوة`);a.src=y.audio;
-  await new Promise((ok,no)=>{a.onended=ok;a.onerror=no;a.play().catch(no)});if(run!==taRun)return;
-  taSay(`آية ${y.numberInSurah} — ${TAFSIRS[book]}`);const t=await getTafsir(book,s,y.numberInSurah);if(run!==taRun)return;
-  await speak(t,voice,run);if(run!==taRun)return;$('taFrom').value=y.numberInSurah}
- taSay('انتهت السورة.')}
-
-function taFind(o,out=[]){if(Array.isArray(o))o.forEach(x=>taFind(x,out));else if(o&&typeof o==='object'){if(typeof o.url==='string'&&/\.mp3/i.test(o.url))out.push(o);else Object.values(o).forEach(x=>taFind(x,out))}return out}
-$('taLoad').onclick=async()=>{taStop();const run=taRun,s=+$('taSurah').value;taSay('جاري التحميل...');$('taList').hidden=true;
- try{await($('taBook').value==='rec'?taRecorded(s,run):taSpoken(s,run))}catch{if(run===taRun)taSay('تعذر التشغيل، تأكد من الإنترنت أو جرّب كتابًا أو قارئًا آخر.')}};
-window.speechSynthesis?.getVoices();
+/* التفسير المسموع: موقع التفسير التفاعلي (مؤسسة نقاية) */
+const TA_URL='https://read.tafsir.one/';
+document.querySelector('.audio-box').insertAdjacentHTML('afterend',`<section class="reader-panel"><h3>🔊 التفسير المسموع</h3><p>من موقع التفسير التفاعلي التابع لمؤسسة نقاية. اختر الكتاب والسورة واستمع.</p><div class="audio-buttons"><button class="reader-btn" id="taOpen">▶ افتح التفسير المسموع</button><a class="reader-btn" href="${TA_URL}" target="_blank" rel="noopener" style="text-decoration:none">فتح في تبويب جديد</a></div></section>`);
+document.body.insertAdjacentHTML('beforeend',`<div id="taModal" style="position:fixed;inset:0;z-index:100;background:#000c;display:none;padding:12px;box-sizing:border-box"><div style="display:flex;flex-direction:column;height:100%;max-width:1000px;margin:auto;background:#10423c;border:3px double #c6a256;border-radius:14px;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;color:#f1dfae;font-family:Cairo"><span>التفسير المسموع — <a href="${TA_URL}" target="_blank" rel="noopener" style="color:#fff">لو الصفحة فاضية افتحها من هنا</a></span><button class="reader-btn" id="taClose">✕ إغلاق</button></div><iframe id="taFrame" title="التفسير التفاعلي" allow="autoplay" style="flex:1;border:0;background:#fff"></iframe></div></div>`);
+$('taOpen').onclick=()=>{$('audio').pause();hzAudio.pause();if(!$('taFrame').src)$('taFrame').src=TA_URL;$('taModal').style.display='block'};
+/* الإغلاق يوقف صوت التفسير */
+$('taClose').onclick=()=>{$('taModal').style.display='none';$('taFrame').removeAttribute('src')};
 /* صوت واحد في المرة */
-const players=[$('audio'),$('taAudio'),hzAudio];players.forEach(p=>p.addEventListener('play',()=>{players.forEach(q=>q!==p&&q.pause());if(p!==$('taAudio'))taStop()}));
-addEventListener('pagehide',()=>window.speechSynthesis?.cancel());
+const players=[$('audio'),hzAudio];players.forEach(p=>p.addEventListener('play',()=>players.forEach(q=>q!==p&&q.pause())));
