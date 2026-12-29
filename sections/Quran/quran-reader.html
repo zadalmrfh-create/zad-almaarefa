@@ -66,6 +66,24 @@ main>.mushaf-wrap{grid-column:2;grid-row:1/span 6;position:sticky;top:92px;margi
 @media(min-width:900px){main>.mushaf-wrap{height:calc(100vh - 112px);min-height:580px}.mushaf-wrap img{height:100%!important;min-height:0!important}}
 @media(max-width:600px){.mushaf-wrap{padding:8px}.side{top:auto;bottom:8px;translate:none;opacity:.85}}
 </style>
+<style>
+.mushaf-wrap{height:80vh;min-height:460px;padding:8px 58px 56px!important}
+@media(min-width:900px){main>.mushaf-wrap{height:calc(100vh - 112px);min-height:520px}}
+#zoomBox{width:100%;height:100%;overflow:auto;display:flex}
+#zoomBox img{margin:auto!important;height:auto!important;max-width:none!important;min-height:0!important;flex:none;box-sizing:content-box;border-width:4px!important}
+.zoom-bar{position:absolute;bottom:8px;left:50%;translate:-50% 0;display:flex;gap:6px;direction:ltr}
+.zoom-bar button{min-width:44px;height:40px;border:1px solid #c6a256;border-radius:10px;background:#0a2b27;color:#f1dfae;font:700 15px Cairo;cursor:pointer}
+.mushaf-wrap:fullscreen{height:100vh!important;width:100vw}
+@media(max-width:600px){.mushaf-wrap{padding:8px 8px 56px!important}.side{bottom:8px!important;height:40px!important}}
+#tModal{position:fixed;inset:0;z-index:100;background:#000b;display:none;align-items:center;justify-content:center;padding:14px}#tModal.open{display:flex}
+.t-box{width:min(820px,100%);height:min(88vh,800px);display:flex;flex-direction:column;background:#fffdf6;color:#14231f;border:3px double #c6a256;border-radius:16px;overflow:hidden}
+.t-head,.t-foot{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#10423c;color:#f1dfae;padding:10px 14px}
+.t-box button,.t-box select{font-family:Cairo,sans-serif;padding:8px 14px;border-radius:9px;border:1px solid #c6a256;background:#fff;color:#14231f;cursor:pointer}.t-box button:disabled{opacity:.4}
+.t-body{flex:1;overflow:auto;padding:20px 24px}
+#tAyah{margin:0 0 18px;padding-bottom:16px;border-bottom:2px solid #c6a256;font:28px/2.3 "Amiri Quran",Amiri,serif;text-align:center;color:#0b332d}
+#tText{font-size:19px;line-height:2.2;white-space:pre-wrap}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri&display=swap" rel="stylesheet">
 </head>
 <body class="reader-page">
 <div class="reader-head"><div class="reader-shell reader-head-inner">
@@ -88,7 +106,7 @@ main>.mushaf-wrap{grid-column:2;grid-row:1/span 6;position:sticky;top:92px;margi
 <div id="searchResults" class="search-results panel-hidden"></div>
 </section>
 
-<div class="mushaf-wrap"><button class="side" id="sidePrev" aria-label="الصفحة السابقة">›</button><button class="side" id="sideNext" aria-label="الصفحة التالية">‹</button><button class="page-fav" id="pageFav" title="حفظ الصفحة">♡</button><img loading="lazy" id="mushafImage" alt="صفحة المصحف" draggable="false"><div id="imageFallback" class="panel-hidden">تعذر تحميل صفحة المصحف.</div></div>
+<div class="mushaf-wrap"><button class="side" id="sidePrev" aria-label="الصفحة السابقة">›</button><button class="side" id="sideNext" aria-label="الصفحة التالية">‹</button><button class="page-fav" id="pageFav" title="حفظ الصفحة">♡</button><div id="zoomBox"><img loading="lazy" id="mushafImage" alt="صفحة المصحف" draggable="false"></div><div class="zoom-bar"><button id="zoomOut" aria-label="تصغير">−</button><button id="zoomReset">100%</button><button id="zoomIn" aria-label="تكبير">+</button><button id="hqBtn">HD</button></div><div id="imageFallback" class="panel-hidden">تعذر تحميل صفحة المصحف.</div></div>
 <div class="info-row"><span id="pageCounter">1 / 604</span><span id="surahInfo">سورة الفاتحة</span></div>
 
 <section class="reader-panel audio-box"><h3>🎧 التلاوة</h3><div class="audio-status" id="audioStatus">اختر القارئ والرواية ثم شغّل السورة.</div><audio id="audio" controls preload="none"></audio><div class="audio-buttons"><button class="reader-btn" id="playSurah">▶ تشغيل السورة</button><button class="reader-btn" id="stopAudio">⏹ إيقاف</button></div></section>

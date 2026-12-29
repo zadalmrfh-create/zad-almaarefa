@@ -27,3 +27,54 @@ let tx=null;const stage=document.querySelector('.mushaf-wrap');
 stage.addEventListener('touchstart',e=>tx=e.touches[0].clientX,{passive:true});
 stage.addEventListener('touchend',e=>{if(tx===null)return;const d=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(d)>60)go(d>0?1:-1)});
 $('focusBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen?.();
+
+/* الوضع الداكن / الفاتح */
+const themeLabel=()=>$('themeBtn').textContent=document.body.classList.contains('dark')?'☀️ الوضع الفاتح':'🌙 الوضع الداكن';
+$('themeBtn').addEventListener('click',themeLabel);themeLabel();
+
+/* جودة الصورة: عالية مع رجوع تلقائي للصورة المزخرفة */
+const img=$('mushafImage'),box=$('zoomBox');
+let hq=localStorage.getItem('zad_quran_hq')!=='false',zoom=1;
+img.removeAttribute('loading');
+function setImage(){const n=String(page).padStart(3,'0'),old=`${IMG}${String(page).padStart(4,'0')}.jpg`;
+ img.onerror=()=>{if(img.src.includes('android.quran.com'))img.src=old;else $('imageFallback').classList.remove('panel-hidden')};
+ img.src=hq?`https://android.quran.com/data/width_1260/page${n}.png`:old;
+ $('hqBtn').textContent=hq?'مزخرف':'HD';box.scrollTo(0,0)}
+const baseRender=render;render=function(){baseRender();setImage()};
+$('hqBtn').onclick=()=>{hq=!hq;localStorage.setItem('zad_quran_hq',hq);setImage()};
+
+/* الزوم */
+function fit(){if(!img.naturalWidth)return;const base=Math.min(box.clientWidth-16,(box.clientHeight-16)*img.naturalWidth/img.naturalHeight);img.style.width=base*zoom+'px';$('zoomReset').textContent=Math.round(zoom*100)+'%'}
+function setZoom(z){zoom=Math.max(1,Math.min(4,z));fit()}
+img.addEventListener('load',fit);addEventListener('resize',fit);document.addEventListener('fullscreenchange',()=>setTimeout(fit,100));
+$('zoomIn').onclick=()=>setZoom(zoom+.25);$('zoomOut').onclick=()=>setZoom(zoom-.25);$('zoomReset').onclick=()=>setZoom(1);
+img.ondblclick=()=>setZoom(zoom>1?1:2);
+box.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();setZoom(zoom-Math.sign(e.deltaY)*.2)},{passive:false});
+let pinch=0,start=1;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+box.addEventListener('touchstart',e=>{if(e.touches.length===2){pinch=dist(e.touches);start=zoom}if(e.touches.length===2||zoom>1){tx=null;e.stopPropagation()}});
+box.addEventListener('touchmove',e=>{if(e.touches.length===2&&pinch){e.preventDefault();setZoom(start*dist(e.touches)/pinch)}},{passive:false});
+box.addEventListener('touchend',()=>pinch=0);
+
+/* التفسير في نافذة واضحة */
+const TAFSIRS={muyassar:'التفسير الميسر',saddi:'تفسير السعدي','ibn-kathir':'تفسير ابن كثير',tabari:'تفسير الطبري',qurtubi:'تفسير القرطبي',baghawi:'تفسير البغوي',jalalayn:'تفسير الجلالين',wasit:'التفسير الوسيط',miqbas:'تنوير المقباس'};
+const SLUG={saddi:'ar-tafseer-al-saddi','ibn-kathir':'ar-tafsir-ibn-kathir',tabari:'ar-tafsir-al-tabari',qurtubi:'ar-tafseer-al-qurtubi',baghawi:'ar-tafsir-al-baghawi'};
+const options=Object.entries(TAFSIRS).map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+$('tafsirSelect').innerHTML=options;
+document.body.insertAdjacentHTML('beforeend',`<div id="tModal"><div class="t-box" role="dialog" aria-modal="true"><div class="t-head"><select id="tSelect" aria-label="التفسير">${options}</select><strong id="tTitle"></strong><button id="tClose">✕ إغلاق</button></div><div class="t-body"><p id="tAyah"></p><div id="tText"></div></div><div class="t-foot"><button id="tPrev">→ الآية السابقة</button><button id="tNext">الآية التالية ←</button></div></div></div>`);
+let tKey='';
+loadSelectedTafsir=async function(key){tKey=key;const ed=$('tafsirSelect').value,[s,n]=key.split(':');
+ const a=pageAyahs.find(x=>`${x.surah?.number}:${x.numberInSurah}`===key);
+ $('tSelect').value=ed;$('tModal').classList.add('open');$('tTitle').textContent=`${a?.surah?.name||''} — آية ${n}`;$('tAyah').textContent=a?.text||'';$('tText').textContent='جاري تحميل التفسير...';
+ document.querySelector('.t-body').scrollTop=0;
+ const i=pageAyahs.indexOf(a);$('tPrev').disabled=i<=0;$('tNext').disabled=i<0||i>=pageAyahs.length-1;
+ try{const r=await fetch(SLUG[ed]?`https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/${SLUG[ed]}/${s}/${n}.json`:`https://api.alquran.cloud/v1/ayah/${key}/ar.${ed==='wasit'?'waseet':ed}`);
+  if(!r.ok)throw 0;const d=await r.json();if(tKey!==key||$('tafsirSelect').value!==ed)return;
+  $('tText').textContent=(SLUG[ed]?d.text:d.data?.text)||'لا يوجد تفسير مستقل لهذه الآية في هذا الكتاب.'}
+ catch{if(tKey===key&&$('tafsirSelect').value===ed)$('tText').textContent='تعذر تحميل هذا التفسير الآن. جرّب تفسيرًا آخر أو أعد المحاولة.'}};
+const tStep=d=>{const i=pageAyahs.findIndex(x=>`${x.surah?.number}:${x.numberInSurah}`===tKey),a=pageAyahs[i+d];if(a)loadSelectedTafsir(`${a.surah.number}:${a.numberInSurah}`)};
+const tShut=()=>$('tModal').classList.remove('open');
+$('tPrev').onclick=()=>tStep(-1);$('tNext').onclick=()=>tStep(1);$('tClose').onclick=tShut;$('tModal').onclick=e=>{if(e.target.id==='tModal')tShut()};
+$('tSelect').onchange=e=>{$('tafsirSelect').value=e.target.value;loadSelectedTafsir(tKey)};
+addEventListener('keydown',e=>{if(e.key==='Escape')tShut()});
+setImage();
+addEventListener('keydown',e=>{if($('tModal').classList.contains('open')&&e.key.startsWith('Arrow'))e.stopPropagation()},true);
