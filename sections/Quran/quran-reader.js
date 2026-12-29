@@ -106,12 +106,8 @@ $('hzPlay').onclick=async()=>{if(hzList.length){if(hzAudio.paused){hzAudio.play(
 /* عند تغيير الصفحة */
 const beforeHz=render;render=function(){const open=$('hz').classList.contains('open');if(open)hzStop();beforeHz();if(open)loadPageAyahs().then(hzFill)};
 
-/* التفسير المسموع: موقع التفسير التفاعلي (مؤسسة نقاية) */
-const TA_URL='https://read.tafsir.one/';
-document.querySelector('.audio-box').insertAdjacentHTML('afterend',`<section class="reader-panel"><h3>🔊 التفسير المسموع</h3><p>من موقع التفسير التفاعلي التابع لمؤسسة نقاية. اختر الكتاب والسورة واستمع.</p><div class="audio-buttons"><button class="reader-btn" id="taOpen">▶ افتح التفسير المسموع</button><a class="reader-btn" href="${TA_URL}" target="_blank" rel="noopener" style="text-decoration:none">فتح في تبويب جديد</a></div></section>`);
-document.body.insertAdjacentHTML('beforeend',`<div id="taModal" style="position:fixed;inset:0;z-index:100;background:#000c;display:none;padding:12px;box-sizing:border-box"><div style="display:flex;flex-direction:column;height:100%;max-width:1000px;margin:auto;background:#10423c;border:3px double #c6a256;border-radius:14px;overflow:hidden"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;color:#f1dfae;font-family:Cairo"><span>التفسير المسموع — <a href="${TA_URL}" target="_blank" rel="noopener" style="color:#fff">لو الصفحة فاضية افتحها من هنا</a></span><button class="reader-btn" id="taClose">✕ إغلاق</button></div><iframe id="taFrame" title="التفسير التفاعلي" allow="autoplay" style="flex:1;border:0;background:#fff"></iframe></div></div>`);
-$('taOpen').onclick=()=>{$('audio').pause();hzAudio.pause();if(!$('taFrame').src)$('taFrame').src=TA_URL;$('taModal').style.display='block'};
-/* الإغلاق يوقف صوت التفسير */
-$('taClose').onclick=()=>{$('taModal').style.display='none';$('taFrame').removeAttribute('src')};
+/* التفسير المسموع: يفتح موقع التفسير التفاعلي (مؤسسة نقاية) في تبويب جديد */
+document.querySelector('.audio-box').insertAdjacentHTML('afterend',`<section class="reader-panel"><h3>🔊 التفسير المسموع</h3><p>من موقع التفسير التفاعلي التابع لمؤسسة نقاية. اختر الكتاب والسورة واستمع.</p><div class="audio-buttons"><a class="reader-btn" id="taOpen" href="https://read.tafsir.one/" target="_blank" rel="noopener" style="text-decoration:none">▶ افتح التفسير المسموع</a></div></section>`);
 /* صوت واحد في المرة */
+$('taOpen').onclick=()=>{$('audio').pause();hzAudio.pause()};
 const players=[$('audio'),hzAudio];players.forEach(p=>p.addEventListener('play',()=>players.forEach(q=>q!==p&&q.pause())));
